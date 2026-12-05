@@ -684,6 +684,7 @@ export function AlbumUpload({
         });
       },
       slowDispatch,
+      true,
     );
     finishFromCompletion(id, item, completion);
   }
@@ -1044,6 +1045,7 @@ export function AlbumUpload({
           item.initBody,
           expectedActorId,
           slowDispatch,
+          true,
         );
         item = {
           ...item,
@@ -1078,6 +1080,7 @@ export function AlbumUpload({
           authorizeBody,
           expectedActorId,
           slowDispatch,
+          true,
         );
         item = {
           ...item,

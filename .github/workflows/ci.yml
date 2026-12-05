@@ -98,5 +98,12 @@ jobs:
         working-directory: apps/worker
         run: node tests/browser-processing-native.mjs
 
+      - name: Batch upload recovery (isolated D1 and R2)
+        working-directory: apps/worker
+        run: |
+          KINO_BATCH_NATIVE=1 node tests/upload-queue-focused.mjs
+          KINO_BATCH_UI=1 node tests/upload-queue-focused.mjs
+          KINO_BATCH_UI=resume node tests/upload-queue-focused.mjs
+
       - name: Verify deployable local release evidence
         run: node tools/check-staging-collaboration-release.mjs --self-test

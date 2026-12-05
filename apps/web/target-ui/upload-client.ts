@@ -176,35 +176,156 @@ async function postJson(
         ? { ...request, signal: AbortSignal.timeout(timeoutMs) }
         : request,
     );
-  let response = await send();
-  for (const delay of [2000, 8000]) {
-    if (!retryTransient || ![429, 500, 502, 503, 504].includes(response.status))
-      break;
+  const delays = retryTransient ? [2000, 8000] : [];
+  for (let attempt = 0; ; attempt++) {
+    let response: Response;
+    try {
+      response = await send();
+    } catch (error) {
+      const delay = delays[attempt];
+      if (delay === undefined) throw error;
+      await waitForRetry(delay);
+      continue;
+    }
+    const delay = delays[attempt];
+    if (
+      delay === undefined ||
+      ![429, 500, 502, 503, 504].includes(response.status)
+    )
+      return readResponseBody(response);
     if ([429, 503].includes(response.status)) onBusy?.(delay);
     await response.body?.cancel().catch(() => undefined);
     await waitForRetry(delay);
-    response = await send();
   }
-  return readResponseBody(response);
+}
+
+type BatchOperation = 'reserve' | 'authorize' | 'complete';
+type BatchEntry = {
+  uploadSessionId?: string;
+  body: unknown;
+  resolve: (value: unknown) => void;
+  reject: (error: unknown) => void;
+};
+const pendingBatches = new Map<string, BatchEntry[]>();
+const batchResultSchema = z.object({
+  results: z.array(
+    z.discriminatedUnion('ok', [
+      z.object({ ok: z.literal(true), value: z.unknown() }),
+      z.object({
+        ok: z.literal(false),
+        status: z.number().int().min(400).max(599),
+        code: z.string().min(1),
+      }),
+    ]),
+  ),
+});
+
+function batchUpload(
+  operation: BatchOperation,
+  body: unknown,
+  uploadSessionId: string | undefined,
+  expectedActorId: string | undefined,
+  preferBrowser: boolean,
+  onBusy?: (delay: number) => void,
+  retryAttempt = 0,
+): Promise<unknown> {
+  const key = JSON.stringify([
+    operation,
+    expectedActorId,
+    preferBrowser,
+    retryAttempt,
+  ]);
+  return new Promise((resolve, reject) => {
+    const pending = pendingBatches.get(key) ?? [];
+    pending.push({
+      ...(uploadSessionId ? { uploadSessionId } : {}),
+      body,
+      resolve,
+      reject,
+    });
+    pendingBatches.set(key, pending);
+    const flush = async () => {
+      if (pendingBatches.get(key) !== pending) return;
+      pendingBatches.delete(key);
+      try {
+        const response = parseResponse(
+          batchResultSchema,
+          await postJson(
+            '/api/v1/uploads/batch',
+            {
+              operation,
+              items: pending.map(({ uploadSessionId, body }) => ({
+                ...(uploadSessionId ? { uploadSessionId } : {}),
+                body,
+              })),
+            },
+            expectedActorId,
+            preferBrowser,
+            true,
+            120_000,
+            onBusy,
+          ),
+        );
+        if (response.results.length !== pending.length)
+          throw new UploadProtocolError();
+        response.results.forEach((result, index) => {
+          const entry = pending[index]!;
+          if (result.ok) {
+            entry.resolve(result.value);
+            return;
+          }
+          const delay = [2000, 8000][retryAttempt];
+          if (
+            delay !== undefined &&
+            [429, 500, 502, 503, 504].includes(result.status)
+          ) {
+            if ([429, 503].includes(result.status)) onBusy?.(delay);
+            window.setTimeout(() => {
+              void batchUpload(
+                operation,
+                entry.body,
+                entry.uploadSessionId,
+                expectedActorId,
+                preferBrowser,
+                onBusy,
+                retryAttempt + 1,
+              ).then(entry.resolve, entry.reject);
+            }, delay);
+            return;
+          }
+          entry.reject(new UploadRequestError(result.status, result.code));
+        });
+      } catch (error) {
+        for (const entry of pending) entry.reject(error);
+      }
+    };
+    if (pending.length === 4) void flush();
+    else if (pending.length === 1) window.setTimeout(() => void flush(), 40);
+  });
 }
 
 export async function reserveUpload(
   body: InitUploadBody,
   expectedActorId?: string,
   onBusy?: (delay: number) => void,
+  useBatch = false,
 ) {
-  const result = parseResponse(
-    uploadSessionEnvelopeSchema,
-    await postJson(
-      '/api/v1/uploads/init',
-      body,
-      expectedActorId,
-      false,
-      true,
-      undefined,
-      onBusy,
-    ),
-  );
+  const result = parseResponse(uploadSessionEnvelopeSchema, {
+    uploadSession: await (useBatch
+      ? batchUpload('reserve', body, undefined, expectedActorId, false, onBusy)
+      : postJson(
+          '/api/v1/uploads/init',
+          body,
+          expectedActorId,
+          false,
+          true,
+          undefined,
+          onBusy,
+        ).then(
+          (response) =>
+            parseResponse(uploadSessionEnvelopeSchema, response).uploadSession,
+        )),
+  });
   return result.uploadSession;
 }
 
@@ -213,20 +334,33 @@ export async function authorizeUpload(
   body: { requestId: string },
   expectedActorId?: string,
   onBusy?: (delay: number) => void,
+  useBatch = false,
 ) {
   requestIdBodySchema.parse(body);
-  const result = parseResponse(
-    authorizationEnvelopeSchema,
-    await postJson(
-      `/api/v1/uploads/${encodeURIComponent(uploadSessionId)}/authorize`,
-      body,
-      expectedActorId,
-      false,
-      true,
-      undefined,
-      onBusy,
-    ),
-  );
+  const result = parseResponse(authorizationEnvelopeSchema, {
+    uploadAuthorization: await (useBatch
+      ? batchUpload(
+          'authorize',
+          body,
+          uploadSessionId,
+          expectedActorId,
+          false,
+          onBusy,
+        )
+      : postJson(
+          `/api/v1/uploads/${encodeURIComponent(uploadSessionId)}/authorize`,
+          body,
+          expectedActorId,
+          false,
+          true,
+          undefined,
+          onBusy,
+        ).then(
+          (response) =>
+            parseResponse(authorizationEnvelopeSchema, response)
+              .uploadAuthorization,
+        )),
+  });
   return result.uploadAuthorization;
 }
 
@@ -237,20 +371,32 @@ export async function completeUpload(
   file?: Blob,
   processInBackground?: (process: () => Promise<void>) => Promise<void>,
   onBusy?: (delay: number) => void,
+  useBatch = false,
 ) {
   requestIdBodySchema.parse(body);
-  const result = parseResponse(
-    completionEnvelopeSchema,
-    await postJson(
-      `/api/v1/uploads/${encodeURIComponent(uploadSessionId)}/complete`,
-      body,
-      expectedActorId,
-      !!file,
-      true,
-      30_000,
-      onBusy,
-    ),
-  );
+  const result = parseResponse(completionEnvelopeSchema, {
+    completion: await (useBatch
+      ? batchUpload(
+          'complete',
+          body,
+          uploadSessionId,
+          expectedActorId,
+          !!file,
+          onBusy,
+        )
+      : postJson(
+          `/api/v1/uploads/${encodeURIComponent(uploadSessionId)}/complete`,
+          body,
+          expectedActorId,
+          !!file,
+          true,
+          30_000,
+          onBusy,
+        ).then(
+          (response) =>
+            parseResponse(completionEnvelopeSchema, response).completion,
+        )),
+  });
   if (file && result.completion.status === 'completed') {
     const process = () =>
       finishBrowserUpload(uploadSessionId, file, expectedActorId);

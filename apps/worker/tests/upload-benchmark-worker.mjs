@@ -2,7 +2,7 @@
 import app from './index.js';
 const meteredWorker = {
   async fetch(request, env, ctx) {
-    const usage = { read: 0, written: 0, unmetered: 0 };
+    const usage = { read: 0, written: 0, unmetered: 0, calls: 0 };
     const db = env.DB;
     const native = new WeakMap();
     function count(result) {
@@ -13,9 +13,16 @@ const meteredWorker = {
     function wrap(statement) {
       const view = {
         bind: (...args) => wrap(statement.bind(...args)),
-        all: async () => count(await statement.all()),
-        run: async () => count(await statement.run()),
+        all: async () => {
+          usage.calls++;
+          return count(await statement.all());
+        },
+        run: async () => {
+          usage.calls++;
+          return count(await statement.run());
+        },
         async first(column) {
+          usage.calls++;
           const result = count(await statement.all()).results[0];
           return result
             ? column === undefined
@@ -24,6 +31,7 @@ const meteredWorker = {
             : null;
         },
         async raw(options) {
+          usage.calls++;
           // Benchmark ORM reads use positional values and do not request a header row.
           if (options?.columnNames) {
             usage.unmetered++;
@@ -43,8 +51,12 @@ const meteredWorker = {
         ...env,
         DB: {
           prepare: (sql) => wrap(db.prepare(sql)),
-          batch: async (statements) =>
-            (await db.batch(statements.map((s) => native.get(s)))).map(count),
+          batch: async (statements) => {
+            usage.calls++;
+            return (await db.batch(statements.map((s) => native.get(s)))).map(
+              count,
+            );
+          },
         },
       },
       ctx,

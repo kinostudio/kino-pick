@@ -1515,6 +1515,94 @@ app.post('/api/v1/uploads/init', async (c) => {
     return contentError(c, error);
   }
 });
+app.post('/api/v1/uploads/batch', async (c) => {
+  try {
+    checkOrigin(c);
+    const input = z
+      .object({
+        operation: z.enum(['reserve', 'authorize', 'complete']),
+        items: z
+          .array(
+            z
+              .object({
+                uploadSessionId: z.uuid().optional(),
+                body: z.unknown(),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(4),
+      })
+      .strict()
+      .parse(await readContentBody(c));
+    const repository = uploads(c);
+    const completed =
+      input.operation === 'complete'
+        ? await repository.completeBatch(input.items)
+        : null;
+    const results: Array<
+      { ok: true; value: unknown } | { ok: false; status: number; code: string }
+    > = [];
+    for (const [index, item] of input.items.entries()) {
+      try {
+        let value: unknown;
+        if (input.operation === 'reserve') {
+          signerCredentials(c.env);
+          value = await repository.reserve(item.body);
+        } else {
+          const id = z.uuid().parse(item.uploadSessionId);
+          if (input.operation === 'authorize') {
+            value = await repository.authorize(id, item.body, (nodeId) =>
+              signerCredentials(c.env, nodeId),
+            );
+          } else {
+            const result = completed?.[index];
+            if (!result) throw new Error('UPLOAD_BATCH_RESULT_UNAVAILABLE');
+            if (result.status === 'rejected') throw result.reason;
+            value = result.value;
+            c.executionCtx.waitUntil(
+              importCompletedUploadMetadata(
+                c.env,
+                c.get('ownerId'),
+                c.get('sessionId'),
+                id,
+              ).catch(() => {
+                console.error('PHOTOGRAPHER_METADATA_IMPORT_FAILED');
+              }),
+            );
+            wakeCloudflareImagesForCompletedUpload(
+              c.env,
+              c.executionCtx,
+              {
+                kind: 'original',
+                actorId: c.get('ownerId'),
+                uploadSessionId: id,
+              },
+              c.req.header('X-Kino-Browser-Processing') === '1',
+            );
+          }
+        }
+        results.push({ ok: true, value });
+      } catch (error) {
+        if (error instanceof z.ZodError) {
+          results.push({ ok: false, status: 400, code: 'INVALID_INPUT' });
+        } else if (error instanceof WorkspaceFailure) {
+          results.push({ ok: false, status: error.status, code: error.code });
+        } else {
+          logUnhandledRouteError('upload-batch', error, c.req.raw);
+          results.push({
+            ok: false,
+            status: 503,
+            code: 'UPLOAD_SERVICE_UNAVAILABLE',
+          });
+        }
+      }
+    }
+    return c.json({ results });
+  } catch (error) {
+    return contentError(c, error);
+  }
+});
 const uploadCapabilities: Handler<AppEnvironment> = async (c) => {
   try {
     if (new URL(c.req.url).search)

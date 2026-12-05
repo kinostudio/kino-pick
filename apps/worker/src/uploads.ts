@@ -1580,13 +1580,44 @@ export class D1UploadRepository {
         targetScope,
       );
     }
+    const prepared = await this.prepareOriginalCompletion(
+      uploadSessionId,
+      value.requestId,
+      payloadJson,
+    );
+    if ('result' in prepared) return prepared.result;
+    try {
+      await prepared.statement.run();
+    } catch (error) {
+      translate(error);
+    }
+    return this.readOriginalCompletion(value.requestId, payloadJson);
+  }
+
+  private async readOriginalCompletion(requestId: string, payloadJson: string) {
+    const row = await this.db
+      .prepare(
+        "SELECT result_json FROM upload_workflow_requests WHERE actor_id=? AND request_id=? AND operation='upload.completed' AND payload_json=?",
+      )
+      .bind(this.actorId, requestId, payloadJson)
+      .first<{ result_json: string }>();
+    if (!row?.result_json) throw new Error('UPLOAD_RESULT_UNAVAILABLE');
+    return JSON.parse(row.result_json);
+  }
+
+  private async prepareOriginalCompletion(
+    uploadSessionId: string,
+    requestId: string,
+    payloadJson: string,
+  ): Promise<{ result: unknown } | { statement: D1PreparedStatement }> {
     const previous = await this.db
       .prepare(
         "SELECT r.result_json FROM upload_workflow_requests r JOIN owners o ON o.user_id=r.actor_id AND o.enabled=1 JOIN owner_sessions s ON s.userId=o.user_id AND s.id=? AND s.expiresAt>unixepoch('subsec')*1000 WHERE r.actor_id=? AND r.request_id=? AND r.operation='upload.completed' AND r.payload_json=?",
       )
-      .bind(this.sessionId, this.actorId, value.requestId, payloadJson)
+      .bind(this.sessionId, this.actorId, requestId, payloadJson)
       .first<{ result_json: string }>();
-    if (previous?.result_json) return JSON.parse(previous.result_json);
+    if (previous?.result_json)
+      return { result: JSON.parse(previous.result_json) };
 
     const detail = await this.details(uploadSessionId);
     if (detail.status === 'completed')
@@ -1644,27 +1675,23 @@ export class D1UploadRepository {
           this.sessionId,
           reason,
           Date.now(),
-          value.requestId,
+          requestId,
         )
         .run();
       throw new WorkspaceFailure('UPLOAD_CONTENT_INVALID', 422);
     }
-    await this.assertResolvedDimensions(
-      uploadSessionId,
-      value.requestId,
-      dimensions,
-    );
+    await this.assertResolvedDimensions(uploadSessionId, requestId, dimensions);
     const photoId = crypto.randomUUID();
     const versionId = crypto.randomUUID();
     const assetId = crypto.randomUUID();
-    try {
-      await this.db
+    return {
+      statement: this.db
         .prepare(
           'INSERT INTO upload_workflow_requests(actor_id,request_id,operation,payload_json,session_id,upload_session_id,created_at_ms,content_type,sha256_hex,actual_bytes,photo_id,version_id,asset_id,image_width,image_height) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         )
         .bind(
           this.actorId,
-          value.requestId,
+          requestId,
           'upload.completed',
           payloadJson,
           this.sessionId,
@@ -1678,19 +1705,96 @@ export class D1UploadRepository {
           assetId,
           dimensions.width,
           dimensions.height,
-        )
-        .run();
-    } catch (error) {
-      translate(error);
+        ),
+    };
+  }
+
+  async completeBatch(
+    items: Array<{ uploadSessionId?: string | undefined; body: unknown }>,
+  ): Promise<PromiseSettledResult<unknown>[]> {
+    const results: PromiseSettledResult<unknown>[] = new Array(items.length);
+    const pending: Array<{
+      index: number;
+      requestId: string;
+      payloadJson: string;
+      statement: D1PreparedStatement;
+    }> = [];
+    for (const [index, item] of items.entries()) {
+      try {
+        const { requestId } = uploadCompleteSchema.parse(item.body);
+        const uploadSessionId = z.uuid().parse(item.uploadSessionId);
+        if (await this.hasVersionTarget(uploadSessionId)) {
+          results[index] = {
+            status: 'fulfilled',
+            value: await this.complete(uploadSessionId, item.body),
+          };
+          continue;
+        }
+        const payloadJson = JSON.stringify({
+          uploadSessionId,
+        });
+        const prepared = await this.prepareOriginalCompletion(
+          uploadSessionId,
+          requestId,
+          payloadJson,
+        );
+        if ('result' in prepared) {
+          results[index] = { status: 'fulfilled', value: prepared.result };
+        } else {
+          pending.push({
+            index,
+            requestId,
+            payloadJson,
+            statement: prepared.statement,
+          });
+        }
+      } catch (reason) {
+        results[index] = { status: 'rejected', reason };
+      }
     }
-    const row = await this.db
-      .prepare(
-        "SELECT result_json FROM upload_workflow_requests WHERE actor_id=? AND request_id=? AND operation='upload.completed' AND payload_json=?",
-      )
-      .bind(this.actorId, value.requestId, payloadJson)
-      .first<{ result_json: string }>();
-    if (!row?.result_json) throw new Error('UPLOAD_RESULT_UNAVAILABLE');
-    return JSON.parse(row.result_json);
+    if (pending.length) {
+      try {
+        const writes = await this.db.batch(
+          pending.map((item) => item.statement),
+        );
+        if (
+          writes.length !== pending.length ||
+          writes.some((write) => !write.success)
+        )
+          throw new Error('UPLOAD_BATCH_COMMIT_UNCONFIRMED');
+      } catch {
+        // Reconcile each stable request ID after an uncertain or rolled-back batch.
+        for (const item of pending) {
+          try {
+            const source = items[item.index]!;
+            results[item.index] = {
+              status: 'fulfilled',
+              value: await this.complete(
+                z.uuid().parse(source.uploadSessionId),
+                source.body,
+              ),
+            };
+          } catch (reason) {
+            results[item.index] = { status: 'rejected', reason };
+          }
+        }
+        return results;
+      }
+      for (const item of pending) {
+        try {
+          results[item.index] = {
+            status: 'fulfilled',
+            value: await this.readOriginalCompletion(
+              item.requestId,
+              item.payloadJson,
+            ),
+          };
+        } catch (reason) {
+          results[item.index] = { status: 'rejected', reason };
+        }
+      }
+    }
+    return results;
   }
 
   private async completeVersion(

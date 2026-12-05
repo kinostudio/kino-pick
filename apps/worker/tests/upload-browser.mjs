@@ -51,6 +51,131 @@ export async function runUploadBrowserChecks({
   const { album } = await create(`/api/v1/projects/${project.id}/albums`, {
     name: 'Upload album',
   });
+  if (process.env.KINO_BATCH_NATIVE === '1') {
+    const batch = async (operation, items, actor = expectedActor) => {
+      const response = await worker.fetch(
+        new Request(baseUrl + '/api/v1/uploads/batch', {
+          method: 'POST',
+          headers: {
+            Cookie: cookie,
+            Origin: baseUrl,
+            'Content-Type': 'application/json',
+            'X-Kino-Expected-Actor': actor,
+          },
+          body: JSON.stringify({ operation, items }),
+        }),
+      );
+      return { status: response.status, body: await response.json() };
+    };
+    const bytes = pngFixture();
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const init = Array.from({ length: 3 }, (_, index) => ({
+      body: {
+        requestId: randomUUID(),
+        workspaceId: workspace.id,
+        projectId: project.id,
+        albumId: album.id,
+        originalFilename: `batch-${index}.png`,
+        expectedBytes: bytes.length,
+        contentType: 'image/png',
+        sha256,
+      },
+    }));
+    const reserved = await batch('reserve', init);
+    assert.equal(reserved.status, 200);
+    assert.ok(reserved.body.results.every((item) => item.ok));
+    const replay = await batch('reserve', init);
+    assert.deepEqual(replay.body, reserved.body);
+    const ids = reserved.body.results.map((item) => item.value.id);
+    const authorize = ids.map((id) => ({
+      uploadSessionId: id,
+      body: { requestId: randomUUID() },
+    }));
+    const grants = await batch('authorize', authorize);
+    assert.ok(grants.body.results.every((item) => item.ok));
+    for (const id of ids.slice(0, 2)) {
+      const row = await db
+        .prepare('SELECT object_key FROM upload_sessions WHERE id=?')
+        .bind(id)
+        .first();
+      await storage.put(row.object_key, bytes, {
+        onlyIf: { etagDoesNotMatch: '*' },
+        httpMetadata: { contentType: 'image/png' },
+        sha256: Buffer.from(sha256, 'hex'),
+      });
+    }
+    const complete = ids.map((id) => ({
+      uploadSessionId: id,
+      body: { requestId: randomUUID() },
+    }));
+    const result = await batch('complete', complete);
+    assert.deepEqual(
+      result.body.results.map((item) => item.ok),
+      [true, true, false],
+    );
+    assert.equal(result.body.results[2].code, 'UPLOAD_OBJECT_NOT_FOUND');
+    const repeated = await batch('complete', complete);
+    assert.deepEqual(repeated.body, result.body);
+    const count = await db
+      .prepare(
+        'SELECT count(*) AS count FROM upload_completions WHERE album_id=?',
+      )
+      .bind(album.id)
+      .first();
+    assert.equal(count.count, 2);
+    assert.equal((await batch('reserve', init, randomUUID())).status, 403);
+    const extra = Array.from({ length: 2 }, (_, index) => ({
+      body: {
+        ...init[0].body,
+        requestId: randomUUID(),
+        originalFilename: `batch-conflict-${index}.png`,
+      },
+    }));
+    const extraReserved = await batch('reserve', extra);
+    const extraIds = extraReserved.body.results.map((item) => item.value.id);
+    const extraGrants = await batch(
+      'authorize',
+      extraIds.map((id) => ({
+        uploadSessionId: id,
+        body: { requestId: randomUUID() },
+      })),
+    );
+    assert.ok(extraGrants.body.results.every((item) => item.ok));
+    for (const id of extraIds) {
+      const row = await db
+        .prepare('SELECT object_key FROM upload_sessions WHERE id=?')
+        .bind(id)
+        .first();
+      await storage.put(row.object_key, bytes, {
+        onlyIf: { etagDoesNotMatch: '*' },
+        httpMetadata: { contentType: 'image/png' },
+        sha256: Buffer.from(sha256, 'hex'),
+      });
+    }
+    const duplicateRequestId = randomUUID();
+    const conflict = await batch(
+      'complete',
+      extraIds.map((id) => ({
+        uploadSessionId: id,
+        body: { requestId: duplicateRequestId },
+      })),
+    );
+    assert.deepEqual(
+      conflict.body.results.map((item) => item.ok),
+      [true, false],
+    );
+    const afterConflict = await db
+      .prepare(
+        'SELECT count(*) AS count FROM upload_completions WHERE album_id=?',
+      )
+      .bind(album.id)
+      .first();
+    assert.equal(afterConflict.count, 3);
+    console.log(
+      'passed: batch reserve, authorize, partial completion and replay',
+    );
+    return;
+  }
   if (benchmark) {
     const response = await worker.fetch(
       new Request(
@@ -112,10 +237,14 @@ export async function runUploadBrowserChecks({
   const seenOperations = new Set();
   let activeDerivatives = 0;
   let maxActiveDerivatives = 0;
+  let batchCalls = 0;
+  let maxBatchD1Calls = 0;
+  const batchD1Usage = { read: 0, written: 0 };
+  let droppedBatchCompletion = false;
 
   try {
     const context = await browser.newContext();
-    if (bulkOnly && !benchmark) {
+    if (bulkOnly && !benchmark && process.env.KINO_BATCH_UI !== 'resume') {
       await context.addInitScript(() => {
         const timeout = AbortSignal.timeout.bind(AbortSignal);
         AbortSignal.timeout = (ms) => timeout(ms === 180_000 ? 1800 : ms);
@@ -227,6 +356,13 @@ export async function runUploadBrowserChecks({
           object,
           'unknown PUT outcome must not cause another create-once write',
         );
+        if (
+          process.env.KINO_BATCH_UI === 'resume' &&
+          pendingFile?.original_filename === 'batch-ui-9.png'
+        ) {
+          heldOriginal = true;
+          return;
+        }
         if (pendingFile?.original_filename === 'queue-10.png') {
           heldOriginal = true;
           return; // R2 committed the object; the upload tab will close before it receives a response.
@@ -283,6 +419,32 @@ export async function runUploadBrowserChecks({
             : url.pathname.endsWith('/complete')
               ? 'complete'
               : null;
+      if (
+        ['1', '334', 'resume'].includes(process.env.KINO_BATCH_UI) &&
+        url.pathname === '/api/v1/uploads/batch'
+      ) {
+        batchCalls++;
+        if (
+          incoming.postDataJSON().operation === 'complete' &&
+          !droppedBatchCompletion &&
+          process.env.KINO_BATCH_UI !== 'resume'
+        ) {
+          droppedBatchCompletion = true;
+          const committed = await worker.fetch(
+            new Request(incoming.url(), init),
+          );
+          assert.equal(committed.status, 200);
+          if (process.env.KINO_BATCH_METER === '1') {
+            const usage = JSON.parse(committed.headers.get('x-bench-d1'));
+            maxBatchD1Calls = Math.max(maxBatchD1Calls, usage.calls);
+            batchD1Usage.read += usage.read;
+            batchD1Usage.written += usage.written;
+          }
+          await committed.arrayBuffer();
+          await route.abort('failed');
+          return;
+        }
+      }
       if (method === 'POST' && url.pathname.startsWith('/api/v1/uploads/'))
         assert.equal(headers['x-kino-expected-actor'], expectedActor);
       if (
@@ -383,6 +545,15 @@ export async function runUploadBrowserChecks({
           ++activeDerivatives,
         );
       const response = await worker.fetch(new Request(incoming.url(), init));
+      if (
+        process.env.KINO_BATCH_METER === '1' &&
+        url.pathname === '/api/v1/uploads/batch'
+      ) {
+        const usage = JSON.parse(response.headers.get('x-bench-d1'));
+        maxBatchD1Calls = Math.max(maxBatchD1Calls, usage.calls);
+        batchD1Usage.read += usage.read;
+        batchD1Usage.written += usage.written;
+      }
       const body = Buffer.from(await response.arrayBuffer());
       if (benchmark && (kind || derivative)) {
         const meta = JSON.parse(response.headers.get('x-bench-d1'));
@@ -448,6 +619,67 @@ export async function runUploadBrowserChecks({
     };
     let activePuts = 0;
     const bridge = async (route) => {
+      const request = route.request();
+      const requestUrl = new URL(request.url());
+      if (
+        requestUrl.pathname === '/api/v1/uploads/batch' &&
+        !process.env.KINO_BATCH_UI &&
+        !benchmark
+      ) {
+        const batch = request.postDataJSON();
+        const results = [];
+        for (const item of batch.items) {
+          const suffix =
+            batch.operation === 'reserve'
+              ? '/init'
+              : `/${item.uploadSessionId}/${batch.operation}`;
+          const body = JSON.stringify(item.body);
+          const virtualRequest = {
+            url: () => baseUrl + '/api/v1/uploads' + suffix,
+            method: () => 'POST',
+            allHeaders: () => request.allHeaders(),
+            postData: () => body,
+            postDataJSON: () => item.body,
+            postDataBuffer: () => Buffer.from(body),
+          };
+          let outcome;
+          await respond({
+            request: () => virtualRequest,
+            fulfill: async (response) => {
+              outcome = response;
+            },
+            abort: async () => {
+              outcome = { aborted: true };
+            },
+          });
+          if (!outcome) return;
+          if (outcome.aborted) {
+            await route.abort('failed');
+            return;
+          }
+          const value = JSON.parse(String(outcome.body));
+          if (outcome.status >= 200 && outcome.status < 300) {
+            const key = {
+              reserve: 'uploadSession',
+              authorize: 'uploadAuthorization',
+              complete: 'completion',
+            }[batch.operation];
+            results.push({ ok: true, value: value[key] });
+          } else {
+            results.push({
+              ok: false,
+              status: outcome.status,
+              code: value.error.code,
+            });
+          }
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ results }),
+        });
+        return;
+      }
       const isPut =
         route.request().method() === 'PUT' &&
         new URL(route.request().url()).hostname.endsWith(
@@ -470,6 +702,72 @@ export async function runUploadBrowserChecks({
       .click();
     const input = page.getByLabel('選擇照片', { exact: true });
     await expect(input).toBeVisible();
+    if (['1', '334', 'resume'].includes(process.env.KINO_BATCH_UI)) {
+      const total = process.env.KINO_BATCH_UI === '334' ? 334 : 25;
+      await input.setInputFiles(
+        Array.from({ length: total }, (_, index) => ({
+          name: `batch-ui-${index}.png`,
+          mimeType: 'image/png',
+          buffer: pngFixture(),
+        })),
+      );
+      if (process.env.KINO_BATCH_UI === 'resume') {
+        await expect.poll(() => heldOriginal, { timeout: 60_000 }).toBe(true);
+        await expect(page.getByText('已完成', { exact: true })).toHaveCount(
+          total - 1,
+          { timeout: 120_000 },
+        );
+        await page.close();
+        page = await context.newPage();
+        await page.route('**/*', bridge);
+        await page.goto(baseUrl + '/dashboard/projects/' + project.id);
+        await page
+          .getByRole('button', { name: '上傳照片 ' + album.name, exact: true })
+          .click();
+        await page.getByRole('button', { name: /批量恢復上傳狀態/ }).click();
+      }
+      await expect(page.getByText('已完成', { exact: true })).toHaveCount(
+        total,
+        {
+          timeout: 300_000,
+        },
+      );
+      if (process.env.KINO_BATCH_UI !== 'resume')
+        assert.ok(droppedBatchCompletion);
+      if (process.env.KINO_BATCH_METER === '1') {
+        console.log(
+          `maximum synchronous D1 calls per batch: ${maxBatchD1Calls}`,
+        );
+        console.log(
+          `synchronous batch D1 usage: ${JSON.stringify(batchD1Usage)}`,
+        );
+        assert.ok(maxBatchD1Calls <= 50);
+      }
+      assert.ok(
+        batchCalls < total * 3,
+        `expected fewer than ${total * 3} requests, got ${batchCalls}`,
+      );
+      const count = await db
+        .prepare(
+          'SELECT count(*) AS count FROM upload_completions WHERE album_id=?',
+        )
+        .bind(album.id)
+        .first();
+      assert.equal(count.count, total);
+      assert.equal(putCount, total);
+      const reservations = await db
+        .prepare(
+          'SELECT count(*) AS count FROM upload_sessions WHERE album_id=?',
+        )
+        .bind(album.id)
+        .first();
+      assert.equal(reservations.count, total);
+      console.log(
+        `passed: ${total} browser uploads, ${batchCalls} batch requests`,
+      );
+      await context.close();
+      return;
+    }
     if (benchmark) {
       const files = (await readdir(benchmark))
         .filter((name) => name.endsWith('.jpg'))

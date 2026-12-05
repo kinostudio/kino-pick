@@ -19,7 +19,7 @@ const mf = new Miniflare(
     workers: [
       {
         name: 'app',
-        ...(benchmark
+        ...(benchmark || process.env.KINO_BATCH_METER === '1'
           ? {
               modules: [
                 {
@@ -102,7 +102,7 @@ try {
     storage: await mf.getR2Bucket('PRIMARY_STORAGE', 'app'),
     baseUrl,
     sessionCookie,
-    bulkOnly: true,
+    bulkOnly: process.env.KINO_FULL_BROWSER_UPLOAD !== '1',
     benchmark,
   });
   assert.deepEqual(
