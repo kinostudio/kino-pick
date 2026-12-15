@@ -101,6 +101,7 @@ jobs:
       - name: Batch upload recovery (isolated D1 and R2)
         working-directory: apps/worker
         run: |
+          node tests/upload-d1-budget.mjs
           KINO_BATCH_NATIVE=1 node tests/upload-queue-focused.mjs
           KINO_BATCH_UI=1 node tests/upload-queue-focused.mjs
           KINO_BATCH_UI=resume node tests/upload-queue-focused.mjs

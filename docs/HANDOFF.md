@@ -1,3 +1,9 @@
+## 2026-12-16 批量上傳改回一張一請求，並降低每張 D1 查詢數
+
+12/5 的 4 張一批（ab65127）讓單次入庫在 Workers Free 上達 72 次（熱）／92 次（冷）D1 查詢，超過每次呼叫 50 次上限，且 4 張共用 10ms CPU。前端改回逐張請求；暫時失敗的照片自動重試（15/30/60/120 秒）。`/api/v1/uploads/batch` 保留供舊分頁，新前端不使用，**不要再把多張併入同一請求**。
+
+同時降查詢：Owner 驗證一查捷徑（`owner-session.ts`，只放行、其餘交回 Better Auth）、完成後 EXIF 匯入由 12 查併為 3 查。本機實測熱機單張 init 6／authorize 6／complete 10（原 8／8／21），由 `apps/worker/tests/upload-d1-budget.mjs` 在 CI 守門，含 waitUntil 與 401/403 回歸。無 migration。CPU 改善與 hosted 批量結果未在正式站量測。
+
 ## 2026-11-18 CI全綠，schema73新版已自動部署B，真實UI驗收待工具恢復
 
 部署來源1d21096926fb4bbdc1ff9f08f73e24aef2032cb5。checks44332420526 success，auto44336071874 success，production44336115501 success。B kino-pick-production version d66441b9-c08a-498e-9aea-091ef71d1ec4／deployment da62f009-b61e-41fe-8914-dc1b441a2551，正式D1 schema73、R2 kino-pick-production；自刪false/dry-run true，unsigned upstream404。pick.kinostudio.tw/api/health真回200，但health明示providerConnectivity not_checked，不將此當上傳或Guest驗收。

@@ -237,13 +237,21 @@ export async function runUploadBrowserChecks({
   const seenOperations = new Set();
   let activeDerivatives = 0;
   let maxActiveDerivatives = 0;
-  let batchCalls = 0;
-  let maxBatchD1Calls = 0;
-  const batchD1Usage = { read: 0, written: 0 };
-  let droppedBatchCompletion = false;
+  let droppedCompletion = false;
+  const outageSessions = new Map();
 
   try {
     const context = await browser.newContext();
+    // Unattended retries are exercised by KINO_BATCH_UI; the other flows
+    // assert the manual recovery buttons.
+    await context.addInitScript(
+      (delays) => {
+        window.__kinoAutoRetryDelaysMs = delays;
+      },
+      ['1', '334'].includes(process.env.KINO_BATCH_UI)
+        ? [500, 500, 500, 500]
+        : [],
+    );
     if (bulkOnly && !benchmark && process.env.KINO_BATCH_UI !== 'resume') {
       await context.addInitScript(() => {
         const timeout = AbortSignal.timeout.bind(AbortSignal);
@@ -419,29 +427,35 @@ export async function runUploadBrowserChecks({
             : url.pathname.endsWith('/complete')
               ? 'complete'
               : null;
+      // Free plan: each photo gets its own invocation (CPU and D1 budgets).
+      assert.notEqual(url.pathname, '/api/v1/uploads/batch');
       if (
-        ['1', '334', 'resume'].includes(process.env.KINO_BATCH_UI) &&
-        url.pathname === '/api/v1/uploads/batch'
+        kind === 'complete' &&
+        ['1', '334'].includes(process.env.KINO_BATCH_UI)
       ) {
-        batchCalls++;
-        if (
-          incoming.postDataJSON().operation === 'complete' &&
-          !droppedBatchCompletion &&
-          process.env.KINO_BATCH_UI !== 'resume'
-        ) {
-          droppedBatchCompletion = true;
+        if (!droppedCompletion) {
+          droppedCompletion = true;
           const committed = await worker.fetch(
             new Request(incoming.url(), init),
           );
           assert.equal(committed.status, 200);
-          if (process.env.KINO_BATCH_METER === '1') {
-            const usage = JSON.parse(committed.headers.get('x-bench-d1'));
-            maxBatchD1Calls = Math.max(maxBatchD1Calls, usage.calls);
-            batchD1Usage.read += usage.read;
-            batchD1Usage.written += usage.written;
-          }
           await committed.arrayBuffer();
           await route.abort('failed');
+          return;
+        }
+        // One photo sees 503 for the request and both of its built-in retries,
+        // so only the unattended retry can finish it.
+        const failures = outageSessions.get(url.pathname);
+        if (failures === undefined && outageSessions.size === 0)
+          outageSessions.set(url.pathname, 1);
+        else if (failures !== undefined && failures < 3)
+          outageSessions.set(url.pathname, failures + 1);
+        if (outageSessions.get(url.pathname) !== failures) {
+          await route.fulfill({
+            status: 503,
+            contentType: 'application/json',
+            body: '{"error":{"code":"SERVICE_NOT_READY"}}',
+          });
           return;
         }
       }
@@ -545,15 +559,6 @@ export async function runUploadBrowserChecks({
           ++activeDerivatives,
         );
       const response = await worker.fetch(new Request(incoming.url(), init));
-      if (
-        process.env.KINO_BATCH_METER === '1' &&
-        url.pathname === '/api/v1/uploads/batch'
-      ) {
-        const usage = JSON.parse(response.headers.get('x-bench-d1'));
-        maxBatchD1Calls = Math.max(maxBatchD1Calls, usage.calls);
-        batchD1Usage.read += usage.read;
-        batchD1Usage.written += usage.written;
-      }
       const body = Buffer.from(await response.arrayBuffer());
       if (benchmark && (kind || derivative)) {
         const meta = JSON.parse(response.headers.get('x-bench-d1'));
@@ -619,67 +624,6 @@ export async function runUploadBrowserChecks({
     };
     let activePuts = 0;
     const bridge = async (route) => {
-      const request = route.request();
-      const requestUrl = new URL(request.url());
-      if (
-        requestUrl.pathname === '/api/v1/uploads/batch' &&
-        !process.env.KINO_BATCH_UI &&
-        !benchmark
-      ) {
-        const batch = request.postDataJSON();
-        const results = [];
-        for (const item of batch.items) {
-          const suffix =
-            batch.operation === 'reserve'
-              ? '/init'
-              : `/${item.uploadSessionId}/${batch.operation}`;
-          const body = JSON.stringify(item.body);
-          const virtualRequest = {
-            url: () => baseUrl + '/api/v1/uploads' + suffix,
-            method: () => 'POST',
-            allHeaders: () => request.allHeaders(),
-            postData: () => body,
-            postDataJSON: () => item.body,
-            postDataBuffer: () => Buffer.from(body),
-          };
-          let outcome;
-          await respond({
-            request: () => virtualRequest,
-            fulfill: async (response) => {
-              outcome = response;
-            },
-            abort: async () => {
-              outcome = { aborted: true };
-            },
-          });
-          if (!outcome) return;
-          if (outcome.aborted) {
-            await route.abort('failed');
-            return;
-          }
-          const value = JSON.parse(String(outcome.body));
-          if (outcome.status >= 200 && outcome.status < 300) {
-            const key = {
-              reserve: 'uploadSession',
-              authorize: 'uploadAuthorization',
-              complete: 'completion',
-            }[batch.operation];
-            results.push({ ok: true, value: value[key] });
-          } else {
-            results.push({
-              ok: false,
-              status: outcome.status,
-              code: value.error.code,
-            });
-          }
-        }
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ results }),
-        });
-        return;
-      }
       const isPut =
         route.request().method() === 'PUT' &&
         new URL(route.request().url()).hostname.endsWith(
@@ -733,20 +677,10 @@ export async function runUploadBrowserChecks({
         },
       );
       if (process.env.KINO_BATCH_UI !== 'resume')
-        assert.ok(droppedBatchCompletion);
-      if (process.env.KINO_BATCH_METER === '1') {
-        console.log(
-          `maximum synchronous D1 calls per batch: ${maxBatchD1Calls}`,
+        assert.deepEqual(
+          [droppedCompletion, [...outageSessions.values()]],
+          [true, [3]],
         );
-        console.log(
-          `synchronous batch D1 usage: ${JSON.stringify(batchD1Usage)}`,
-        );
-        assert.ok(maxBatchD1Calls <= 50);
-      }
-      assert.ok(
-        batchCalls < total * 3,
-        `expected fewer than ${total * 3} requests, got ${batchCalls}`,
-      );
       const count = await db
         .prepare(
           'SELECT count(*) AS count FROM upload_completions WHERE album_id=?',
@@ -763,7 +697,7 @@ export async function runUploadBrowserChecks({
         .first();
       assert.equal(reservations.count, total);
       console.log(
-        `passed: ${total} browser uploads, ${batchCalls} batch requests`,
+        `passed: ${total} browser uploads, one photo per request, unattended retry`,
       );
       await context.close();
       return;

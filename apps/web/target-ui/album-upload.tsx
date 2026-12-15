@@ -51,6 +51,23 @@ declare const __UPLOAD_SLOTS__: number;
 const MAX_PARALLEL_UPLOADS =
   typeof __UPLOAD_SLOTS__ === 'number' ? __UPLOAD_SLOTS__ : 10;
 const QUEUE_TRANSIENT_PAUSE_MS = 10_000;
+// Unattended retries for rows that hit a transient failure. The count restarts
+// whenever a round finishes at least one photo.
+const AUTO_RETRY_DELAYS_MS = [15_000, 30_000, 60_000, 120_000];
+function autoRetryDelays(): readonly number[] {
+  // Browser tests shorten or disable the waits.
+  return (
+    (window as { __kinoAutoRetryDelaysMs?: readonly number[] })
+      .__kinoAutoRetryDelaysMs ?? AUTO_RETRY_DELAYS_MS
+  );
+}
+function canAutoRetry(item: QueueItem) {
+  return (
+    item.status === 'retry' &&
+    !item.cancelBody &&
+    ['restore', 'upload', 'confirm'].includes(item.retryAction ?? '')
+  );
+}
 
 type ItemStatus =
   | 'needs_file'
@@ -684,7 +701,6 @@ export function AlbumUpload({
         });
       },
       slowDispatch,
-      true,
     );
     finishFromCompletion(id, item, completion);
   }
@@ -1045,7 +1061,6 @@ export function AlbumUpload({
           item.initBody,
           expectedActorId,
           slowDispatch,
-          true,
         );
         item = {
           ...item,
@@ -1080,7 +1095,6 @@ export function AlbumUpload({
           authorizeBody,
           expectedActorId,
           slowDispatch,
-          true,
         );
         item = {
           ...item,
@@ -1422,6 +1436,40 @@ export function AlbumUpload({
         confirmations.add(task);
       }
       const pending = new Set<Promise<void>>();
+      let fruitlessRounds = 0;
+      // Retries rows left in `retry` with their original request IDs. Returns
+      // false when there is nothing left to retry or the rounds are used up.
+      async function retryStalledRows() {
+        await Promise.allSettled(pending);
+        await Promise.all(lanes);
+        const rows = itemsRef.current.filter(canAutoRetry);
+        const delay = autoRetryDelays()[fruitlessRounds];
+        if (!rows.length || delay === undefined) return false;
+        const active = (generation: number) =>
+          mountedRef.current &&
+          generation === generationRef.current &&
+          !journalIssueRef.current;
+        setNotice(
+          `${rows.length} 張照片暫時無法確認，${Math.ceil(delay / 1000)} 秒後自動重試，請保持此頁開啟。`,
+        );
+        await new Promise((resolve) => window.setTimeout(resolve, delay));
+        let progressed = false;
+        for (const { id, generation } of rows) {
+          if (!active(generation)) return false;
+          const row = itemsRef.current.find((item) => item.id === id);
+          if (!row || !canAutoRetry(row)) continue;
+          const ready = await recoverItem(id, row);
+          if (ready?.file && ready.image && active(generation))
+            await runUpload(id, { ...ready, restored: false });
+          const after = itemsRef.current.find((item) => item.id === id);
+          if (after && canAutoRetry(after)) {
+            // Still failing: stop this round instead of hammering the service.
+            if (!progressed) break;
+          } else progressed = true;
+        }
+        fruitlessRounds = progressed ? 0 : fruitlessRounds + 1;
+        return true;
+      }
       try {
         for (const item of readyItems) {
           if (pending.size >= MAX_PARALLEL_UPLOADS) await Promise.race(pending);
@@ -1469,6 +1517,16 @@ export function AlbumUpload({
               journalIssueRef.current
             )
               return;
+            while (
+              journaledCount() >= MAX_ACTIVE_JOURNAL_ITEMS &&
+              (await retryStalledRows())
+            );
+            if (
+              !mountedRef.current ||
+              item.generation !== generationRef.current ||
+              journalIssueRef.current
+            )
+              return;
             if (journaledCount() >= MAX_ACTIVE_JOURNAL_ITEMS) {
               setNotice(
                 `已有 ${MAX_ACTIVE_JOURNAL_ITEMS} 筆未完成工作保留在續傳清單；請先完成或處理後，再開始其他照片。`,
@@ -1489,6 +1547,7 @@ export function AlbumUpload({
             .finally(() => pending.delete(task));
           pending.add(task);
         }
+        while (await retryStalledRows());
       } finally {
         await Promise.allSettled(pending);
         await Promise.all(lanes);

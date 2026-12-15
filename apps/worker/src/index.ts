@@ -105,6 +105,7 @@ import { guestDownloadRoutes } from './guest-download-routes';
 import { bodyLimit } from 'hono/body-limit';
 import { workspaceManagementRoutes } from './workspace-management-routes';
 import { createAuth } from './auth';
+import { enabledOwnerSession } from './owner-session';
 import { accountProviderRoutes } from './account-providers';
 import { oauthProviderCapabilities } from './oauth-provider-capabilities';
 import {
@@ -221,6 +222,12 @@ app.get('/api/oauth/providers', (c) => {
 app.use('/api/v1/*', async (c, next) => {
   configuration(c.env);
   const auth = createAuth(c.env);
+  const fast = await enabledOwnerSession(c.env, c.req.header('Cookie'));
+  if (fast) {
+    c.set('ownerId', fast.userId);
+    c.set('sessionId', fast.sessionId);
+    return next();
+  }
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
   if (!session) return c.json({ error: { code: 'AUTH_REQUIRED' } }, 401);
   const owner = await c.env.DB.prepare(
