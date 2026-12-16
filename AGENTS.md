@@ -1,3 +1,17 @@
+## 先讀：repo 導覽（Claude 2026-12-17 整理，只列已實際驗證的事）
+
+下方是依日期倒序的工作日誌；這一段是不會隨日誌過期的導覽，事實有變就直接改這段。
+
+- **正式站**：https://pick.kinostudio.tw → Cloudflare 帳號 B（`d3e930465c0df7e89b35de3ca65ea36a`）的 Worker `kino-pick-production`；D1 `kino-pick-production-live`（`65d2286e-f2ac-4ad2-90e2-4b31e2f24251`）、私有 R2 `kino-pick-production`。帳號 A 與其 DNS 一律不動。
+- **以 origin/main 為準**：本機根目錄 checkout（`codex/kino-pic-foundation`）落後很多且有大量未提交歷史，勿在上面開發或 stage-all；新工作從 origin/main 開獨立 worktree。
+- **前端**：`apps/web/target-ui`（Vite React）由 `apps/worker`（Hono）同源提供；`apps/web` 的 Next 只是參考，不上線。UI 文案用一般人看得懂的白話中文。
+- **部署鏈**：push main → CI `checks`（約 25 分鐘）→ `Auto deploy Cloudflare B after checks` → `Deploy Kino Pick production`（predeploy 檢查 → wrangler deploy → postdeploy 檢查 → bot 把收據寫入 `docs/releases/production-prior-deployment.json`）。postdeploy 失敗時不會記錄新版本，下一次 predeploy 會擋在 `RELEASE_PRIOR_BASELINE`；要補記，不可改 workflow 繞過守門。
+- **D1 migration**：部署流程**不會**套 migration。0067 之後每個 migration 都要在 `docs/releases/production-schema-adoptions.json` 有採用紀錄（Time Travel 書籤、前後 schema hash、FK 0），否則 CI 會失敗（`ADOPTION_UNRECORDED_MIGRATION`／staging checker `MIGRATION_COUNT`）。所以順序是：使用者明確同意 → 用 `apps/worker/tools/adopt-production-00xx.mjs`（先在最新正式匯出上預演）套用並寫紀錄 → 再推 main。migration 檔必須是 LF（hash 以 Git 內容計）。原生相容測試會用舊 schema（≤63/≤64）跑新程式，所以程式碼不可直接依賴新表，只能靠 migration 內的索引／視圖／觸發器。
+- **D1 免費額度是實際瓶頸**：每日 5M 讀／100k 寫，UTC 00:00（台灣 08:00）重置；超過後所有查詢失敗，登入直接 500。上傳路徑大量使用觸發器與 append-only 紀錄，每張照片約寫 150 列（Free 方案一天約 660 張）。新增 guard／觸發器前，先用 `EXPLAIN QUERY PLAN` 確認沒有隨資料量成長的全表掃描；`apps/worker/tests/upload-d1-budget.mjs` 量每個請求的查詢數。
+- **本機登入 Cloudflare**：預設的 wrangler 登入是帳號 A。操作 B 時用隔離的 `XDG_CONFIG_HOME`，由使用者本人在瀏覽器登入；不要把 token 寫進 repo 或輸出。
+- **驗證**：`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test:unit`；完整本機 Cloudflare 測試 `pnpm test:cloudflare`（實際 workerd/D1/R2/Chromium，約 375 項、20 分鐘以上）。單一功能測試：先在 `apps/worker` 執行 `pnpm build`，再 `node tests/<name>.mjs`。
+- **Windows 環境**：Bash 每次呼叫都會回到根目錄，請一律用絕對路徑。
+
 ## 2026-11-13 Claude：1102 已修正並實測消失；3f6e941 待 GitHub Actions 帳單恢復後部署
 
 以最新 docs/HANDOFF.md 為準。f912444 已部署，部署後 121 個上傳請求 0 次 1102，100 張批次完成（082 縮圖卡 running）。3f6e941（/me 暫時 503 退避重試、租約過期處理可由 Owner 重試）CI success，但自動部署因 GitHub 帳單／支出上限未啟動，待使用者處理後重跑。G2 刪除預覽正確被 082 處理中與有效邀請阻擋，尚未刪除。自刪 OFF／dry-run，A 未動。
