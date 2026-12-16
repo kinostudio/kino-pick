@@ -771,6 +771,23 @@ export async function runUploadBrowserChecks({
           page.getByLabel('選擇照片', { exact: true }),
         ).toBeVisible();
         console.log('passed: creating an album opens its upload window');
+        let failingUntil = 0;
+        let failures = 0;
+        const flakyReads = (route) => {
+          failingUntil ||= Date.now() + 500;
+          if (Date.now() > failingUntil) return route.fallback();
+          failures++;
+          return route.fulfill({ status: 503, body: '{}' });
+        };
+        await page.route('**/api/v1/projects/*/albums', flakyReads);
+        await page.reload();
+        await expect(
+          page.getByRole('button', { name: '開啟相簿 Fresh album' }),
+        ).toBeVisible({ timeout: 15000 });
+        await expect(page.getByText('資料暫時無法載入')).toHaveCount(0);
+        expect(failures).toBeGreaterThan(0);
+        await page.unroute('**/api/v1/projects/*/albums', flakyReads);
+        console.log('passed: a brief 503 on page load recovers by itself');
       }
       console.log(
         `passed: ${total} browser uploads, one photo per request, unattended retry`,

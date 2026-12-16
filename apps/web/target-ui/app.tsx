@@ -10,7 +10,7 @@ import {
   AlbumSelectionPolicyConfiguration,
   ProjectSelectionPolicyConfiguration,
 } from './selection-policy-configuration';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import {
   albumSchema,
@@ -76,16 +76,34 @@ function useRevision() {
   return revision;
 }
 
+/** A read is safe to repeat, so a passing 5xx or dropped connection is retried. */
+async function fetchRead(path: string, signal: AbortSignal) {
+  for (const delay of [700, 2000, null]) {
+    try {
+      const response = await fetch(path, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+        signal,
+      });
+      if (delay === null || (response.status < 500 && response.status !== 429))
+        return response;
+      void response.body?.cancel();
+    } catch (error) {
+      if (delay === null || signal.aborted) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    signal.throwIfAborted();
+  }
+  throw new Error('unreachable');
+}
+
 function useResource<T>(path: string, schema: z.ZodType<T>): LoadState<T> {
   const revision = useRevision();
   const [state, setState] = useState<LoadState<T>>({ status: 'loading' });
+  const loadedPath = useRef<string | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(path, {
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    })
+    void fetchRead(path, controller.signal)
       .then(async (response) => {
         const body: unknown = await response.json().catch(() => null);
         if (!response.ok) {
@@ -98,12 +116,20 @@ function useResource<T>(path: string, schema: z.ZodType<T>): LoadState<T> {
           );
         }
         setState({ status: 'ready', value: schema.parse(body) });
+        loadedPath.current = path;
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
+        const statusCode = error instanceof ApiFailure ? error.statusCode : 503;
+        // A failed background refresh must not replace a page that is already shown.
+        if (
+          loadedPath.current === path &&
+          (statusCode >= 500 || statusCode === 429)
+        )
+          return;
         setState({
           status: 'error',
-          statusCode: error instanceof ApiFailure ? error.statusCode : 503,
+          statusCode,
           code:
             error instanceof ApiFailure ? error.code : 'SERVICE_UNAVAILABLE',
         });
