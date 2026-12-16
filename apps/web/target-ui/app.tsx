@@ -613,7 +613,18 @@ function ProjectPage({
         </div>
         {!selectedAlbum && project.status !== 'archived' && (
           <div className="kino-content-card-create">
-            <StudioCreateDialog kind="album" parentId={project.id} />
+            <StudioCreateDialog
+              kind="album"
+              parentId={project.id}
+              onCreated={(albumId) => {
+                // Straight to uploading, unless another upload is running.
+                if (uploadAlbum && uploadProgress?.active) return;
+                setDirectProgress(null);
+                setVersionProgress(null);
+                setUploadAlbumId(albumId);
+                setUploadExpanded(true);
+              }}
+            />
           </div>
         )}
       </header>

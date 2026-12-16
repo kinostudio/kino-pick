@@ -573,7 +573,9 @@ export async function runUploadBrowserChecks({
         const requestBody = incoming.postDataJSON();
         if (!bulkQueueEvents.length) {
           await expect(
-            page.getByRole('listitem', { name: 'queue-25.png', exact: true }),
+            page.locator(
+              '[data-testid="upload-item"][aria-label="queue-25.png"]',
+            ),
           ).toContainText('等候處理');
         }
         activeFiles.add(requestBody.originalFilename);
@@ -711,7 +713,7 @@ export async function runUploadBrowserChecks({
         await page
           .getByRole('button', { name: '上傳照片 ' + album.name, exact: true })
           .click();
-        await page.getByRole('button', { name: /批量恢復上傳狀態/ }).click();
+        await page.getByRole('button', { name: /再試一次/ }).click();
       }
       await expect(page.getByText('已完成', { exact: true })).toHaveCount(
         total,
@@ -748,6 +750,28 @@ export async function runUploadBrowserChecks({
         .bind(album.id)
         .first();
       assert.equal(reservations.count, total);
+      if (process.env.KINO_BATCH_UI === '1') {
+        // A new album opens its upload window without another click.
+        await page.goto(baseUrl + '/dashboard/projects/' + project.id);
+        await page
+          .getByRole('button', { name: '建立相簿', exact: true })
+          .click();
+        await page.getByLabel('相簿名稱', { exact: true }).fill('Fresh album');
+        await page
+          .getByRole('dialog', { name: '建立相簿' })
+          .getByRole('button', { name: '建立相簿', exact: true })
+          .click();
+        await expect(
+          page.getByRole('button', {
+            name: '收起上傳 Fresh album',
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          page.getByLabel('選擇照片', { exact: true }),
+        ).toBeVisible();
+        console.log('passed: creating an album opens its upload window');
+      }
       console.log(
         `passed: ${total} browser uploads, one photo per request, unattended retry`,
       );
@@ -885,7 +909,7 @@ export async function runUploadBrowserChecks({
           { timeout: 30000 },
         );
         await expect(page.getByTestId('upload-item')).toHaveCount(25);
-        await page.getByRole('button', { name: /批量恢復上傳狀態/ }).click();
+        await page.getByRole('button', { name: /再試一次/ }).click();
         await expect(
           page
             .getByRole('listitem', { name: 'queue-10.png', exact: true })
@@ -919,13 +943,10 @@ export async function runUploadBrowserChecks({
           scheduledTime: stalled.expires_at_ms + 1,
           cron: '*/5 * * * *',
         });
-        await page.getByRole('button', { name: /批量恢復上傳狀態/ }).click();
+        await page.getByRole('button', { name: /再試一次/ }).click();
         await expect(
-          page.getByText(/正在確認入庫.*已入庫 24 \/ 25 張/),
+          page.getByText('快好了 24 / 25 張', { exact: true }),
         ).toBeVisible({ timeout: 30000 });
-        await expect(
-          page.getByText(/傳輸中 0 · 原圖已收到待入庫 1/),
-        ).toBeVisible();
         assert.ok(
           await page.evaluate(() =>
             Object.entries(localStorage).some(
@@ -1004,7 +1025,7 @@ export async function runUploadBrowserChecks({
         )
         .toBeGreaterThan(0);
 
-      await expect(page.getByText(/已耗時/)).toBeVisible();
+      await expect(page.getByText(/都傳好了/)).toBeVisible();
       assert.equal(putCount, 25);
       assert.equal(bulkTransient.size, 3);
       assert.equal(activeFiles.size, 0);
@@ -1090,7 +1111,7 @@ export async function runUploadBrowserChecks({
       exact: true,
     });
     await expect(
-      restoredRow.getByText('等待恢復', { exact: true }),
+      restoredRow.getByText('要重選照片', { exact: true }),
     ).toBeVisible();
     assert.equal(operationIds.init.size, 1);
     await restoredRow

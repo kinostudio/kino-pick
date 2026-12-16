@@ -33,6 +33,7 @@ const messages: Record<string, string> = {
 export function useContentMutation(kind: Kind) {
   const busy = useRef(false);
   const attempt = useRef<{ key: string; requestId: string } | null>(null);
+  const createdId = useRef<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ code: string; message: string } | null>(
     null,
@@ -84,8 +85,13 @@ export function useContentMutation(kind: Kind) {
       if (method === 'DELETE')
         z.object({ deleted: z.literal(true), id: z.uuid() }).parse(body);
       else if (kind === 'project')
-        z.object({ project: projectSchema }).parse(body);
-      else z.object({ album: albumSchema }).parse(body);
+        createdId.current = z
+          .object({ project: projectSchema })
+          .parse(body).project.id;
+      else
+        createdId.current = z
+          .object({ album: albumSchema })
+          .parse(body).album.id;
       attempt.current = null;
       return true;
     } catch {
@@ -99,7 +105,14 @@ export function useContentMutation(kind: Kind) {
       setPending(false);
     }
   }
-  return { mutate, pending, error, clearError: () => setError(null) };
+  return {
+    mutate,
+    pending,
+    error,
+    clearError: () => setError(null),
+    /** Id returned by the last successful create or update. */
+    lastId: () => createdId.current,
+  };
 }
 export function CreateContentForm({
   kind,
@@ -111,7 +124,7 @@ export function CreateContentForm({
   kind: Kind;
   parentId: string;
   returnTo?: string | undefined;
-  onCreated?: (() => void) | undefined;
+  onCreated?: ((id: string | null) => void) | undefined;
   onPendingChange?: ((pending: boolean) => void) | undefined;
 }) {
   const router = useRouter();
@@ -140,7 +153,7 @@ export function CreateContentForm({
     if (!ok) return;
     setName('');
     setNotice(`${title}已建立`);
-    onCreated?.();
+    onCreated?.(mutation.lastId());
     if (returnTo) router.replace(returnTo);
     else router.refresh();
   }

@@ -54,7 +54,9 @@ export async function refreshStorageHealth(env: WorkerEnv): Promise<void> {
       `INSERT INTO oracle_storage_health(id,observed_at_ms,mounted,free_bytes,maximum_quota_bytes,quota_bytes)
        VALUES(1,?,?,?,?,?)
        ON CONFLICT(id) DO UPDATE SET observed_at_ms=excluded.observed_at_ms,mounted=excluded.mounted,
-         free_bytes=excluded.free_bytes,maximum_quota_bytes=excluded.maximum_quota_bytes,quota_bytes=excluded.quota_bytes`,
+         free_bytes=excluded.free_bytes,maximum_quota_bytes=excluded.maximum_quota_bytes,quota_bytes=excluded.quota_bytes
+       -- Parallel uploads may have read the previous report; keep the newer row.
+       WHERE excluded.observed_at_ms>=oracle_storage_health.observed_at_ms`,
     )
       .bind(
         health.observedAtMs,

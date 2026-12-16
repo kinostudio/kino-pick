@@ -168,9 +168,21 @@ function formatBytes(bytes: number) {
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
+function duration(seconds: number) {
+  if (seconds < 60) return `${seconds} 秒`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} 分 ${seconds % 60} 秒`;
+  return `${Math.floor(minutes / 60)} 小時 ${minutes % 60} 分`;
+}
+function remainingText(seconds: number) {
+  if (seconds < 90) return '大約還要 1 分鐘';
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `大約還要 ${minutes} 分鐘`;
+  return `大約還要 ${Math.floor(minutes / 60)} 小時 ${minutes % 60} 分鐘`;
+}
+
 function failureMessage(error: unknown) {
-  if (!(error instanceof UploadRequestError))
-    return '目前無法確認這筆上傳結果。請使用下方按鈕重試，系統會接續原本的工作。';
+  if (!(error instanceof UploadRequestError)) return '沒傳成功，可以再試一次。';
   switch (error.code) {
     case 'AUTH_REQUIRED':
     case 'OWNER_REQUIRED':
@@ -199,10 +211,9 @@ function failureMessage(error: unknown) {
     case 'INVALID_INPUT':
       return '這筆照片資料未通過檢查，尚未標示完成。請確認檔案後再處理。';
     default:
-      if (error.status === 429)
-        return '上傳請求過於頻繁。請稍後批量恢復上傳狀態（HTTP 429）。';
+      if (error.status === 429) return '伺服器忙碌，沒傳成功（429）。';
       if (error.status === 408 || error.status >= 500)
-        return `上傳服務暫時無法確認結果（HTTP ${error.status}，${error.code}）。系統會自動重試；若長時間沒有動靜，請使用批量恢復上傳狀態。`;
+        return `伺服器忙碌，沒傳成功（${error.status} ${error.code}）。`;
       return `無法完成上傳（HTTP ${error.status}，${error.code}）。`;
   }
 }
@@ -223,15 +234,15 @@ function isRecoverable(error: unknown) {
 function statusLabel(status: ItemStatus) {
   switch (status) {
     case 'needs_file':
-      return '等待恢復';
+      return '要重選照片';
     case 'validating':
-      return '檢查中';
+      return '排隊中';
     case 'ready':
-      return '等待上傳';
+      return '排隊中';
     case 'working':
-      return '處理中';
+      return '上傳中';
     case 'retry':
-      return '等待重試';
+      return '等一下再試';
     case 'blocked':
       return '需要處理';
     case 'needs_review':
@@ -259,12 +270,15 @@ export function AlbumUpload({
   });
   const [items, setItemsState] = useState<QueueItem[]>([]);
   const [notice, setNotice] = useState('');
+  // doneBefore keeps photos finished in an earlier run out of the estimate.
   const [timing, setTiming] = useState({
     started: 0,
     elapsed: 0,
+    doneBefore: 0,
   });
+  // null follows the default: the per-photo list is folded away while a big batch runs.
+  const [listOpen, setListOpen] = useState<boolean | null>(null);
 
-  const deliveries = useRef<{ at: number; bytes: number }[]>([]);
   const putGate = useRef(createRequestGate(MAX_PARALLEL_PUTS));
   useEffect(() => {
     if (!timing.started) return;
@@ -576,6 +590,15 @@ export function AlbumUpload({
     if (mountedRef.current) setBusy(value);
   }
 
+  function startTiming() {
+    setTiming({
+      started: performance.now(),
+      elapsed: 0,
+      doneBefore: itemsRef.current.filter((item) => item.status === 'completed')
+        .length,
+    });
+  }
+
   function enterOperation() {
     if (
       operationLockRef.current ||
@@ -585,6 +608,8 @@ export function AlbumUpload({
     )
       return false;
     operationLockRef.current = true;
+    // A retry or resume is its own run; a new selection already started the clock.
+    if (!selectionLockRef.current) startTiming();
     setBusyState(true);
     return true;
   }
@@ -1176,11 +1201,6 @@ export function AlbumUpload({
         }
         if (!mountedRef.current || item.generation !== generationRef.current)
           return;
-        const now = performance.now();
-        deliveries.current = deliveries.current.filter(
-          (entry) => entry.at > now - 10000,
-        );
-        deliveries.current.push({ at: now, bytes: item.byteSize });
         item = { ...item, received: true, stage: '原圖已收到，等待入庫…' };
         updateItem(id, () => item);
         if (
@@ -1718,11 +1738,7 @@ export function AlbumUpload({
     setSelecting(true);
     setNotice('');
     try {
-      deliveries.current = [];
-      setTiming({
-        started: performance.now(),
-        elapsed: 0,
-      });
+      startTiming();
       const generation = generationRef.current;
       const { files, folder } = await readFiles();
       if (!mountedRef.current || generation !== generationRef.current) return;
@@ -1847,74 +1863,64 @@ export function AlbumUpload({
     (item) => item.status === 'completed',
   ).length;
   const totalCount = items.length;
-  const transferring = items.filter(
-    (i) => i.status === 'working' && i.stage === '直接上傳原始照片…',
-  ).length;
   const confirming = items.filter(
     (i) => i.received && ['working', 'needs_file'].includes(i.status),
   ).length;
   const retrying = items.filter((i) => i.status === 'retry').length;
-  const needsFile = items.filter(
-    (i) => i.status === 'needs_file' && !i.received,
-  ).length;
   const onlyConfirming =
     confirming > 0 &&
     items.every((i) => i.status === 'completed' || i.received);
-  const breakdown = `傳輸中 ${transferring} · 原圖已收到待入庫 ${confirming} · 等待重試 ${retrying} · 待選原檔 ${needsFile}`;
-  const remainingBytes = items.reduce(
-    (sum, item) =>
-      !item.received && ['validating', 'ready', 'working'].includes(item.status)
-        ? sum + item.byteSize
-        : sum,
-    0,
-  );
   const waitingForConnection = items.some(
     (item) => item.stage === '等待網路恢復…',
   );
-  const now = timing.started + timing.elapsed;
-  const windowBytes = deliveries.current.reduce(
-    (sum, entry) => sum + (entry.at >= now - 10000 ? entry.bytes : 0),
-    0,
-  );
-  const batchRate =
-    busy && !waitingForConnection && timing.elapsed > 0
-      ? (windowBytes * 1000) / Math.min(10000, timing.elapsed)
-      : undefined;
+  // Time per finished photo is steadier than a ten-second transfer rate.
+  const elapsedSeconds = Math.floor(timing.elapsed / 1000);
+  const doneThisRun = completedCount - timing.doneBefore;
+  const remainingSeconds =
+    doneThisRun >= 5 && timing.elapsed > 0
+      ? (timing.elapsed / 1000 / doneThisRun) * (totalCount - completedCount)
+      : null;
+  let progressLabel: string;
+  let progressHint: string | undefined;
+  if (waitingForConnection) {
+    progressLabel = '等待網路恢復…';
+    progressHint = '連上網路後會自動繼續';
+  } else if (busy) {
+    progressLabel = onlyConfirming ? '快好了' : '上傳中';
+    progressHint = `已經 ${duration(elapsedSeconds)} · ${
+      remainingSeconds === null
+        ? '正在估算還要多久'
+        : remainingText(remainingSeconds)
+    }\n${
+      retrying ? `有 ${retrying} 張比較慢，系統會自己再試` : '請不要關閉這一頁'
+    }`;
+  } else if (selecting) {
+    progressLabel = '正在加入照片…';
+  } else if (partialHistory) {
+    progressLabel = `上次已傳好 ${completedCount} 張`;
+    progressHint = '還有照片沒傳完，按「再試一次」繼續';
+  } else if (completedCount === totalCount) {
+    progressLabel = '都傳好了';
+    if (timing.started) progressHint = `花了 ${duration(elapsedSeconds)}`;
+  } else if (folderPending) {
+    progressLabel = '上次沒傳完';
+    progressHint = '重新選同一個資料夾，就會從停下的地方繼續';
+  } else if (recoverableRows.length) {
+    progressLabel = '有照片沒傳成功';
+    progressHint = `按「再試一次」補傳 ${recoverableRows.length} 張`;
+  } else {
+    progressLabel = journalIssue ? '上傳暫停了' : '還沒傳完';
+    progressHint = '請看下面的說明';
+  }
   useEffect(() => {
     onUploadProgress?.(
       totalCount || busy || selecting
         ? {
             active: busy || selecting,
             done: partialHistory ? null : completedCount,
-            elapsedSeconds: timing.started
-              ? Math.floor(timing.elapsed / 1000)
-              : undefined,
-            breakdown,
-            bytesPerSecond: batchRate,
-            remainingSeconds:
-              batchRate && remainingBytes > 0
-                ? Math.ceil(remainingBytes / batchRate)
-                : undefined,
             total: totalCount,
-            label: waitingForConnection
-              ? '等待網路恢復…'
-              : busy
-                ? onlyConfirming
-                  ? '正在確認入庫'
-                  : '上傳中'
-                : selecting
-                  ? '正在加入照片…'
-                  : partialHistory
-                    ? `舊上傳記錄 · 已確認 ${completedCount} 張（原批次總數未知）`
-                    : completedCount === totalCount
-                      ? '上傳完成'
-                      : folderPending
-                        ? '等待重選原檔'
-                        : recoverableRows.length
-                          ? `等待批量恢復（${recoverableRows.length} 張待核對）`
-                          : journalIssue
-                            ? '續傳記錄異常，已暫停'
-                            : '上傳已暫停，請查看佇列',
+            label: progressLabel,
+            hint: progressHint,
           }
         : null,
     );
@@ -1924,16 +1930,9 @@ export function AlbumUpload({
     totalCount,
     busy,
     selecting,
-    timing,
-    breakdown,
-    onlyConfirming,
-    remainingBytes,
-    batchRate,
-    waitingForConnection,
-    folderPending,
     partialHistory,
-    recoverableRows.length,
-    journalIssue,
+    progressLabel,
+    progressHint,
   ]);
 
   function removeItem(id: string) {
@@ -2012,11 +2011,12 @@ export function AlbumUpload({
       <h2 id={titleId} className="text-lg font-semibold">
         上傳照片
       </h2>
-      <p className="mt-2 text-sm text-stone-600">
-        拖入照片或資料夾，或點「選擇照片」。支援 JPEG、PNG、WebP，每張最多約{' '}
-        {maxFileSizeLabel} MB。 照片最多同時上傳 {MAX_PARALLEL_UPLOADS}{' '}
-        張，請保留此分頁。
-      </p>
+      {!busy && (
+        <p className="mt-2 text-sm text-stone-600">
+          把照片或整個資料夾拖進來。JPG、PNG、WebP，每張 {maxFileSizeLabel} MB
+          以內。
+        </p>
+      )}
       {journalIssue && (
         <div role="alert" className="mt-3 text-sm text-amber-900">
           <p>{journalIssue}</p>
@@ -2072,13 +2072,8 @@ export function AlbumUpload({
             onClick={() => void recoverBatch()}
             className="rounded-md border px-4 py-2"
           >
-            批量恢復上傳狀態（{recoverableRows.length} 張）
+            再試一次（{recoverableRows.length} 張）
           </button>
-        )}
-        {partialHistory && (
-          <p>
-            目前顯示此分頁可恢復的記錄，原批次總數未知。重選檔案只會接續相符的工作。
-          </p>
         )}
         <button
           type="button"
@@ -2094,171 +2089,171 @@ export function AlbumUpload({
         >
           {busy ? '處理中…' : '開始上傳'}
         </button>
-        {readyCount > 0 && (
-          <span className="text-sm text-stone-500">排隊中 {readyCount} 張</span>
-        )}
-        <span className="text-sm text-stone-500">
-          {items.length} 張在清單中
-        </span>
       </div>
       {notice && (
         <p role="status" className="mt-3 text-sm text-amber-900">
           {notice}
         </p>
       )}
-      {hasUnfinishedServerWork && (
-        <p role="status" className="mt-3 text-sm text-amber-900">
-          已開始的未完成上傳可在同一帳號與相簿恢復；需要重傳時請重新選擇原檔。
-        </p>
-      )}
-      {hasUnstartedLocalQueue && (
-        <p role="status" className="mt-3 text-sm text-amber-900">
-          {batchRef.current.length
-            ? '重新開啟後可重選原照片或資料夾續傳。'
-            : '重新載入或離開此頁後，尚未開始的照片需重新選取。'}
-        </p>
-      )}
-      {items.length === 0 ? (
-        <p className="mt-5 rounded-md bg-white p-4 text-sm text-stone-500">
-          選取照片後，會先檢查檔案並建立僅供本機查看的小型預覽。
-        </p>
-      ) : (
-        <ul className="mt-5 space-y-3" aria-label="照片上傳佇列">
-          {items.map((item) => (
-            <li
-              key={item.id}
-              data-testid="upload-item"
-              aria-label={item.filename}
-              className="flex min-w-0 flex-col gap-3 rounded-lg border border-stone-200 bg-white p-4 sm:flex-row sm:items-center"
-            >
-              {item.previewUrl ? (
-                <img
-                  src={item.previewUrl}
-                  alt={`本機預覽：${item.filename}`}
-                  width={80}
-                  height={80}
-                  className="h-20 w-20 shrink-0 rounded object-cover"
-                />
-              ) : (
-                <div
-                  aria-hidden="true"
-                  className="h-20 w-20 shrink-0 rounded bg-stone-100"
-                />
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="break-all font-medium">
-                  {photoDisplayName(item.filename)}
-                </p>
-                <p className="mt-1 text-xs text-stone-500">
-                  {formatBytes(item.byteSize)}
-                  {item.image
-                    ? ` · ${item.image.width} × ${item.image.height}`
-                    : ''}
-                </p>
-                <p
-                  className={`mt-2 text-sm ${
-                    item.status === 'completed'
-                      ? 'text-green-800'
-                      : item.status === 'needs_review' ||
-                          item.status === 'blocked' ||
-                          item.status === 'rejected'
-                        ? 'text-amber-900'
-                        : 'text-stone-600'
-                  }`}
-                  role={
-                    item.status === 'blocked' ||
-                    item.status === 'needs_review' ||
-                    item.status === 'rejected'
-                      ? 'alert'
-                      : undefined
-                  }
-                >
-                  <span className="font-medium">
-                    {statusLabel(item.status)}
-                  </span>
-                  {item.stage ? ` · ${item.stage}` : ''}
-                  {item.message ? ` · ${item.message}` : ''}
-                </p>
-              </div>
-              <div className="flex min-w-0 flex-wrap gap-2">
-                {item.restored &&
-                  !item.cancelBody &&
-                  ['retry', 'needs_file', 'ready'].includes(item.status) && (
-                    <label className="rounded-md border border-stone-300 px-3 py-2 text-sm">
-                      重新選擇原檔
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        aria-label={`重新選擇 ${item.filename}`}
-                        className="sr-only"
+      {items.length > 0 && (
+        <details
+          className="mt-5"
+          open={listOpen ?? (!busy || items.length <= 5)}
+        >
+          <summary
+            className="cursor-pointer text-sm text-stone-600"
+            onClick={(event) => {
+              event.preventDefault();
+              setListOpen(
+                !event.currentTarget.parentElement?.hasAttribute('open'),
+              );
+            }}
+          >
+            查看每張照片（{items.length}）
+          </summary>
+          <ul className="mt-3 space-y-3" aria-label="照片上傳佇列">
+            {items.map((item) => (
+              <li
+                key={item.id}
+                data-testid="upload-item"
+                aria-label={item.filename}
+                className="flex min-w-0 flex-col gap-3 rounded-lg border border-stone-200 bg-white p-4 sm:flex-row sm:items-center"
+              >
+                {item.previewUrl ? (
+                  <img
+                    src={item.previewUrl}
+                    alt={`本機預覽：${item.filename}`}
+                    width={80}
+                    height={80}
+                    className="h-20 w-20 shrink-0 rounded object-cover"
+                  />
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    className="h-20 w-20 shrink-0 rounded bg-stone-100"
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="break-all font-medium">
+                    {photoDisplayName(item.filename)}
+                  </p>
+                  <p className="mt-1 text-xs text-stone-500">
+                    {formatBytes(item.byteSize)}
+                    {item.image
+                      ? ` · ${item.image.width} × ${item.image.height}`
+                      : ''}
+                  </p>
+                  <p
+                    className={`mt-2 text-sm ${
+                      item.status === 'completed'
+                        ? 'text-green-800'
+                        : item.status === 'needs_review' ||
+                            item.status === 'blocked' ||
+                            item.status === 'rejected'
+                          ? 'text-amber-900'
+                          : 'text-stone-600'
+                    }`}
+                    role={
+                      item.status === 'blocked' ||
+                      item.status === 'needs_review' ||
+                      item.status === 'rejected'
+                        ? 'alert'
+                        : undefined
+                    }
+                  >
+                    <span className="font-medium">
+                      {statusLabel(item.status)}
+                    </span>
+                    {item.stage && item.status !== 'working'
+                      ? ` · ${item.stage}`
+                      : ''}
+                    {item.message && item.status !== 'completed'
+                      ? ` · ${item.message}`
+                      : ''}
+                  </p>
+                </div>
+                <div className="flex min-w-0 flex-wrap gap-2">
+                  {item.restored &&
+                    !item.cancelBody &&
+                    ['retry', 'needs_file', 'ready'].includes(item.status) && (
+                      <label className="rounded-md border border-stone-300 px-3 py-2 text-sm">
+                        重新選擇原檔
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          aria-label={`重新選擇 ${item.filename}`}
+                          className="sr-only"
+                          disabled={busy || !!journalIssue}
+                          onChange={(event) =>
+                            void reselectFile(item.id, event)
+                          }
+                        />
+                      </label>
+                    )}
+                  {['retry', 'needs_file'].includes(item.status) &&
+                    item.retryAction && (
+                      <button
+                        type="button"
                         disabled={busy || !!journalIssue}
-                        onChange={(event) => void reselectFile(item.id, event)}
-                      />
-                    </label>
-                  )}
-                {['retry', 'needs_file'].includes(item.status) &&
-                  item.retryAction && (
-                    <button
-                      type="button"
-                      disabled={busy || !!journalIssue}
-                      aria-label={
-                        item.retryAction === 'upload'
-                          ? `重試 ${item.filename}`
-                          : item.retryAction === 'cancel'
-                            ? `重試取消 ${item.filename}`
-                            : `確認 ${item.filename}`
-                      }
-                      onClick={() => void retryItem(item.id)}
-                      className="rounded-md border border-stone-300 px-3 py-2 text-sm hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {item.retryAction === 'cancel'
-                        ? '重新嘗試取消'
-                        : item.retryAction === 'confirm' ||
-                            item.retryAction === 'status'
-                          ? '確認照片狀態'
-                          : item.retryAction === 'restore'
-                            ? '確認續傳狀態'
-                            : '重試上傳'}
-                    </button>
-                  )}
-                {item.uploadSessionId &&
-                  ![
-                    'working',
+                        aria-label={
+                          item.retryAction === 'upload'
+                            ? `重試 ${item.filename}`
+                            : item.retryAction === 'cancel'
+                              ? `重試取消 ${item.filename}`
+                              : `確認 ${item.filename}`
+                        }
+                        onClick={() => void retryItem(item.id)}
+                        className="rounded-md border border-stone-300 px-3 py-2 text-sm hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {item.retryAction === 'cancel'
+                          ? '重新嘗試取消'
+                          : item.retryAction === 'confirm' ||
+                              item.retryAction === 'status'
+                            ? '確認照片狀態'
+                            : item.retryAction === 'restore'
+                              ? '確認續傳狀態'
+                              : '重試上傳'}
+                      </button>
+                    )}
+                  {item.uploadSessionId &&
+                    ![
+                      'working',
+                      'completed',
+                      'cancelled',
+                      'expired',
+                      'needs_review',
+                    ].includes(item.status) && (
+                      <button
+                        type="button"
+                        disabled={busy || !!journalIssue}
+                        aria-label={`取消 ${item.filename}`}
+                        onClick={() => void cancelItem(item.id)}
+                        className="rounded-md border border-stone-300 px-3 py-2 text-sm hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        取消未完成上傳
+                      </button>
+                    )}
+                  {[
+                    'ready',
+                    'rejected',
                     'completed',
                     'cancelled',
                     'expired',
-                    'needs_review',
                   ].includes(item.status) && (
                     <button
                       type="button"
-                      disabled={busy || !!journalIssue}
-                      aria-label={`取消 ${item.filename}`}
-                      onClick={() => void cancelItem(item.id)}
+                      disabled={busy || selecting}
+                      onClick={() => removeItem(item.id)}
                       className="rounded-md border border-stone-300 px-3 py-2 text-sm hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      取消未完成上傳
+                      從清單移除
                     </button>
                   )}
-                {[
-                  'ready',
-                  'rejected',
-                  'completed',
-                  'cancelled',
-                  'expired',
-                ].includes(item.status) && (
-                  <button
-                    type="button"
-                    disabled={busy || selecting}
-                    onClick={() => removeItem(item.id)}
-                    className="rounded-md border border-stone-300 px-3 py-2 text-sm hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    從清單移除
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   );

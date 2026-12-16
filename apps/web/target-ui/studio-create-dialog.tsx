@@ -5,9 +5,11 @@ import { StudioIcon } from './studio-icons';
 export function StudioCreateDialog({
   kind,
   parentId,
+  onCreated,
 }: {
   kind: 'project' | 'album';
   parentId: string;
+  onCreated?: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -57,7 +59,10 @@ export function StudioCreateDialog({
           kind={kind}
           parentId={parentId}
           onPendingChange={setPending}
-          onCreated={() => setOpen(false)}
+          onCreated={(id) => {
+            setOpen(false);
+            if (id) onCreated?.(id);
+          }}
         />
         <div className="mt-3 flex justify-end">
           <Button

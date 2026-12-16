@@ -51,6 +51,16 @@
 .kino-upload-window__progress {
   padding: 0.5rem 1rem;
 }
+.kino-upload-window__progress p {
+  white-space: pre-line;
+  font-variant-numeric: tabular-nums;
+}
+.kino-upload-window__progress .kino-upload-window__headline {
+  font-size: 1rem;
+  font-weight: 650;
+  color: #202723;
+  font-variant-numeric: tabular-nums;
+}
 .kino-upload-window__progress progress {
   display: block;
   width: 100%;

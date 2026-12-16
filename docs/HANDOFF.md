@@ -1,3 +1,9 @@
+## 2026-12-16 上傳 UI 簡化與 Oracle 健康報告競態
+
+建立相簿後直接開啟上傳視窗；進度只顯示張數、已耗時與預估剩餘，逐張明細預設收合。`refreshStorageHealth` 的 upsert 加上 `observed_at_ms` 條件：平行 init 讀到前一份健康報告時不再被 `oracle_storage_health_update_guard` 擋下而誤回 503。無 migration。
+
+未修：`storage_pending_derivative_capacity` 對每張未完成上傳／未完成縮圖預佔 16MiB，9GB 的 primary 約 540 張待處理即被判滿而改走 Oracle（本機重現；正式站當下狀態未查）。
+
 ## 2026-12-16 上傳佇列改為 Drive 式排程
 
 現象：任一張 503 會觸發整條佇列 ≥10 秒的全域暫停（含已傳完待入庫的照片），10 張 PUT 同時分頻寬，批量時第一張要等很久。移除全域暫停：init／authorize／complete 以同一 request ID 各自重試（1/2/4/8/15 秒加抖動），兩個 request gate 在 429/503 時降並行、成功後回升；PUT 同時 5 張、預先檢查 3 張、批量恢復同時 4 張、續傳不再重算已入庫照片的 SHA。

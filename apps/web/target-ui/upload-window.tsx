@@ -8,17 +8,9 @@ export type UploadProgress = {
   done: number | null;
   total: number;
   label: string;
-  breakdown?: string;
-  elapsedSeconds?: number | undefined;
-  bytesPerSecond?: number | undefined;
-  remainingSeconds?: number | undefined;
+  /** One short line under the headline: what is happening or what to do. */
+  hint?: string | undefined;
 };
-
-function duration(seconds: number) {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor(seconds / 60) % 60;
-  return `${hours ? hours + ' 小時 ' : ''}${minutes ? minutes + ' 分 ' : ''}${seconds % 60} 秒`;
-}
 
 export function UploadWindow({
   albumName,
@@ -75,32 +67,13 @@ export function UploadWindow({
       </header>
       {progress && (
         <div className="kino-upload-window__progress">
-          <p role="status">
+          <p role="status" className="kino-upload-window__headline">
             {progress.label}
             {progress.done !== null &&
               progress.total > 0 &&
-              ` · 已入庫 ${progress.done} / ${progress.total} 張`}
+              ` ${progress.done} / ${progress.total} 張`}
           </p>
-          {progress.breakdown && <p>{progress.breakdown}</p>}
-          {progress.elapsedSeconds !== undefined && (
-            <p>
-              已耗時 {duration(progress.elapsedSeconds)}
-              {progress.active && progress.label !== '正在確認入庫' && (
-                <>
-                  {' · 近 10 秒原圖送達速度 '}
-                  {progress.bytesPerSecond === undefined
-                    ? '量測中'
-                    : progress.bytesPerSecond >= 1_000_000
-                      ? `${(progress.bytesPerSecond / 1_000_000).toFixed(1)} MB/s`
-                      : `${Math.round(progress.bytesPerSecond / 1000)} KB/s`}
-                  {' · 預估剩餘傳輸時間 '}
-                  {progress.remainingSeconds === undefined
-                    ? '計算中'
-                    : duration(progress.remainingSeconds)}
-                </>
-              )}
-            </p>
-          )}
+          {progress.hint && <p>{progress.hint}</p>}
           {(progress.active || progress.total > 0) && (
             <progress
               aria-label="照片上傳進度"
