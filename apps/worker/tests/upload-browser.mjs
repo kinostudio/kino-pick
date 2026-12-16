@@ -239,6 +239,27 @@ export async function runUploadBrowserChecks({
   let maxActiveDerivatives = 0;
   let droppedCompletion = false;
   const outageSessions = new Map();
+  // KINO_BATCH_UI=flaky: a slow uplink shared by all PUTs, plus a service that
+  // answers 503 to every fifth upload API request.
+  const flaky = process.env.KINO_BATCH_UI === 'flaky';
+  const uplinkBytesPerSecond = 1_250_000;
+  const flakyFileBytes = 1_100_000;
+  let inFlightPuts = 0;
+  let flakyRequests = 0;
+  let flakyFailures = 0;
+  let flakyStart = 0;
+  let flakyFirstReceived = 0;
+  let flakyFirstRegistered = 0;
+  async function shareUplink(bytes) {
+    inFlightPuts++;
+    let sent = 0;
+    while (sent < bytes) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      sent += (uplinkBytesPerSecond * 0.05) / inFlightPuts;
+    }
+    inFlightPuts--;
+    flakyFirstReceived ||= performance.now();
+  }
 
   try {
     const context = await browser.newContext();
@@ -248,11 +269,15 @@ export async function runUploadBrowserChecks({
       (delays) => {
         window.__kinoAutoRetryDelaysMs = delays;
       },
-      ['1', '334'].includes(process.env.KINO_BATCH_UI)
+      ['1', '334', 'flaky'].includes(process.env.KINO_BATCH_UI)
         ? [500, 500, 500, 500]
         : [],
     );
-    if (bulkOnly && !benchmark && process.env.KINO_BATCH_UI !== 'resume') {
+    if (
+      bulkOnly &&
+      !benchmark &&
+      !['resume', 'flaky'].includes(process.env.KINO_BATCH_UI)
+    ) {
       await context.addInitScript(() => {
         const timeout = AbortSignal.timeout.bind(AbortSignal);
         AbortSignal.timeout = (ms) => timeout(ms === 180_000 ? 1800 : ms);
@@ -353,6 +378,7 @@ export async function runUploadBrowserChecks({
           await route.abort('failed'); // No object was committed for this case.
           return;
         }
+        if (flaky) await shareUplink(bytes.length);
         const object = await storage.put(key, bytes, {
           onlyIf: { etagDoesNotMatch: '*' },
           httpMetadata: { contentType: headers['content-type'] },
@@ -381,7 +407,7 @@ export async function runUploadBrowserChecks({
             headers: { 'Access-Control-Allow-Origin': baseUrl },
             body: '',
           });
-        } else if (!drops.has('put')) {
+        } else if (!flaky && !drops.has('put')) {
           drops.add('put');
           if (pendingFile?.original_filename === 'portrait.png') return;
           await route.abort('failed'); // Object committed; browser never receives the response.
@@ -429,6 +455,15 @@ export async function runUploadBrowserChecks({
               : null;
       // Free plan: each photo gets its own invocation (CPU and D1 budgets).
       assert.notEqual(url.pathname, '/api/v1/uploads/batch');
+      if (flaky && kind && ++flakyRequests % 5 === 3) {
+        flakyFailures++;
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: '{"error":{"code":"SERVICE_NOT_READY"}}',
+        });
+        return;
+      }
       if (
         kind === 'complete' &&
         ['1', '334'].includes(process.env.KINO_BATCH_UI)
@@ -443,12 +478,12 @@ export async function runUploadBrowserChecks({
           await route.abort('failed');
           return;
         }
-        // One photo sees 503 for the request and both of its built-in retries,
+        // One photo sees 503 for the request and all five of its built-in retries,
         // so only the unattended retry can finish it.
         const failures = outageSessions.get(url.pathname);
         if (failures === undefined && outageSessions.size === 0)
           outageSessions.set(url.pathname, 1);
-        else if (failures !== undefined && failures < 3)
+        else if (failures !== undefined && failures < 6)
           outageSessions.set(url.pathname, failures + 1);
         if (outageSessions.get(url.pathname) !== failures) {
           await route.fulfill({
@@ -560,6 +595,8 @@ export async function runUploadBrowserChecks({
         );
       const response = await worker.fetch(new Request(incoming.url(), init));
       const body = Buffer.from(await response.arrayBuffer());
+      if (flaky && kind === 'complete' && response.ok)
+        flakyFirstRegistered ||= performance.now();
       if (benchmark && (kind || derivative)) {
         const meta = JSON.parse(response.headers.get('x-bench-d1'));
         for (const key of Object.keys(usage)) usage[key] += meta[key];
@@ -609,6 +646,7 @@ export async function runUploadBrowserChecks({
       }
       if (
         (kind === 'init' || kind === 'complete') &&
+        !flaky &&
         response.ok &&
         !drops.has(kind)
       ) {
@@ -646,13 +684,18 @@ export async function runUploadBrowserChecks({
       .click();
     const input = page.getByLabel('選擇照片', { exact: true });
     await expect(input).toBeVisible();
-    if (['1', '334', 'resume'].includes(process.env.KINO_BATCH_UI)) {
-      const total = process.env.KINO_BATCH_UI === '334' ? 334 : 25;
+    if (['1', '334', 'resume', 'flaky'].includes(process.env.KINO_BATCH_UI)) {
+      const total = { 334: 334, flaky: 40 }[process.env.KINO_BATCH_UI] ?? 25;
+      // Trailing bytes after IEND give the flaky run realistic transfer times.
+      const buffer = flaky
+        ? Buffer.concat([pngFixture(), Buffer.alloc(flakyFileBytes)])
+        : pngFixture();
+      flakyStart = performance.now();
       await input.setInputFiles(
         Array.from({ length: total }, (_, index) => ({
           name: `batch-ui-${index}.png`,
           mimeType: 'image/png',
-          buffer: pngFixture(),
+          buffer,
         })),
       );
       if (process.env.KINO_BATCH_UI === 'resume') {
@@ -676,10 +719,19 @@ export async function runUploadBrowserChecks({
           timeout: 300_000,
         },
       );
-      if (process.env.KINO_BATCH_UI !== 'resume')
+      if (flaky)
+        console.log(
+          JSON.stringify({
+            firstReceivedSeconds: (flakyFirstReceived - flakyStart) / 1000,
+            firstRegisteredSeconds: (flakyFirstRegistered - flakyStart) / 1000,
+            allRegisteredSeconds: (performance.now() - flakyStart) / 1000,
+            injected503: flakyFailures,
+          }),
+        );
+      if (!flaky && process.env.KINO_BATCH_UI !== 'resume')
         assert.deepEqual(
           [droppedCompletion, [...outageSessions.values()]],
-          [true, [3]],
+          [true, [6]],
         );
       const count = await db
         .prepare(

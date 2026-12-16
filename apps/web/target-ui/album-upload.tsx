@@ -22,6 +22,7 @@ import {
   cancelUpload,
   completeUpload,
   DirectUploadResponseError,
+  createRequestGate,
   getUploadCapabilities,
   getUploadSession,
   getUploadOwner,
@@ -50,7 +51,12 @@ const ORIGINAL_RECOVERY_DELAYS_MS = [2000, 8000];
 declare const __UPLOAD_SLOTS__: number;
 const MAX_PARALLEL_UPLOADS =
   typeof __UPLOAD_SLOTS__ === 'number' ? __UPLOAD_SLOTS__ : 10;
-const QUEUE_TRANSIENT_PAUSE_MS = 10_000;
+// Originals on the wire at once. More than this only splits the same uplink
+// thinner, so every photo (including the first) takes longer to arrive.
+const MAX_PARALLEL_PUTS = Math.min(5, MAX_PARALLEL_UPLOADS);
+// Photos decoded and hashed ahead of the one being dispatched.
+const PREPARE_AHEAD = 3;
+const RECOVERY_CONCURRENCY = 4;
 // Unattended retries for rows that hit a transient failure. The count restarts
 // whenever a round finishes at least one photo.
 const AUTO_RETRY_DELAYS_MS = [15_000, 30_000, 60_000, 120_000];
@@ -196,7 +202,7 @@ function failureMessage(error: unknown) {
       if (error.status === 429)
         return '上傳請求過於頻繁。請稍後批量恢復上傳狀態（HTTP 429）。';
       if (error.status === 408 || error.status >= 500)
-        return `上傳服務暫時無法確認結果（HTTP ${error.status}）。請使用批量恢復上傳狀態。`;
+        return `上傳服務暫時無法確認結果（HTTP ${error.status}，${error.code}）。系統會自動重試；若長時間沒有動靜，請使用批量恢復上傳狀態。`;
       return `無法完成上傳（HTTP ${error.status}，${error.code}）。`;
   }
 }
@@ -259,7 +265,7 @@ export function AlbumUpload({
   });
 
   const deliveries = useRef<{ at: number; bytes: number }[]>([]);
-  const pauseDispatchUntil = useRef(0);
+  const putGate = useRef(createRequestGate(MAX_PARALLEL_PUTS));
   useEffect(() => {
     if (!timing.started) return;
     const timer = window.setInterval(() => {
@@ -525,23 +531,6 @@ export function AlbumUpload({
     }
     if (mountedRef.current) setItemsState(next);
   }
-  function slowDispatch(delay: number) {
-    pauseDispatchUntil.current = Math.max(
-      pauseDispatchUntil.current,
-      performance.now() + Math.max(delay, QUEUE_TRANSIENT_PAUSE_MS),
-    );
-  }
-  async function waitForDispatch() {
-    while (performance.now() < pauseDispatchUntil.current) {
-      setNotice('上傳服務暫時無法回應，稍後會自動接續排隊照片。');
-      await new Promise((resolve) =>
-        window.setTimeout(
-          resolve,
-          pauseDispatchUntil.current - performance.now(),
-        ),
-      );
-    }
-  }
   function currentJournalActor(item: QueueItem) {
     const scope = journalScopeRef.current;
     if (
@@ -700,7 +689,6 @@ export function AlbumUpload({
           if (derivativeRef.current === pending) derivativeRef.current = null;
         });
       },
-      slowDispatch,
     );
     finishFromCompletion(id, item, completion);
   }
@@ -1057,11 +1045,7 @@ export function AlbumUpload({
           stage: '建立上傳工作…',
         }));
         const expectedActorId = currentJournalActor(item);
-        const session = await reserveUpload(
-          item.initBody,
-          expectedActorId,
-          slowDispatch,
-        );
+        const session = await reserveUpload(item.initBody, expectedActorId);
         item = {
           ...item,
           status: 'working',
@@ -1094,7 +1078,6 @@ export function AlbumUpload({
           item.uploadSessionId,
           authorizeBody,
           expectedActorId,
-          slowDispatch,
         );
         item = {
           ...item,
@@ -1156,22 +1139,29 @@ export function AlbumUpload({
         }
 
         try {
-          await ensureJournalIdentity(item);
-          signal.throwIfAborted();
           updateItem(id, (current) => ({
             ...current,
-            received: false,
-            stage: '直接上傳原始照片…',
+            stage: '等待傳送…',
           }));
-          await putUploadFile(
-            item.file!,
-            item.image?.contentType ?? '',
-            item.authorization,
-            AbortSignal.any([
-              signal,
-              AbortSignal.timeout(ORIGINAL_UPLOAD_TIMEOUT_MS),
-            ]),
-          );
+          const attempt = item;
+          await putGate.current.run(async () => {
+            await ensureJournalIdentity(attempt);
+            signal.throwIfAborted();
+            updateItem(id, (current) => ({
+              ...current,
+              received: false,
+              stage: '直接上傳原始照片…',
+            }));
+            await putUploadFile(
+              attempt.file!,
+              attempt.image?.contentType ?? '',
+              attempt.authorization!,
+              AbortSignal.any([
+                signal,
+                AbortSignal.timeout(ORIGINAL_UPLOAD_TIMEOUT_MS),
+              ]),
+            );
+          });
         } catch (error) {
           if (
             !isRecoverable(error) &&
@@ -1200,7 +1190,6 @@ export function AlbumUpload({
         )
           return;
         const confirm = async () => {
-          await waitForDispatch();
           if (
             !mountedRef.current ||
             item.generation !== generationRef.current ||
@@ -1423,17 +1412,19 @@ export function AlbumUpload({
       const readyItems = itemsRef.current.filter(
         (item) => item.status === 'ready' || item.status === 'validating',
       );
-      // Two independent confirmation lanes. All writes still use their original request IDs.
-      const lanes = [Promise.resolve(), Promise.resolve()];
+      // Registration runs beside the transfers; its own request gate limits it.
+      // All writes still use their original request IDs.
       const confirmations = new Set<Promise<void>>();
-      let lane = 0;
       function enqueueConfirmation(work: () => Promise<void>) {
-        const task = lanes[lane]!.then(work).finally(() =>
-          confirmations.delete(task),
-        );
-        lanes[lane] = task;
-        lane = 1 - lane;
+        const task = work().finally(() => confirmations.delete(task));
         confirmations.add(task);
+      }
+      const preparing = new Map<string, Promise<void>>();
+      function prepareFrom(index: number) {
+        for (const next of readyItems.slice(index, index + PREPARE_AHEAD))
+          if (next.status === 'validating' && !preparing.has(next.id))
+            preparing.set(next.id, prepareQueuedFile(next));
+        return preparing.get(readyItems[index]!.id);
       }
       const pending = new Set<Promise<void>>();
       let fruitlessRounds = 0;
@@ -1441,7 +1432,7 @@ export function AlbumUpload({
       // false when there is nothing left to retry or the rounds are used up.
       async function retryStalledRows() {
         await Promise.allSettled(pending);
-        await Promise.all(lanes);
+        await Promise.allSettled(confirmations);
         const rows = itemsRef.current.filter(canAutoRetry);
         const delay = autoRetryDelays()[fruitlessRounds];
         if (!rows.length || delay === undefined) return false;
@@ -1471,17 +1462,15 @@ export function AlbumUpload({
         return true;
       }
       try {
-        for (const item of readyItems) {
+        for (const [index, item] of readyItems.entries()) {
           if (pending.size >= MAX_PARALLEL_UPLOADS) await Promise.race(pending);
-          while (confirmations.size >= 8) await Promise.race(confirmations);
-          await waitForDispatch();
           if (
             !mountedRef.current ||
             item.generation !== generationRef.current ||
             journalIssueRef.current
           )
             return;
-          if (item.status === 'validating') await prepareQueuedFile(item);
+          await prepareFrom(index);
           if (
             !mountedRef.current ||
             item.generation !== generationRef.current ||
@@ -1504,13 +1493,12 @@ export function AlbumUpload({
                     candidate.status,
                   ),
               ).length;
-            if (pending.size && journaledCount() >= MAX_ACTIVE_JOURNAL_ITEMS)
-              await Promise.all(pending);
+            // Continue as soon as any photo frees a slot in the journal.
             while (
-              confirmations.size &&
+              pending.size + confirmations.size &&
               journaledCount() >= MAX_ACTIVE_JOURNAL_ITEMS
             )
-              await Promise.race(confirmations);
+              await Promise.race([...pending, ...confirmations]);
             if (
               !mountedRef.current ||
               item.generation !== generationRef.current ||
@@ -1535,22 +1523,16 @@ export function AlbumUpload({
             }
           }
           setNotice('');
-          const task = runUpload(item.id, latest, enqueueConfirmation)
-            .then(() => {
-              const outcome = itemsRef.current.find(
-                (candidate) => candidate.id === item.id,
-              );
-              if (outcome?.status === 'retry') {
-                slowDispatch(QUEUE_TRANSIENT_PAUSE_MS);
-              }
-            })
-            .finally(() => pending.delete(task));
+          const task = runUpload(item.id, latest, enqueueConfirmation).finally(
+            () => pending.delete(task),
+          );
           pending.add(task);
         }
         while (await retryStalledRows());
       } finally {
         await Promise.allSettled(pending);
-        await Promise.all(lanes);
+        await Promise.allSettled(confirmations);
+        await Promise.allSettled(preparing.values());
       }
     });
   }
@@ -1566,20 +1548,26 @@ export function AlbumUpload({
     let resumeQueue = false;
     await withOperationLock(async () => {
       let checked = 0;
-      for (const row of recoverableRows) {
-        if (
-          !mountedRef.current ||
-          row.generation !== generationRef.current ||
-          journalIssueRef.current
-        )
-          return;
-        setNotice(
-          `正在核對上傳狀態（${++checked} / ${recoverableRows.length}）`,
-        );
-        const ready = await recoverItem(row.id, row);
-        if (ready?.file && ready.image && !journalIssueRef.current)
-          await runUpload(row.id, { ...ready, restored: false });
+      const rows = recoverableRows.values();
+      // Workers share one iterator, so each row is taken once.
+      async function work() {
+        for (const row of rows) {
+          if (
+            !mountedRef.current ||
+            row.generation !== generationRef.current ||
+            journalIssueRef.current
+          )
+            return;
+          setNotice(
+            `正在核對上傳狀態（${++checked} / ${recoverableRows.length}）`,
+          );
+          const ready = await recoverItem(row.id, row);
+          if (ready?.file && ready.image && !journalIssueRef.current)
+            await runUpload(row.id, { ...ready, restored: false });
+        }
       }
+      await Promise.all(Array.from({ length: RECOVERY_CONCURRENCY }, work));
+      if (!mountedRef.current || journalIssueRef.current) return;
       const remaining = recoverableRows.filter((row) =>
         itemsRef.current.some(
           (current) => current.id === row.id && current.status !== 'completed',
@@ -1789,7 +1777,8 @@ export function AlbumUpload({
         }
         setNotice('正在核對原批次與已入庫照片…');
         for (const entry of entries) {
-          if (entry.state === 'skipped') continue;
+          // Photos already registered are not sent again; don't re-read them.
+          if (entry.state !== 'pending') continue;
           const file = chosen.get(entry.key)!;
           if (entry.sha256 && (await sha256(file)) !== entry.sha256) {
             setNotice('重選的照片內容與原批次不符，未開始續傳。');

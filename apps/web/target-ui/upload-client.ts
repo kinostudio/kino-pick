@@ -146,14 +146,65 @@ export async function getUploadCapabilities(
   return parseResponse(capabilitiesSchema, await readResponseBody(response));
 }
 
+/**
+ * Caps how many requests of one kind are in flight. A 429/503 lowers the cap
+ * and a run of successes raises it again, so a struggling service gets fewer
+ * requests without the whole queue stopping.
+ */
+export function createRequestGate(max: number) {
+  let limit = max;
+  let active = 0;
+  let successes = 0;
+  const waiting: (() => void)[] = [];
+  function pump() {
+    while (active < limit && waiting.length) {
+      active++;
+      waiting.shift()!();
+    }
+  }
+  return {
+    async run<T>(work: () => Promise<T>): Promise<T> {
+      await new Promise<void>((resolve) => {
+        waiting.push(resolve);
+        pump();
+      });
+      try {
+        return await work();
+      } finally {
+        active--;
+        pump();
+      }
+    },
+    busy() {
+      limit = Math.max(Math.min(2, max), limit - 1);
+      successes = 0;
+    },
+    ok() {
+      if (limit < max && ++successes >= limit) {
+        limit++;
+        successes = 0;
+        pump();
+      }
+    },
+  };
+}
+type RequestGate = ReturnType<typeof createRequestGate>;
+
+// Separate gates: photos already in R2 must be able to register even while
+// new reservations are slow.
+const admissionGate = createRequestGate(10);
+const completionGate = createRequestGate(4);
+// The same photo retries with the same request ID. Waits are per photo and
+// hold no gate slot, so other photos keep moving.
+const transientRetryDelaysMs = [1000, 2000, 4000, 8000, 15_000];
+
 async function postJson(
   path: string,
   body: unknown,
   expectedActorId?: string,
   preferBrowser = false,
-  retryTransient = false,
+  gate?: RequestGate,
   timeoutMs?: number,
-  onBusy?: (delay: number) => void,
 ) {
   const request: RequestInit = {
     method: 'POST',
@@ -176,26 +227,30 @@ async function postJson(
         ? { ...request, signal: AbortSignal.timeout(timeoutMs) }
         : request,
     );
-  const delays = retryTransient ? [2000, 8000] : [];
+  if (!gate) return readResponseBody(await send());
   for (let attempt = 0; ; attempt++) {
-    let response: Response;
-    try {
-      response = await send();
-    } catch (error) {
-      const delay = delays[attempt];
-      if (delay === undefined) throw error;
-      await waitForRetry(delay);
-      continue;
-    }
-    const delay = delays[attempt];
-    if (
-      delay === undefined ||
-      ![429, 500, 502, 503, 504].includes(response.status)
-    )
-      return readResponseBody(response);
-    if ([429, 503].includes(response.status)) onBusy?.(delay);
-    await response.body?.cancel().catch(() => undefined);
-    await waitForRetry(delay);
+    const base = transientRetryDelaysMs[attempt];
+    const outcome = await gate.run(async () => {
+      let response: Response;
+      try {
+        response = await send();
+      } catch (error) {
+        if (base === undefined) throw error;
+        return null;
+      }
+      if ([429, 503].includes(response.status)) gate.busy();
+      else if (response.ok) gate.ok();
+      if (
+        base === undefined ||
+        ![429, 500, 502, 503, 504].includes(response.status)
+      )
+        return { body: await readResponseBody(response) };
+      await response.body?.cancel().catch(() => undefined);
+      return null;
+    });
+    if (outcome) return outcome.body;
+    // Jitter keeps photos that failed together from retrying together.
+    await waitForRetry(base! * (0.75 + Math.random() / 2));
   }
 }
 
@@ -205,7 +260,6 @@ async function postJson(
 export async function reserveUpload(
   body: InitUploadBody,
   expectedActorId?: string,
-  onBusy?: (delay: number) => void,
 ) {
   return parseResponse(
     uploadSessionEnvelopeSchema,
@@ -214,9 +268,7 @@ export async function reserveUpload(
       body,
       expectedActorId,
       false,
-      true,
-      undefined,
-      onBusy,
+      admissionGate,
     ),
   ).uploadSession;
 }
@@ -225,7 +277,6 @@ export async function authorizeUpload(
   uploadSessionId: string,
   body: { requestId: string },
   expectedActorId?: string,
-  onBusy?: (delay: number) => void,
 ) {
   requestIdBodySchema.parse(body);
   return parseResponse(
@@ -235,9 +286,7 @@ export async function authorizeUpload(
       body,
       expectedActorId,
       false,
-      true,
-      undefined,
-      onBusy,
+      admissionGate,
     ),
   ).uploadAuthorization;
 }
@@ -248,7 +297,6 @@ export async function completeUpload(
   expectedActorId?: string,
   file?: Blob,
   processInBackground?: (process: () => Promise<void>) => Promise<void>,
-  onBusy?: (delay: number) => void,
 ) {
   requestIdBodySchema.parse(body);
   const { completion } = parseResponse(
@@ -258,9 +306,8 @@ export async function completeUpload(
       body,
       expectedActorId,
       !!file,
-      true,
+      completionGate,
       30_000,
-      onBusy,
     ),
   );
   if (file && completion.status === 'completed') {

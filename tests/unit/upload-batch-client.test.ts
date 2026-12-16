@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   authorizeUpload,
   completeUpload,
+  createRequestGate,
   reserveUpload,
 } from '../../apps/web/target-ui/upload-client';
 
@@ -86,13 +87,34 @@ it('retries a 503 with its original request id', async () => {
         : Response.json({ uploadAuthorization: authorization });
     }),
   );
-  const busy = vi.fn();
-  const upload = authorizeUpload(ids[0]!, { requestId }, actor, busy);
+  const upload = authorizeUpload(ids[0]!, { requestId }, actor);
   await vi.advanceTimersByTimeAsync(2100);
   await expect(upload).resolves.toMatchObject({ method: 'PUT' });
   expect(bodies).toEqual([
     JSON.stringify({ requestId }),
     JSON.stringify({ requestId }),
   ]);
-  expect(busy).toHaveBeenCalledWith(2000);
+});
+
+it('lowers the request cap when the service is busy and restores it after successes', async () => {
+  const gate = createRequestGate(4);
+  async function peak() {
+    let active = 0;
+    let most = 0;
+    await Promise.all(
+      Array.from({ length: 12 }, () =>
+        gate.run(async () => {
+          most = Math.max(most, ++active);
+          await new Promise((resolve) => setTimeout(resolve, 2));
+          active--;
+        }),
+      ),
+    );
+    return most;
+  }
+  expect(await peak()).toBe(4);
+  for (let i = 0; i < 9; i++) gate.busy();
+  expect(await peak()).toBe(2);
+  for (let i = 0; i < 20; i++) gate.ok();
+  expect(await peak()).toBe(4);
 });
