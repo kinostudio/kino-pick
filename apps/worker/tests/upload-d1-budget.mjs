@@ -221,6 +221,31 @@ try {
     2,
     'both completions must still import photographer metadata',
   );
+  // 0074 narrows the capacity view to open reservations; it must count the same rows.
+  await call('POST', '/api/v1/uploads/init', {
+    requestId: randomUUID(),
+    workspaceId: workspace.id,
+    projectId: project.id,
+    albumId: album.id,
+    originalFilename: 'open.jpg',
+    expectedBytes: bytes.length,
+    contentType: 'image/jpeg',
+    sha256,
+  });
+  const open = `SELECT u.id FROM upload_sessions u WHERE u.status='reserved'
+    AND NOT EXISTS(SELECT 1 FROM upload_completions c WHERE c.upload_session_id=u.id)
+    AND NOT EXISTS(SELECT 1 FROM upload_version_completions c WHERE c.upload_session_id=u.id)`;
+  const ids = async (q) =>
+    (await db.prepare(q).all()).results
+      .map((r) => r.id ?? r.upload_session_id)
+      .sort();
+  const expected = await ids(open);
+  assert.equal(expected.length, 1, 'one open reservation');
+  assert.deepEqual(
+    await ids('SELECT upload_session_id FROM upload_open_reservations'),
+    expected,
+    'open-reservation table matches the original predicate',
+  );
   console.log(
     'passed: per-photo upload requests fit the Free plan D1 query budget',
   );

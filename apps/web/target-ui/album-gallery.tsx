@@ -1124,7 +1124,7 @@ export function AlbumGallery({
         timer = undefined;
         if (!activePhotoIdRef.current && !requestController.current)
           void refreshFirstPagePreservingPhoto(true);
-      }, 1000);
+      }, 5000);
     };
     window.addEventListener(eventName, refresh);
     return () => {

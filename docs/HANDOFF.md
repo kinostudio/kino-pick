@@ -1,3 +1,13 @@
+## 2026-12-16 D1 讀取量：0074 補索引與開放預留表（未套用正式庫）
+
+2026-12-16 正式庫單日讀 17M／寫 136k 列，超過 Free 上限後 D1 拒絕查詢、登入 500。正式 Query insights 前幾名：INSERT upload_requests 5.14M（約 5.7k/次）、INSERT photographer_recommendation_commands 4.55M（約 9.4k/次）、圖庫分頁 2.84M、容量視圖 2.01M、upload_workflow_requests 0.82M、resolution SELECT 0.77M。
+
+原因：upload_requests 沒有 upload_session_id 索引（upload_session_add_spec、完成尺寸 guard、resolution 查詢都掃整個 Owner 的申請）；audit_events 的 lower(request_id) 命名空間檢查沒有索引；已完成上傳永遠維持 status='reserved'，容量視圖每次走訪所有歷史上傳。`0074_d1_read_budget.sql` 只新增兩個索引、`upload_open_reservations` 側表（四個觸發器維持）並以相同條件重建視圖；程式端不依賴新表（舊 schema 原生測試會用新程式跑）。audit 索引 lower() 放前面，否則 upload guard 的精確 request_id 查詢會改走它而變慢。圖庫上傳中刷新 1→5 秒。
+
+本機（300 張，每張單獨量）：第 100 張讀 2,150→1,485、第 300 張 6,081→3,930；推薦批次 546→36。剩餘成長主要是測試裡縮圖工作永遠 queued（容量視圖依設計計入），正式站縮圖完成後應更平，未在正式站量測。寫入每張 142→150（索引與側表）。`upload-d1-budget.mjs` 斷言側表與原條件一致；pnpm test:cloudflare 375 項、unit、lint、typecheck 通過。
+
+未完成：0074 需依 production-schema-adoptions 流程（Time Travel 書籤、套用、紀錄）套到正式庫後才能推 main；未紀錄前 staging 檢查器 MIGRATION_COUNT 會擋 CI。正式庫目前超額，寫入在 UTC 00:00 重置前無法套用。9126816 部署後核對 CLOUDFLARE_HTTP_400 未登記 baseline，下次部署的 predeploy 也需先處理。每張 150 列寫入代表 Free 每日約 660 張上限，未改。
+
 ## 2026-12-16 上傳 UI 簡化與 Oracle 健康報告競態
 
 建立相簿後直接開啟上傳視窗；進度只顯示張數、已耗時與預估剩餘，逐張明細預設收合。`refreshStorageHealth` 的 upsert 加上 `observed_at_ms` 條件：平行 init 讀到前一份健康報告時不再被 `oracle_storage_health_update_guard` 擋下而誤回 503。無 migration。
