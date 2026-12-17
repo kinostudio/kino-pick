@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
 import { Button } from '@kino-pic/ui';
@@ -14,6 +14,8 @@ const deletionStateSchema = z.object({
     versionCount: count,
     photoCount: count,
     blockers: z.array(z.string()),
+    reviewJobs: count.default(0),
+    staleUploads: count.default(0),
   }),
   job: z
     .object({
@@ -67,11 +69,10 @@ export function DeleteAlbumForm({
   onDeleted?: () => void;
 }) {
   const router = useRouter();
-  const field = useId();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<DeletionState | null>(null);
-  const [confirmation, setConfirmation] = useState('');
-  const [confirmed, setConfirmed] = useState(false);
+  const [holding, setHolding] = useState(false);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [captured, setCaptured] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -86,6 +87,7 @@ export function DeleteAlbumForm({
     mounted.current = true;
     return () => {
       mounted.current = false;
+      if (holdTimer.current) clearTimeout(holdTimer.current);
     };
   }, []);
 
@@ -167,18 +169,20 @@ export function DeleteAlbumForm({
     accept(current);
     while (
       mounted.current &&
-      current.job?.status === 'deleting' &&
-      current.job.failed === 0
+      current.job &&
+      ((current.job.status === 'deleting' && current.job.failed === 0) ||
+        current.preview.staleUploads > 0)
     ) {
-      const previous = current.job;
+      const previous = current;
       current = await request(base + '/deletion/retry', 'POST', {
-        jobId: previous.id,
+        jobId: previous.job!.id,
       });
       accept(current);
+      // Stop when a round made no progress; the user can retry manually.
       if (
-        current.job?.status === 'deleting' &&
-        current.job.pending === previous.pending &&
-        current.job.bytesReclaimed === previous.bytesReclaimed
+        current.job?.pending === previous.job!.pending &&
+        current.job?.bytesReclaimed === previous.job!.bytesReclaimed &&
+        current.preview.staleUploads === previous.preview.staleUploads
       )
         break;
     }
@@ -192,22 +196,19 @@ export function DeleteAlbumForm({
         intent.current = null;
         rejected.current = false;
         setCaptured(false);
-        setConfirmation('');
-        setConfirmed(false);
       }
       accept(next);
     });
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function submit() {
     if (!state || state.job || state.preview.blockers.length) return;
     if (!intent.current) {
-      if (confirmation !== state.album.name || !confirmed) return;
+      // The 1.5 s press-and-hold is the explicit confirmation.
       intent.current = {
         requestId: crypto.randomUUID(),
         expectedRevision: state.album.revision,
-        confirmationName: confirmation,
+        confirmationName: state.album.name,
         inventoryCount: state.preview.assetCount,
         bytesBefore: state.preview.totalBytes,
         confirmPermanent: true,
@@ -215,8 +216,31 @@ export function DeleteAlbumForm({
       setCaptured(true);
     }
     await perform(async () => {
-      await continueJob(await request(base, 'DELETE', intent.current));
+      let next = await request(base, 'DELETE', intent.current);
+      // The server first stops failed thumbnails a few at a time.
+      while (mounted.current && !next.job && next.preview.reviewJobs > 0) {
+        accept(next);
+        const before = next.preview.reviewJobs;
+        next = await request(base, 'DELETE', intent.current);
+        if (!next.job && next.preview.reviewJobs >= before) break;
+      }
+      await continueJob(next);
     });
+  }
+
+  function startHold() {
+    if (pending || holdTimer.current) return;
+    setHolding(true);
+    holdTimer.current = setTimeout(() => {
+      holdTimer.current = null;
+      setHolding(false);
+      void submit();
+    }, 1500);
+  }
+  function stopHold() {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+    setHolding(false);
   }
 
   if (!open)
@@ -280,10 +304,10 @@ export function DeleteAlbumForm({
               )}
             </div>
           ) : (
-            <form onSubmit={submit} className="space-y-3">
+            <div className="space-y-3">
               {state.preview.blockers.length > 0 && (
                 <div role="alert">
-                  <p>目前無法清理：</p>
+                  <p>目前無法刪除：</p>
                   <ul className="list-inside list-disc">
                     {state.preview.blockers.map((reason) => (
                       <li key={reason}>
@@ -295,42 +319,48 @@ export function DeleteAlbumForm({
                 </div>
               )}
               <p className="text-sm text-stone-600">
-                此操作不可還原。確認後立即停止新存取與上傳，再清理儲存空間；失敗可繼續原工作。
+                刪除後無法復原。按住按鈕 1.5 秒即刪除。
               </p>
-              <label htmlFor={field}>輸入「{state.album.name}」確認</label>
-              <input
-                id={field}
-                value={confirmation}
-                onChange={(e) => setConfirmation(e.target.value)}
-                disabled={pending || captured}
-                autoComplete="off"
-                className="block w-full rounded border border-stone-300 p-2"
-              />
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={confirmed}
-                  disabled={pending || captured}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                />
-                我確認永久刪除此相簿的所有版本與衍生檔案。
-              </label>
-              <Button
-                type="submit"
-                disabled={
-                  pending ||
-                  !!state.preview.blockers.length ||
-                  (!captured &&
-                    (confirmation !== state.album.name || !confirmed))
-                }
+              <button
+                type="button"
+                disabled={pending || !!state.preview.blockers.length}
+                onPointerDown={startHold}
+                onPointerUp={stopHold}
+                onPointerLeave={stopHold}
+                onPointerCancel={stopHold}
+                onContextMenu={(e) => e.preventDefault()}
+                onKeyDown={(e) => {
+                  if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+                    e.preventDefault();
+                    startHold();
+                  }
+                }}
+                onKeyUp={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') stopHold();
+                }}
+                className="relative w-full touch-none select-none overflow-hidden rounded-md bg-red-700 px-4 py-3 font-semibold text-white disabled:opacity-50"
               >
-                {pending
-                  ? '清理中…'
-                  : captured
-                    ? '重試已確認的刪除要求'
-                    : '確認永久刪除'}
-              </Button>
-            </form>
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-y-0 left-0 bg-red-900"
+                  style={{
+                    width: holding ? '100%' : '0%',
+                    transition: holding ? 'width 1.5s linear' : 'none',
+                  }}
+                />
+                <span className="relative">
+                  {pending
+                    ? state.preview.reviewJobs > 0
+                      ? `清理失敗的縮圖…（剩 ${state.preview.reviewJobs}）`
+                      : '刪除中…'
+                    : captured
+                      ? '按住重試刪除'
+                      : holding
+                        ? '繼續按住…'
+                        : '按住刪除相簿'}
+                </span>
+              </button>
+            </div>
           )}
         </>
       )}

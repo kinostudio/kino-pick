@@ -1929,15 +1929,20 @@ export async function expireRecentReservations(
 ) {
   const safeCutoff = Math.floor(cutoffMs);
   const expiryScope = uploadSessionId ? 'id=?' : 'expires_at_ms>?';
+  const scopeValue = uploadSessionId ?? safeCutoff - RECENT_EXPIRY_WINDOW_MS;
+  const due = `status='reserved' AND expires_at_ms<=? AND ${expiryScope} AND NOT EXISTS(SELECT 1 FROM upload_authorizations a WHERE a.upload_session_id=upload_sessions.id) AND NOT EXISTS(SELECT 1 FROM upload_completions c WHERE c.upload_session_id=upload_sessions.id) AND NOT EXISTS(SELECT 1 FROM upload_version_completions vc WHERE vc.upload_session_id=upload_sessions.id)`;
+  // Every D1 write costs a serialized commit (~0.5s in production) even when
+  // it changes nothing; this runs on every upload step, so read first.
+  const found = await db
+    .prepare(`SELECT 1 AS due FROM upload_sessions WHERE ${due} LIMIT 1`)
+    .bind(safeCutoff, scopeValue)
+    .first();
+  if (!found) return null;
   return db
     .prepare(
-      `UPDATE upload_sessions SET status='expired',updated_at_ms=?,updated_by_request_id='reservation-expired:'||id,updated_by_session_id=NULL,updated_by_actor_type='system' WHERE status='reserved' AND expires_at_ms<=? AND ${expiryScope} AND NOT EXISTS(SELECT 1 FROM upload_authorizations a WHERE a.upload_session_id=upload_sessions.id) AND NOT EXISTS(SELECT 1 FROM upload_completions c WHERE c.upload_session_id=upload_sessions.id) AND NOT EXISTS(SELECT 1 FROM upload_version_completions vc WHERE vc.upload_session_id=upload_sessions.id)`,
+      `UPDATE upload_sessions SET status='expired',updated_at_ms=?,updated_by_request_id='reservation-expired:'||id,updated_by_session_id=NULL,updated_by_actor_type='system' WHERE ${due}`,
     )
-    .bind(
-      safeCutoff,
-      safeCutoff,
-      uploadSessionId ?? safeCutoff - RECENT_EXPIRY_WINDOW_MS,
-    )
+    .bind(safeCutoff, safeCutoff, scopeValue)
     .run();
 }
 
@@ -1979,19 +1984,29 @@ export async function expireDueReservations(
       row.id,
     );
     if (outcome !== 'fenced') continue;
-    await db
-      .prepare(
-        "INSERT OR IGNORE INTO upload_key_fences(upload_session_id,object_key,reason,actor_type,actor_id,session_id,request_id,occurred_at_ms) VALUES(?,?,'expire','system',NULL,NULL,'reservation-expired:'||?,?)",
-      )
-      .bind(row.id, row.object_key, row.id, safeCutoff)
-      .run();
-    await db
-      .prepare(
-        "UPDATE upload_sessions SET status='expired',updated_at_ms=?,updated_by_request_id='reservation-expired:'||id,updated_by_session_id=NULL,updated_by_actor_type='system' WHERE id=? AND status='reserved' AND expires_at_ms<=? AND NOT EXISTS(SELECT 1 FROM upload_completions c WHERE c.upload_session_id=upload_sessions.id) AND NOT EXISTS(SELECT 1 FROM upload_version_completions vc WHERE vc.upload_session_id=upload_sessions.id)",
-      )
-      .bind(safeCutoff, row.id, safeCutoff)
-      .run();
+    await expireFencedReservation(db, row.id, row.object_key, safeCutoff);
     fencedCount++;
   }
   return { success: true, unissued: unissued.success, fencedCount };
+}
+
+/** Record the system fence and release the reservation once its key is fenced. */
+export async function expireFencedReservation(
+  db: D1Database,
+  uploadSessionId: string,
+  objectKey: string,
+  cutoffMs: number,
+) {
+  await db
+    .prepare(
+      "INSERT OR IGNORE INTO upload_key_fences(upload_session_id,object_key,reason,actor_type,actor_id,session_id,request_id,occurred_at_ms) VALUES(?,?,'expire','system',NULL,NULL,'reservation-expired:'||?,?)",
+    )
+    .bind(uploadSessionId, objectKey, uploadSessionId, cutoffMs)
+    .run();
+  await db
+    .prepare(
+      "UPDATE upload_sessions SET status='expired',updated_at_ms=?,updated_by_request_id='reservation-expired:'||id,updated_by_session_id=NULL,updated_by_actor_type='system' WHERE id=? AND status='reserved' AND expires_at_ms<=? AND NOT EXISTS(SELECT 1 FROM upload_completions c WHERE c.upload_session_id=upload_sessions.id) AND NOT EXISTS(SELECT 1 FROM upload_version_completions vc WHERE vc.upload_session_id=upload_sessions.id)",
+    )
+    .bind(cutoffMs, uploadSessionId, cutoffMs)
+    .run();
 }

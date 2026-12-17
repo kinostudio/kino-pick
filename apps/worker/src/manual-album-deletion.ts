@@ -1,6 +1,18 @@
 import { z } from 'zod';
 import { WorkspaceFailure } from './workspaces';
 import { R2StorageAdapter } from './r2-storage';
+import { expireFencedReservation } from './uploads';
+import type { D1ProcessingReviewRepository } from './processing-review';
+
+// Leftovers of failed work older than this no longer block deletion (0075).
+const STALE_UPLOAD_MS = 60 * 60 * 1000;
+const staleUploads = `FROM upload_sessions u JOIN upload_authorizations g ON g.upload_session_id=u.id
+  WHERE u.album_id=?1 AND u.status='reserved' AND u.expires_at_ms<=?2 AND g.expires_at_ms<=?2
+    AND NOT EXISTS(SELECT 1 FROM upload_completions c WHERE c.upload_session_id=u.id)
+    AND NOT EXISTS(SELECT 1 FROM upload_version_completions vc WHERE vc.upload_session_id=u.id)
+    AND NOT EXISTS(SELECT 1 FROM upload_review_flags f WHERE f.upload_session_id=u.id)`;
+const reviewJobs = `FROM image_processing_jobs j JOIN photo_assets a ON a.id=j.id AND a.asset_kind='original'
+  JOIN photos p ON p.id=a.photo_id WHERE p.album_id=?1 AND j.status='needs_review'`;
 
 export const manualAlbumDeletionSchema = z
   .object({
@@ -45,7 +57,79 @@ export class D1ManualAlbumDeletion {
     private storage: R2StorageAdapter | ((nodeId: string) => R2StorageAdapter),
     private actor: string,
     private session: string,
+    private review?: D1ProcessingReviewRepository,
   ) {}
+  private async leftovers(albumId: string) {
+    const row = await this.db
+      .prepare(
+        `SELECT (SELECT count(*) ${reviewJobs}) AS reviewJobs,(SELECT count(*) ${staleUploads}) AS staleUploads`,
+      )
+      .bind(albumId, Date.now() - STALE_UPLOAD_MS)
+      .first<{ reviewJobs: number; staleUploads: number }>();
+    return {
+      reviewJobs: row?.reviewJobs ?? 0,
+      staleUploads: row?.staleUploads ?? 0,
+    };
+  }
+  /** Before the job starts: abandon failed thumbnails so their 16 MiB is released. */
+  private async abandonReviewJobs(albumId: string) {
+    if (!this.review) return 0;
+    const jobs = await this.db
+      .prepare(
+        `SELECT p.id AS photoId,a.version_id AS versionId,j.lease_epoch AS leaseEpoch ${reviewJobs} ORDER BY j.id LIMIT 3`,
+      )
+      .bind(albumId)
+      .all<{ photoId: string; versionId: string; leaseEpoch: number }>();
+    let abandoned = 0;
+    for (const job of jobs.results) {
+      try {
+        await this.review.abandon(job.photoId, job.versionId, {
+          requestId: crypto.randomUUID(),
+          expectedLeaseEpoch: job.leaseEpoch,
+          confirmAbandon: true,
+        });
+        abandoned++;
+      } catch {
+        // Occupied or uncertain outputs stay held; deletion still proceeds.
+      }
+    }
+    return abandoned;
+  }
+  /** After the job starts: fence dead uploads in this album and release them. */
+  private async fenceStaleUploads(album: Album) {
+    const rows = await this.db
+      .prepare(
+        `SELECT u.id,u.storage_node_id,u.object_key ${staleUploads} ORDER BY u.id LIMIT 4`,
+      )
+      .bind(album.id, Date.now() - STALE_UPLOAD_MS)
+      .all<{ id: string; storage_node_id: string; object_key: string }>();
+    for (const row of rows.results) {
+      const storage =
+        typeof this.storage === 'function'
+          ? this.storage(row.storage_node_id)
+          : this.storage;
+      if (storage.storageNodeId !== row.storage_node_id) continue;
+      try {
+        await storage.overwriteWithUploadFence(
+          {
+            workspaceId: album.workspace_id,
+            projectId: album.project_id,
+            albumId: album.id,
+          },
+          row.object_key,
+          row.id,
+        );
+      } catch {
+        continue;
+      }
+      await expireFencedReservation(
+        this.db,
+        row.id,
+        row.object_key,
+        Date.now(),
+      );
+    }
+  }
   private async album(id: string) {
     const row = await this.db
       .prepare(
@@ -98,7 +182,7 @@ export class D1ManualAlbumDeletion {
       : null;
     return {
       album: { id: album.id, name: album.name, revision: album.revision },
-      preview: { ...inventory, blockers },
+      preview: { ...inventory, blockers, ...(await this.leftovers(album.id)) },
       job: job
         ? {
             id: job.id,
@@ -127,6 +211,13 @@ export class D1ManualAlbumDeletion {
       )
         throw new WorkspaceFailure('REQUEST_ID_CONFLICT', 409);
     } else {
+      const before = await this.leftovers(album.id);
+      if (
+        before.reviewJobs > 0 &&
+        (await this.abandonReviewJobs(album.id)) > 0 &&
+        (await this.leftovers(album.id)).reviewJobs > 0
+      )
+        return this.preview(album.id);
       const id = crypto.randomUUID();
       try {
         await this.db
@@ -162,6 +253,7 @@ export class D1ManualAlbumDeletion {
     const job = await this.job(album.id);
     if (!job || job.id !== z.uuid().parse(jobId) || job.actor_id !== this.actor)
       throw new WorkspaceFailure('NOT_FOUND', 404);
+    await this.fenceStaleUploads(album);
     if (job.status === 'completed') return this.preview(album.id);
     const items = await this.db
       .prepare(

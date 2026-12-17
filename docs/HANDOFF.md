@@ -8,6 +8,14 @@
 
 未完成：0074 需依 production-schema-adoptions 流程（Time Travel 書籤、套用、紀錄）套到正式庫後才能推 main；未紀錄前 staging 檢查器 MIGRATION_COUNT 會擋 CI。正式庫目前超額，寫入在 UTC 00:00 重置前無法套用。9126816 部署後核對 CLOUDFLARE_HTTP_400 未登記 baseline，下次部署的 predeploy 也需先處理。每張 150 列寫入代表 Free 每日約 660 張上限，未改。
 
+## 2026-12-17 上傳 503 與相簿刪除卡住：0075 已採用
+
+- 503 根因：正式 D1 每個寫入陳述約 0.5 秒（序列化 commit），而每張照片的 reserve/authorize/get 都先跑一次「過期預留」UPDATE，幾乎都不改任何列。上傳時 D1 每分鐘忙約 50 秒，觸發 7429 overload。`expireRecentReservations` 改成先 SELECT，確實有到期的才 UPDATE；語意相同。
+- 刪除卡住：149 個 needs_review 縮圖工作（各占 16MiB，約 2.5GB）與 6 個「檔案已進 R2、完成未回報」的過期上傳，讓相簿永遠 DELETE_CONTENT_BUSY。0075（只換 manual_album_deletion_blockers view）讓 needs_review/abandoned 及過期一小時以上的上傳不再擋刪除；刪除流程先放棄（abandon）needs_review 以釋放 16MiB，工作開始後把死掉上傳的物件覆寫成自己的 upload fence 再走既有過期流程釋放預留。仍在進行的上傳／處理照樣阻擋。
+- UI：刪除改為按住 1.5 秒（不再輸入相簿名稱與勾選）。
+- 0075 由 `apps/worker/tools/adopt-production-0075.mjs` 在新匯出上預演後套用，採用紀錄已寫入；封鎖相簿 11→5。驗證：`apps/worker/tests/album-deletion-leftovers-api.test.ts`（實際 D1/R2/Sharp）。
+- 未處理：未刪除相簿裡的 needs_review 照片仍缺縮圖、仍占 16MiB；需另做重試流程。刪除時若縮圖輸出已被佔用（無法 fence），該 16MiB 會保留。
+
 ## 2026-12-16 上傳 UI 簡化與 Oracle 健康報告競態
 
 建立相簿後直接開啟上傳視窗；進度只顯示張數、已耗時與預估剩餘，逐張明細預設收合。`refreshStorageHealth` 的 upsert 加上 `observed_at_ms` 條件：平行 init 讀到前一份健康報告時不再被 `oracle_storage_health_update_guard` 擋下而誤回 503。無 migration。

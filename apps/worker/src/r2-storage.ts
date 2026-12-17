@@ -116,6 +116,27 @@ export class R2StorageAdapter implements StorageAdapter {
       ? ('fenced' as const)
       : ('occupied' as const);
   }
+  /** Album deletion only: replace a never-completed upload with its fence. */
+  async overwriteWithUploadFence(
+    scope: Scope,
+    key: string,
+    uploadSessionId: string,
+  ) {
+    z.uuid().parse(uploadSessionId);
+    const objectKey = this.key(scope, key);
+    const current = await this.bucket.head(objectKey);
+    if (current && uploadFenceSessionId(current) === uploadSessionId) return;
+    await this.bucket.put(objectKey, new Uint8Array(), {
+      onlyIf: current
+        ? { etagMatches: current.etag }
+        : { etagDoesNotMatch: '*' },
+      httpMetadata: { contentType: uploadFenceContentType },
+      customMetadata: { kinoUploadFence: uploadSessionId },
+    });
+    const verified = await this.bucket.head(objectKey);
+    if (!verified || uploadFenceSessionId(verified) !== uploadSessionId)
+      throw new Error('UPLOAD_FENCE_UNVERIFIED');
+  }
   async open(scope: Scope, key: string) {
     const item = await this.bucket.get(this.key(scope, key));
     if (!item) throw new Error('NOT_FOUND');

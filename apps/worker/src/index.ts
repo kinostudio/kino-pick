@@ -1438,6 +1438,13 @@ const manualAlbumDeletion = (c: Context<AppEnvironment>) => {
       new R2StorageAdapter(storageBucketForNode(c.env, nodeId), nodeId),
     c.get('ownerId'),
     c.get('sessionId'),
+    new D1ProcessingReviewRepository(
+      c.env.DB,
+      (nodeId) =>
+        new R2ProcessingReviewStore(storageBucketForNode(c.env, nodeId)),
+      c.get('ownerId'),
+      c.get('sessionId'),
+    ),
   );
 };
 app.get('/api/v1/albums/:id/deletion', async (c) => {

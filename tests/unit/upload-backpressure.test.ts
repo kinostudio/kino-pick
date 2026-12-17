@@ -3,23 +3,30 @@ import type { WorkerEnv } from '../../apps/worker/src/config';
 import { consumeImageProcessingQueue } from '../../apps/worker/src/cloudflare-processing';
 import { expireRecentReservations } from '../../apps/worker/src/uploads';
 
-test('interactive expiry scans only the recent range or the exact upload', async () => {
+test('interactive expiry scans only the recent range or the exact upload, and writes only when due', async () => {
   const run = vi.fn();
-  const bind = vi.fn(() => ({ run }));
+  const first = vi
+    .fn()
+    .mockResolvedValueOnce({ due: 1 })
+    .mockResolvedValue(null);
+  const bind = vi.fn(() => ({ run, first }));
   const prepare = vi.fn(() => ({ bind }));
   const db = { prepare } as unknown as D1Database;
   const now = 7_200_000;
 
   await expireRecentReservations(db, now);
-  expect(prepare).toHaveBeenCalledWith(
-    expect.stringContaining('expires_at_ms>?'),
+  expect(prepare).toHaveBeenLastCalledWith(
+    expect.stringMatching(/^UPDATE .*expires_at_ms>\?/),
   );
   expect(bind).toHaveBeenLastCalledWith(now, now, 3_600_000);
 
+  // Nothing due: one read, no write (D1 writes cost a serialized commit).
   await expireRecentReservations(db, now, 'specific-upload');
-  expect(prepare).toHaveBeenLastCalledWith(expect.stringContaining('AND id=?'));
-  expect(bind).toHaveBeenLastCalledWith(now, now, 'specific-upload');
-  expect(run).toHaveBeenCalledTimes(2);
+  expect(prepare).toHaveBeenLastCalledWith(
+    expect.stringMatching(/^SELECT .*AND id=\?/),
+  );
+  expect(bind).toHaveBeenLastCalledWith(now, 'specific-upload');
+  expect(run).toHaveBeenCalledTimes(1);
 });
 
 test.each([

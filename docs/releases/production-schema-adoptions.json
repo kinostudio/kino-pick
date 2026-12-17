@@ -151,6 +151,22 @@
       "dataParityMethod": "Rehearsal on the fresh pre-apply live export: every pre-existing table hash unchanged, side table equals the original open-reservation predicate. Live exports include concurrent traffic and are not claimed row-identical.",
       "foreignKeyViolations": 0,
       "ledgerRecorded": true
+    },
+    {
+      "name": "0075_album_deletion_leftovers.sql",
+      "sha256": "87fdccbc7d036807beb94c1a44aee31bdfa6c9410bdb7b95edee7bfe666be0ca",
+      "databaseId": "65d2286e-f2ac-4ad2-90e2-4b31e2f24251",
+      "approvedBy": "user explicit 0075 production migration instruction 2026-12-17",
+      "appliedAt": "2026-12-17T06:40:46.945Z",
+      "schemaSha256Before": "492ead902e824a50593a0a3a69ddd2ea55411406e093bf0f204b3f90b98b18d3",
+      "schemaSha256After": "f99da32232509f5f1447a286717064340a201bc668253ff8506e3c95918cfeab",
+      "productSchemaObjectCountAfter": 1263,
+      "localRehearsalSchemaSha256After": "f99da32232509f5f1447a286717064340a201bc668253ff8506e3c95918cfeab",
+      "timeTravelBookmarkBefore": "000015d6-00000000-00005144-b90a50701f43713c7535c045675588be",
+      "preExistingTableDataUnchanged": true,
+      "dataParityMethod": "View-only change rehearsed on the fresh pre-apply live export: every pre-existing table hash unchanged and no album newly blocked. Live exports include concurrent traffic and are not claimed row-identical.",
+      "foreignKeyViolations": 0,
+      "ledgerRecorded": true
     }
   ]
 }
