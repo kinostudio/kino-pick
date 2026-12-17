@@ -76,6 +76,7 @@ import {
   advanceDeletingAlbum,
   D1ManualAlbumDeletion,
 } from './manual-album-deletion';
+import { D1UploadBatches, settleExpiredUploadBatches } from './upload-batches';
 import { D1GalleryRepository } from './gallery';
 import { D1GuestGalleryRepository } from './guest-gallery';
 import { D1GuestSelectionRepository } from './guest-selection';
@@ -1620,6 +1621,40 @@ app.post('/api/v1/uploads/batch', async (c) => {
     return contentError(c, error);
   }
 });
+const uploadBatches = (c: {
+  env: WorkerEnv;
+  get: (key: 'ownerId' | 'sessionId') => string;
+}) =>
+  new D1UploadBatches(
+    c.env.DB,
+    c.env.PRIMARY_STORAGE,
+    c.get('ownerId'),
+    c.get('sessionId'),
+  );
+app.post('/api/v1/albums/:albumId/upload-batches', async (c) => {
+  try {
+    checkOrigin(c);
+    const credentials = signerCredentials(c.env);
+    if ('endpoint' in credentials)
+      throw new WorkspaceFailure('DIRECT_UPLOAD_NOT_CONFIGURED', 503);
+    const batch = await uploadBatches(c).reserve(
+      c.req.param('albumId'),
+      await readContentBody(c),
+      credentials,
+    );
+    return c.json(batch, 201);
+  } catch (error) {
+    return contentError(c, error);
+  }
+});
+app.post('/api/v1/upload-batches/:batchId/commit', async (c) => {
+  try {
+    checkOrigin(c);
+    return c.json(await uploadBatches(c).commit(c.req.param('batchId')));
+  } catch (error) {
+    return contentError(c, error);
+  }
+});
 const uploadCapabilities: Handler<AppEnvironment> = async (c) => {
   try {
     if (new URL(c.req.url).search)
@@ -2286,6 +2321,9 @@ export default {
       ),
     );
     await pruneExpiredGuestAdmissionBuckets(env.DB);
+    await settleExpiredUploadBatches(env.DB, env.PRIMARY_STORAGE).catch(
+      () => undefined,
+    );
     await advanceDeletingAlbum(
       env.DB,
       (nodeId) =>

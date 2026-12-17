@@ -34,7 +34,7 @@ function sha256HexToBase64(hex: string) {
 
 const bucketNamePattern = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
 const objectKeyPattern =
-  /^[0-9a-f-]+\/[0-9a-f-]+\/[0-9a-f-]+\/[0-9a-f-]+\/original$/;
+  /^[0-9a-f-]+\/[0-9a-f-]+\/[0-9a-f-]+\/[0-9a-f-]+\/(?:original|derived\/browser-first-jpeg-82-v1\/(?:thumbnail|preview)\.jpg)$/;
 const expectedSignedHeaders =
   'content-length;content-type;host;if-none-match;x-amz-checksum-sha256';
 
