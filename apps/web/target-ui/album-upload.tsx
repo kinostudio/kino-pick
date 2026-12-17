@@ -10,6 +10,7 @@ import {
   type BatchFile,
 } from './upload-folder-batch';
 import { photoDisplayName } from './photo-filename';
+import { generateBrowserDerivatives } from './browser-image-processing';
 import {
   ImagePreparationError,
   MAX_BROWSER_UPLOAD_BYTES,
@@ -29,6 +30,9 @@ import {
   getUploadRecovery,
   putUploadFile,
   reserveUpload,
+  reserveUploadBatch,
+  commitUploadBatch,
+  type UploadBatchItemBody,
   UploadProtocolError,
   UploadRequestError,
   type InitUploadBody,
@@ -46,6 +50,8 @@ import {
 } from './upload-journal';
 
 const MAX_ACTIVE_JOURNAL_ITEMS = 20;
+// Matches the server's per-batch limit (one D1 reservation + one commit).
+const UPLOAD_BATCH_SIZE = 20;
 const ORIGINAL_UPLOAD_TIMEOUT_MS = 180_000;
 const ORIGINAL_RECOVERY_DELAYS_MS = [2000, 8000];
 declare const __UPLOAD_SLOTS__: number;
@@ -1426,12 +1432,253 @@ export function AlbumUpload({
     }
   }
 
+  /**
+   * Browser-first workspaces: thumbnails are made here and every 20 photos cost
+   * one D1 reservation plus one commit. Returns the items that must use the
+   * per-photo path instead (derivative failure, batch unavailable, failed PUTs).
+   */
+  async function runBatches(queue: QueueItem[]) {
+    const fallback: QueueItem[] = [];
+    const commits = new Set<Promise<void>>();
+    const generation = generationRef.current;
+    const active = () =>
+      mountedRef.current &&
+      generation === generationRef.current &&
+      !journalIssueRef.current;
+    const latestOf = (id: string) =>
+      itemsRef.current.find((candidate) => candidate.id === id);
+    type Prepared = {
+      item: QueueItem;
+      thumbnail: Blob;
+      preview: Blob;
+      body: UploadBatchItemBody;
+    };
+    async function prepareGroup(group: QueueItem[]) {
+      const ready: Prepared[] = [];
+      const rows = group.values();
+      async function work() {
+        for (const row of rows) {
+          if (!active()) return;
+          if (row.status === 'validating') await prepareQueuedFile(row);
+          const item = latestOf(row.id);
+          if (item?.status !== 'ready' || !item.file || !item.image) continue;
+          updateItem(item.id, (current) => ({
+            ...current,
+            stage: '製作縮圖…',
+          }));
+          try {
+            const made = await generateBrowserDerivatives(item.file);
+            const info = async (blob: Blob, size: typeof made.previewSize) => ({
+              bytes: blob.size,
+              sha256: await sha256(blob),
+              ...size,
+            });
+            ready.push({
+              item,
+              thumbnail: made.thumbnail,
+              preview: made.preview,
+              body: {
+                originalFilename: item.filename.trim(),
+                bytes: item.byteSize,
+                contentType: item.image.contentType,
+                sha256: item.image.sha256,
+                width: item.image.encodedWidth,
+                height: item.image.encodedHeight,
+                thumbnail: await info(made.thumbnail, made.thumbnailSize),
+                preview: await info(made.preview, made.previewSize),
+              },
+            });
+          } catch {
+            fallback.push(item);
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: PREPARE_AHEAD }, work));
+      return ready;
+    }
+    async function put(file: Blob, grant: UploadAuthorization, type: string) {
+      const signal = lifecycleSignalRef.current;
+      if (!signal) throw new UploadProtocolError();
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await putGate.current.run(() =>
+            putUploadFile(
+              file,
+              type,
+              grant,
+              AbortSignal.any([
+                signal,
+                AbortSignal.timeout(ORIGINAL_UPLOAD_TIMEOUT_MS),
+              ]),
+            ),
+          );
+          return;
+        } catch (error) {
+          // 412: an earlier attempt already stored this exact object.
+          if (
+            error instanceof DirectUploadResponseError &&
+            error.status === 412
+          )
+            return;
+          const delay = ORIGINAL_RECOVERY_DELAYS_MS[attempt];
+          if (!isRecoverable(error) || delay === undefined || signal.aborted)
+            throw error;
+          await new Promise((resolve) => window.setTimeout(resolve, delay));
+        }
+      }
+    }
+
+    const groups: QueueItem[][] = [];
+    for (let i = 0; i < queue.length; i += UPLOAD_BATCH_SIZE)
+      groups.push(queue.slice(i, i + UPLOAD_BATCH_SIZE));
+    const preparing: Promise<Prepared[]>[] = [];
+    let next = groups.length ? prepareGroup(groups[0]!) : null;
+    if (next) preparing.push(next);
+    try {
+      for (let index = 0; index < groups.length; index++) {
+        const prepared = await next!;
+        // Decode the next 20 while this batch is on the wire.
+        next =
+          index + 1 < groups.length && active()
+            ? prepareGroup(groups[index + 1]!)
+            : Promise.resolve([]);
+        preparing.push(next);
+        if (!active()) break;
+        if (!prepared.length) continue;
+        let reservation;
+        try {
+          reservation = await reserveUploadBatch(albumId, {
+            workspaceId,
+            projectId,
+            items: prepared.map((entry) => entry.body),
+          });
+        } catch (error) {
+          if (
+            error instanceof UploadRequestError &&
+            error.code === 'STORAGE_QUOTA_EXCEEDED'
+          ) {
+            for (const { item } of prepared)
+              updateItem(item.id, (current) => ({
+                ...current,
+                status: 'blocked',
+                stage: '',
+                message: failureMessage(error),
+              }));
+            continue;
+          }
+          // Batch path unavailable here: send this and every later photo one by one.
+          fallback.push(
+            ...prepared.map((entry) => entry.item),
+            ...groups.slice(index + 1).flat(),
+          );
+          break;
+        }
+        const results = await Promise.all(
+          prepared.map(async ({ item, thumbnail, preview }, i) => {
+            const grant = reservation.items[i]!;
+            updateItem(item.id, (current) => ({
+              ...current,
+              status: 'working',
+              stage: '直接上傳原始照片…',
+              message: '',
+            }));
+            try {
+              await put(item.file!, grant.original, item.image!.contentType);
+              await put(thumbnail, grant.thumbnail, 'image/jpeg');
+              await put(preview, grant.preview, 'image/jpeg');
+              updateItem(item.id, (current) => ({
+                ...current,
+                received: true,
+                stage: '原圖已收到，等待入庫…',
+              }));
+              return true;
+            } catch {
+              return false;
+            }
+          }),
+        );
+        const arrived = prepared.filter((_, i) => results[i]);
+        const missing = prepared.filter((_, i) => !results[i]);
+        if (!active()) break;
+        // Photos that did not arrive retry later through the per-photo path.
+        fallback.push(
+          ...missing.map(({ item }) => ({
+            ...item,
+            status: 'ready' as const,
+            received: false,
+            stage: '',
+          })),
+        );
+        for (const { item } of missing)
+          updateItem(item.id, (current) => ({
+            ...current,
+            status: 'ready',
+            received: false,
+            stage: '稍後再試一次…',
+          }));
+        // The next batch uploads while this one is registered.
+        const commit = commitUploadBatch(
+          reservation.batchId,
+          missing.length > 0,
+        )
+          .then((result) => {
+            if (!active()) return;
+            const ok =
+              result.status === 'committed' &&
+              result.committedCount === arrived.length;
+            for (const { item } of arrived) {
+              if (ok) finishCompleted(item.id, item);
+              else
+                updateItem(item.id, (current) => ({
+                  ...current,
+                  status: 'blocked',
+                  stage: '',
+                  message:
+                    '這批照片有部分沒有登記成功，請重新整理相簿確認後，再補傳缺少的照片。',
+                }));
+            }
+          })
+          .catch(() => {
+            // The batch stays reserved; cron registers what arrived after the URLs expire.
+            if (!active()) return;
+            for (const { item } of arrived)
+              updateItem(item.id, (current) => ({
+                ...current,
+                status: 'completed',
+                stage: '',
+                message: '照片已傳到雲端，系統會在 10 分鐘內自動加入相簿。',
+              }));
+          })
+          .finally(() => commits.delete(commit));
+        commits.add(commit);
+      }
+    } finally {
+      await Promise.allSettled(preparing);
+      await Promise.allSettled(commits);
+    }
+    return fallback.flatMap((item) => {
+      const latest = latestOf(item.id);
+      return latest && ['ready', 'validating'].includes(latest.status)
+        ? [{ ...latest, stage: '' }]
+        : [];
+    });
+  }
+
   async function startQueue() {
     await withOperationLock(async () => {
       setNotice('');
-      const readyItems = itemsRef.current.filter(
+      let readyItems = itemsRef.current.filter(
         (item) => item.status === 'ready' || item.status === 'validating',
       );
+      if (
+        capability.status === 'ready' &&
+        capability.value.browserProcessing &&
+        readyItems.some((item) => !item.started)
+      ) {
+        const fresh = readyItems.filter((item) => !item.started);
+        const retried = await runBatches(fresh);
+        readyItems = [...readyItems.filter((item) => item.started), ...retried];
+      }
       // Registration runs beside the transfers; its own request gate limits it.
       // All writes still use their original request IDs.
       const confirmations = new Set<Promise<void>>();

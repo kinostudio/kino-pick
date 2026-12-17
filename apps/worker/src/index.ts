@@ -1650,7 +1650,14 @@ app.post('/api/v1/albums/:albumId/upload-batches', async (c) => {
 app.post('/api/v1/upload-batches/:batchId/commit', async (c) => {
   try {
     checkOrigin(c);
-    return c.json(await uploadBatches(c).commit(c.req.param('batchId')));
+    const partial = new URL(c.req.url).searchParams.get('partial') === '1';
+    return c.json(
+      await uploadBatches(c).commit(
+        c.req.param('batchId'),
+        Date.now(),
+        partial,
+      ),
+    );
   } catch (error) {
     return contentError(c, error);
   }

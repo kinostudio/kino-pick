@@ -278,6 +278,29 @@ test('batch upload: 20 photos in one commit, cron settles a half-finished batch'
       reserved_bytes: 0,
     });
 
+    // 4b. The browser gives up on a failed photo: partial commit registers the
+    //     arrived one immediately instead of waiting for URL expiry.
+    const third = [makeItem(200), makeItem(201)];
+    const thirdBatch = await batches.reserve(
+      album.id,
+      {
+        workspaceId: workspace.id,
+        projectId: project.id,
+        items: third.map((i) => i.body),
+      },
+      credentials,
+    );
+    await put(thirdBatch.items[0]!, third[0]!.files);
+    assert.deepEqual(
+      await batches.commit(thirdBatch.batchId, Date.now(), true),
+      { batchId: thirdBatch.batchId, status: 'committed', committedCount: 1 },
+    );
+    assert.deepEqual(await usage(), {
+      used_bytes:
+        total + pairBytes(pair[0]!.files) + pairBytes(third[0]!.files),
+      reserved_bytes: 0,
+    });
+
     // 5. Another owner cannot commit someone else's batch.
     await assert.rejects(
       new D1UploadBatches(raw, bucket, randomUUID(), session).commit(

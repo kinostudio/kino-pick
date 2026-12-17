@@ -217,7 +217,8 @@ export class D1UploadBatches {
   }
 
   /** Registers every photo whose three files arrived. Before the URLs expire all must be present. */
-  async commit(batchId: string, nowMs = Date.now()) {
+  /** partial: the client has given up on the missing items, so register what arrived now. */
+  async commit(batchId: string, nowMs = Date.now(), partial = false) {
     const batch = await this.db
       .prepare('SELECT * FROM upload_batches WHERE id=?')
       .bind(z.uuid().parse(batchId))
@@ -245,8 +246,10 @@ export class D1UploadBatches {
       }),
     );
     const done = items.filter((_, i) => present[i]);
+    // shortcut: a PUT the client abandoned could still land after a partial commit and
+    // leave an unregistered object until URL expiry; add an orphan sweep if that shows up.
     const expired = nowMs > batch.expires_at_ms;
-    if (done.length < items.length && !expired)
+    if (done.length < items.length && !expired && !partial)
       throw new WorkspaceFailure('UPLOAD_BATCH_INCOMPLETE', 409);
     // Past URL expiry nothing can be re-uploaded, so partial files are safe to remove.
     const missing = items.filter((_, i) => !present[i]);
@@ -257,7 +260,7 @@ export class D1UploadBatches {
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
       if (
-        !expired ||
+        !(expired || partial) ||
         !/BATCH_SCOPE_MISMATCH|ALBUM_DELETION_IN_PROGRESS/.test(message)
       )
         translate(error); // transient failures keep the batch for the next cron run

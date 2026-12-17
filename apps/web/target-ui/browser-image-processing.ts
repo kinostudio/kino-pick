@@ -223,9 +223,12 @@ async function renderDerivative(
   }
 }
 
-export async function generateBrowserDerivatives(
-  file: Blob,
-): Promise<{ thumbnail: Blob; preview: Blob }> {
+export async function generateBrowserDerivatives(file: Blob): Promise<{
+  thumbnail: Blob;
+  preview: Blob;
+  thumbnailSize: { width: number; height: number };
+  previewSize: { width: number; height: number };
+}> {
   if (!Number.isSafeInteger(file.size) || file.size < 1)
     throw new BrowserImageProcessingError(
       'invalid_image',
@@ -269,7 +272,12 @@ export async function generateBrowserDerivatives(
 
     const thumbnail = await renderDerivative(bitmap, THUMBNAIL_EDGE);
     const preview = await renderDerivative(bitmap, PREVIEW_EDGE);
-    return { thumbnail, preview };
+    return {
+      thumbnail,
+      preview,
+      thumbnailSize: outputSize(bitmap.width, bitmap.height, THUMBNAIL_EDGE),
+      previewSize: outputSize(bitmap.width, bitmap.height, PREVIEW_EDGE),
+    };
   } finally {
     bitmap.close();
   }

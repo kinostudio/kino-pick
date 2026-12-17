@@ -178,6 +178,8 @@ const actionLabels: Record<string, string> = {
   'upload.authorized': '準備傳送照片',
   'upload.completed': '照片原檔已上傳',
   'upload.cancelled': '取消照片上傳',
+  'upload.batch_committed': '一批照片已上傳完成',
+  'upload.batch_expired': '一批照片未傳完，已取消',
   'processing.enqueued': '等待產生縮圖與預覽圖',
   'processing.succeeded': '縮圖與預覽圖已完成',
   'processing.failed': '縮圖與預覽圖產生失敗',

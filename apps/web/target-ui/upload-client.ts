@@ -543,7 +543,7 @@ function isAllowedUploadUrl(value: string) {
 }
 
 export async function putUploadFile(
-  file: File,
+  file: Blob,
   contentType: string,
   authorization: UploadAuthorization,
   signal?: AbortSignal,
@@ -590,4 +590,78 @@ export async function putUploadFile(
     ...(signal ? { signal } : {}),
   });
   if (!response.ok) throw new DirectUploadResponseError(response.status);
+}
+
+const batchGrantSchema = z
+  .object({
+    url: z.string().min(1),
+    expiresAt: z.string().min(1),
+    contentLength: z.number().int().positive().safe(),
+    headers: z.record(z.string(), z.string()),
+  })
+  .transform((grant): UploadAuthorization => ({ ...grant, method: 'PUT' }));
+const uploadBatchSchema = z.object({
+  batchId: z.uuid(),
+  items: z.array(
+    z.object({
+      photoId: z.uuid(),
+      original: batchGrantSchema,
+      thumbnail: batchGrantSchema,
+      preview: batchGrantSchema,
+    }),
+  ),
+});
+const uploadBatchResultSchema = z.object({
+  status: z.enum(['reserved', 'committing', 'committed', 'expired']),
+  committedCount: z.number().int().nonnegative(),
+});
+
+type BatchFileInfo = Readonly<{
+  bytes: number;
+  sha256: string;
+  width: number;
+  height: number;
+}>;
+export type UploadBatchItemBody = BatchFileInfo &
+  Readonly<{
+    originalFilename: string;
+    contentType: string;
+    thumbnail: BatchFileInfo;
+    preview: BatchFileInfo;
+  }>;
+
+/** Reserves up to 20 photos with one D1 write; the files then go straight to R2. */
+export async function reserveUploadBatch(
+  albumId: string,
+  body: Readonly<{
+    workspaceId: string;
+    projectId: string;
+    items: readonly UploadBatchItemBody[];
+  }>,
+) {
+  return parseResponse(
+    uploadBatchSchema,
+    await postJson(
+      `/api/v1/albums/${encodeURIComponent(albumId)}/upload-batches`,
+      body,
+      undefined,
+      false,
+      admissionGate,
+    ),
+  );
+}
+
+/** partial: give up on items that did not arrive and register the rest now. */
+export async function commitUploadBatch(batchId: string, partial: boolean) {
+  return parseResponse(
+    uploadBatchResultSchema,
+    await postJson(
+      `/api/v1/upload-batches/${encodeURIComponent(batchId)}/commit${partial ? '?partial=1' : ''}`,
+      {},
+      undefined,
+      false,
+      completionGate,
+      30_000,
+    ),
+  );
 }

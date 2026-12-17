@@ -176,7 +176,7 @@ export async function runUploadBrowserChecks({
     );
     return;
   }
-  if (benchmark) {
+  if (benchmark || process.env.KINO_BATCH_UI === 'r2batch') {
     const response = await worker.fetch(
       new Request(
         baseUrl +
@@ -384,6 +384,16 @@ export async function runUploadBrowserChecks({
           httpMetadata: { contentType: headers['content-type'] },
           sha256: Buffer.from(checksum, 'base64'),
         });
+        // Batch uploads re-send after a lost response; like R2, answer 412.
+        if (!object && process.env.KINO_BATCH_UI === 'r2batch') {
+          drops.add('put-replayed');
+          await route.fulfill({
+            status: 412,
+            headers: { 'Access-Control-Allow-Origin': baseUrl },
+            body: '',
+          });
+          return;
+        }
         putCount++;
         if (benchmark) lastPut = performance.now();
         assert.ok(
@@ -686,6 +696,49 @@ export async function runUploadBrowserChecks({
       .click();
     const input = page.getByLabel('選擇照片', { exact: true });
     await expect(input).toBeVisible();
+    if (process.env.KINO_BATCH_UI === 'r2batch') {
+      // 25 photos: one batch of 20 and one of 5, no per-photo upload sessions.
+      await input.setInputFiles(
+        Array.from({ length: 25 }, (_, index) => ({
+          name: `r2batch-${index}.jpg`,
+          mimeType: 'image/jpeg',
+          buffer: jpegFixture(),
+        })),
+      );
+      await expect(page.getByText('已完成', { exact: true })).toHaveCount(25, {
+        timeout: 120_000,
+      });
+      const batches = await db
+        .prepare(
+          'SELECT status,committed_count FROM upload_batches WHERE album_id=? ORDER BY committed_count DESC',
+        )
+        .bind(album.id)
+        .all();
+      assert.deepEqual(
+        batches.results.map((row) => [row.status, row.committed_count]),
+        [
+          ['committed', 20],
+          ['committed', 5],
+        ],
+      );
+      const sessions = await db
+        .prepare('SELECT count(*) AS n FROM upload_sessions WHERE album_id=?')
+        .bind(album.id)
+        .first();
+      assert.equal(sessions.n, 0);
+      const thumbnails = await db
+        .prepare(
+          "SELECT count(*) AS n FROM photo_assets a JOIN photos p ON p.id=a.photo_id WHERE p.album_id=? AND a.asset_kind='thumbnail'",
+        )
+        .bind(album.id)
+        .first();
+      assert.equal(thumbnails.n, 25);
+      assert.ok(drops.has('put-replayed'), 'lost PUT response was retried');
+      assert.deepEqual(browserErrors, []);
+      console.log('passed: 25 browser photos registered as 2 batch commits');
+      await context.close();
+      return;
+    }
     if (['1', '334', 'resume', 'flaky'].includes(process.env.KINO_BATCH_UI)) {
       const total = { 334: 334, flaky: 40 }[process.env.KINO_BATCH_UI] ?? 25;
       // Trailing bytes after IEND give the flaky run realistic transfer times.
