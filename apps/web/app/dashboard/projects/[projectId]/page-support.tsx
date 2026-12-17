@@ -89,6 +89,6 @@ export const albumStateLabels = {
   draft: '草稿',
   active: '使用中',
   archived: '已封存',
-  deleting: '清理中',
+  deleting: '刪除中',
   deleted: '已刪除',
 };

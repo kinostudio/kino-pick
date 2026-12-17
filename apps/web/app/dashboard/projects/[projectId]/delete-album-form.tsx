@@ -147,7 +147,8 @@ export function DeleteAlbumForm({
   function accept(next: DeletionState) {
     if (!mounted.current) return;
     setState(next);
-    if (next.job?.status === 'completed' && !completed.current) {
+    // Once the job exists the album is gone for the user; files finish in the background.
+    if (next.job && !completed.current) {
       completed.current = true;
       intent.current = null;
       setCaptured(false);
@@ -179,8 +180,8 @@ export function DeleteAlbumForm({
   async function continueJob(first: DeletionState) {
     let current = first;
     accept(current);
+    // Keeps going after this card unmounts; the server cron finishes anything left.
     while (
-      mounted.current &&
       current.job &&
       ((current.job.status === 'deleting' && current.job.failed === 0) ||
         current.preview.staleUploads > 0)
@@ -210,6 +211,9 @@ export function DeleteAlbumForm({
         setCaptured(false);
       }
       accept(next);
+      // Reopening an album that is mid-deletion resumes it without another click.
+      if (next.job?.status === 'deleting' && next.job.failed === 0)
+        await continueJob(next);
     });
   }
 
@@ -263,7 +267,7 @@ export function DeleteAlbumForm({
     );
   return (
     <section
-      aria-label="相簿儲存清理"
+      aria-label="刪除相簿"
       className="mt-4 space-y-3 rounded-lg border border-stone-300 p-4"
       aria-busy={pending}
     >
@@ -277,44 +281,13 @@ export function DeleteAlbumForm({
             個檔案。包含原圖、歷史版本與縮圖／預覽。
           </p>
           <p className="text-sm">
-            預計清理 {bytes(state.job?.bytesBefore ?? state.preview.totalBytes)}
-            ；審計與刪除紀錄保留。
+            將釋放 {bytes(state.job?.bytesBefore ?? state.preview.totalBytes)}
+            ；操作紀錄會保留。
           </p>
           {state.job ? (
-            <div role="status" className="space-y-2 text-sm">
-              <p>
-                {state.job.status === 'completed' ? '清理完成' : '清理尚未完成'}
-                ，已確認釋放 {bytes(state.job.bytesReclaimed)}。
-              </p>
-              {state.job.status === 'deleting' && (
-                <>
-                  <p>
-                    剩餘 {state.job.pending} 個檔案，失敗 {state.job.failed}{' '}
-                    個；完成前不會再提供此相簿的照片。
-                  </p>
-                  <Button
-                    type="button"
-                    disabled={pending}
-                    onClick={() =>
-                      void perform(async () => {
-                        const next = await request(
-                          base + '/deletion/retry',
-                          'POST',
-                          { jobId: state.job!.id },
-                        );
-                        await continueJob(next);
-                      })
-                    }
-                  >
-                    {pending
-                      ? '清理中…'
-                      : state.job.failed
-                        ? '重試清理'
-                        : '繼續清理'}
-                  </Button>
-                </>
-              )}
-            </div>
+            <p role="status" className="text-sm">
+              已刪除。
+            </p>
           ) : (
             <div className="space-y-3">
               {state.preview.blockers.length > 0 && (
@@ -363,7 +336,7 @@ export function DeleteAlbumForm({
                 <span className="relative">
                   {pending
                     ? state.preview.reviewJobs > 0
-                      ? `清理失敗的縮圖…（剩 ${state.preview.reviewJobs}）`
+                      ? `準備刪除…（剩 ${state.preview.reviewJobs}）`
                       : '刪除中…'
                     : captured
                       ? '按住重試刪除'

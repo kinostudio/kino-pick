@@ -260,7 +260,7 @@ export class D1ManualAlbumDeletion {
     if (job.status === 'completed') return this.preview(album.id);
     const items = await this.db
       .prepare(
-        "SELECT asset_id,storage_node_id,object_key,byte_size,checksum_sha256 FROM manual_album_deletion_items WHERE job_id=? AND status='pending' ORDER BY asset_id LIMIT 4",
+        "SELECT asset_id,storage_node_id,object_key,byte_size,checksum_sha256 FROM manual_album_deletion_items WHERE job_id=? AND status='pending' ORDER BY asset_id LIMIT 8",
       )
       .bind(job.id)
       .all<{
@@ -270,6 +270,8 @@ export class D1ManualAlbumDeletion {
         byte_size: number;
         checksum_sha256: string;
       }>();
+    // All item results commit in one D1 batch: each separate write costs ~0.5 s.
+    const updates: D1PreparedStatement[] = [];
     for (const item of items.results) {
       // Reauthenticate immediately before each irreversible object operation.
       await this.album(album.id);
@@ -294,19 +296,20 @@ export class D1ManualAlbumDeletion {
           },
           job.id,
         );
-        await this.db
-          .prepare(
-            "UPDATE manual_album_deletion_items SET status='reclaimed',attempts=attempts+1,last_error_code=NULL,fence_etag=?,verified_at_ms=?,execution_actor_id=?,execution_session_id=? WHERE job_id=? AND asset_id=? AND status='pending'",
-          )
-          .bind(
-            fence,
-            Date.now(),
-            this.actor,
-            this.session,
-            job.id,
-            item.asset_id,
-          )
-          .run();
+        updates.push(
+          this.db
+            .prepare(
+              "UPDATE manual_album_deletion_items SET status='reclaimed',attempts=attempts+1,last_error_code=NULL,fence_etag=?,verified_at_ms=?,execution_actor_id=?,execution_session_id=? WHERE job_id=? AND asset_id=? AND status='pending'",
+            )
+            .bind(
+              fence,
+              Date.now(),
+              this.actor,
+              this.session,
+              job.id,
+              item.asset_id,
+            ),
+        );
       } catch (error) {
         const code =
           error instanceof Error &&
@@ -315,13 +318,38 @@ export class D1ManualAlbumDeletion {
           )
             ? 'STORAGE_WITNESS_MISMATCH'
             : 'STORAGE_IO_UNCERTAIN';
-        await this.db
-          .prepare(
-            "UPDATE manual_album_deletion_items SET attempts=attempts+1,last_error_code=?,execution_actor_id=?,execution_session_id=? WHERE job_id=? AND asset_id=? AND status='pending'",
-          )
-          .bind(code, this.actor, this.session, job.id, item.asset_id)
-          .run();
+        updates.push(
+          this.db
+            .prepare(
+              "UPDATE manual_album_deletion_items SET attempts=attempts+1,last_error_code=?,execution_actor_id=?,execution_session_id=? WHERE job_id=? AND asset_id=? AND status='pending'",
+            )
+            .bind(code, this.actor, this.session, job.id, item.asset_id),
+        );
         break;
+      }
+    }
+    try {
+      if (updates.length) await this.db.batch(updates);
+    } catch {
+      // A rejected batch rolls back as a whole; replay one by one so one bad item
+      // is recorded as failed instead of stalling the rest. Fences are idempotent.
+      for (const [index, update] of updates.entries()) {
+        try {
+          await update.run();
+        } catch {
+          await this.db
+            .prepare(
+              "UPDATE manual_album_deletion_items SET attempts=attempts+1,last_error_code='STORAGE_IO_UNCERTAIN',execution_actor_id=?,execution_session_id=? WHERE job_id=? AND asset_id=? AND status='pending'",
+            )
+            .bind(
+              this.actor,
+              this.session,
+              job.id,
+              items.results[index]!.asset_id,
+            )
+            .run();
+          break;
+        }
       }
     }
     return this.preview(album.id);
@@ -364,4 +392,28 @@ export class D1ManualAlbumDeletion {
     }
     throw error;
   }
+}
+
+/** Cron: advance one unfinished deletion under the session that started it (one batch fits the 50-subrequest budget). */
+export async function advanceDeletingAlbum(
+  db: D1Database,
+  storage: (nodeId: string) => R2StorageAdapter,
+) {
+  const job = await db
+    .prepare(
+      "SELECT j.id,j.album_id,j.actor_id,j.session_id FROM manual_album_deletion_jobs j JOIN owner_sessions s ON s.id=j.session_id AND s.userId=j.actor_id AND s.expiresAt>unixepoch('subsec')*1000 WHERE j.status='deleting' AND NOT EXISTS(SELECT 1 FROM manual_album_deletion_items i WHERE i.job_id=j.id AND i.status='pending' AND i.last_error_code='STORAGE_WITNESS_MISMATCH') ORDER BY j.created_at_ms LIMIT 1",
+    )
+    .first<{
+      id: string;
+      album_id: string;
+      actor_id: string;
+      session_id: string;
+    }>();
+  if (!job) return;
+  await new D1ManualAlbumDeletion(
+    db,
+    storage,
+    job.actor_id,
+    job.session_id,
+  ).advance(job.album_id, job.id);
 }

@@ -8,7 +8,10 @@ import { test } from 'vitest';
 import { D1ContentRepository } from '../src/content';
 import { D1UploadRepository } from '../src/uploads';
 import { R2StorageAdapter } from '../src/r2-storage';
-import { D1ManualAlbumDeletion } from '../src/manual-album-deletion';
+import {
+  advanceDeletingAlbum,
+  D1ManualAlbumDeletion,
+} from '../src/manual-album-deletion';
 import { D1ImageProcessingRepository } from '../src/processing-jobs';
 import { D1ProcessingReviewRepository } from '../src/processing-review';
 import { R2ProcessingReviewStore } from '../src/processing-review-storage';
@@ -224,10 +227,17 @@ test('0075 deletes an album left with a failed thumbnail and a dead upload, rele
       confirmPermanent: true as const,
     };
     let state = await deletion.start(album.id, intent);
-    for (let round = 0; state.job?.status !== 'completed' && round < 5; round++)
-      state = state.job
-        ? await deletion.advance(album.id, state.job.id)
-        : await deletion.start(album.id, intent);
+    for (let round = 0; !state.job && round < 5; round++)
+      state = await deletion.start(album.id, intent);
+    // The user leaves; the cron finishes the job under the starting session.
+    for (
+      let round = 0;
+      state.job?.status !== 'completed' && round < 5;
+      round++
+    ) {
+      await advanceDeletingAlbum(db, () => storage);
+      state = await deletion.preview(album.id);
+    }
     assert.equal(state.job?.status, 'completed');
     assert.equal(state.preview.reviewJobs, 0);
     assert.equal(state.preview.staleUploads, 0);

@@ -72,7 +72,10 @@ import { guestExchangeCapabilitiesSchema } from '../../../packages/contracts/src
 import { inviteCapabilitiesSchema } from '../../../packages/contracts/src/invites';
 import { z } from 'zod';
 import { deleteEmptyProject } from './project-deletion';
-import { D1ManualAlbumDeletion } from './manual-album-deletion';
+import {
+  advanceDeletingAlbum,
+  D1ManualAlbumDeletion,
+} from './manual-album-deletion';
 import { D1GalleryRepository } from './gallery';
 import { D1GuestGalleryRepository } from './guest-gallery';
 import { D1GuestSelectionRepository } from './guest-selection';
@@ -2283,6 +2286,11 @@ export default {
       ),
     );
     await pruneExpiredGuestAdmissionBuckets(env.DB);
+    await advanceDeletingAlbum(
+      env.DB,
+      (nodeId) =>
+        new R2StorageAdapter(storageBucketForNode(env, nodeId), nodeId),
+    ).catch(() => undefined);
     await processCloudflareImages(env);
     const observedDay = new Date(event.scheduledTime)
       .toISOString()

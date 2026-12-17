@@ -184,7 +184,7 @@ const albumStateLabels: Record<Album['state'], string> = {
   draft: '草稿',
   active: '使用中',
   archived: '已封存',
-  deleting: '清理中',
+  deleting: '刪除中',
   deleted: '已刪除',
 };
 
@@ -578,7 +578,11 @@ function ProjectPage({
   if (!parsedId.success) return <LoadError code="NOT_FOUND" />;
   if (resource.status === 'loading') return <PageLoading />;
   if (resource.status === 'error') return <LoadError code={resource.code} />;
-  const { workspace, project, albums, nextCursor } = resource.value;
+  const { workspace, project, nextCursor } = resource.value;
+  // Deleting albums vanish at once; their files are reclaimed in the background.
+  const albums = resource.value.albums.filter(
+    (album) => !['deleting', 'deleted'].includes(album.state),
+  );
   const responseScopeValid =
     project.id.toLowerCase() === parsedId.data.toLowerCase() &&
     project.workspaceId.toLowerCase() === workspace.id.toLowerCase() &&
