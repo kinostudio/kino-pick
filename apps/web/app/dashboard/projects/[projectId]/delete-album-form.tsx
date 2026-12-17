@@ -93,15 +93,27 @@ export function DeleteAlbumForm({
 
   async function request(url: string, method = 'GET', body?: unknown) {
     if (method === 'DELETE') rejected.current = false;
-    const response = await fetch(url, {
-      method,
-      ...(body === undefined
-        ? {}
-        : {
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-          }),
-    });
+    // D1 can briefly refuse work (503/429); every call here is safe to repeat.
+    let response: Response | null = null;
+    for (const wait of [0, 2000, 4000, 8000, 15000]) {
+      if (wait) await new Promise((done) => setTimeout(done, wait));
+      try {
+        response = await fetch(url, {
+          method,
+          ...(body === undefined
+            ? {}
+            : {
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+              }),
+        });
+      } catch {
+        response = null;
+        continue;
+      }
+      if (response.status !== 503 && response.status !== 429) break;
+    }
+    if (!response) throw new Error('網路中斷，請檢查進度後重試。');
     const result: unknown = await response.json();
     if (!response.ok) {
       const parsed = z

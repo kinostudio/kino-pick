@@ -76,7 +76,10 @@ export class D1ManualAlbumDeletion {
     if (!this.review) return 0;
     const jobs = await this.db
       .prepare(
-        `SELECT p.id AS photoId,a.version_id AS versionId,j.lease_epoch AS leaseEpoch ${reviewJobs} ORDER BY j.id LIMIT 3`,
+        // One attempt per job: a refused abandonment (occupied outputs) keeps its intent row.
+        `SELECT p.id AS photoId,a.version_id AS versionId,j.lease_epoch AS leaseEpoch ${reviewJobs}
+          AND NOT EXISTS(SELECT 1 FROM owner_external_intents i WHERE i.job_id=j.id AND i.operation='processing.abandoned')
+          ORDER BY j.id LIMIT 3`,
       )
       .bind(albumId)
       .all<{ photoId: string; versionId: string; leaseEpoch: number }>();
