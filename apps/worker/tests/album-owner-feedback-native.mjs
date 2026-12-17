@@ -865,10 +865,9 @@ async function run() {
   const migrations = (await readdir(resolve('apps/worker/migrations')))
     .filter((name) => /^\d{4}_.+\.sql$/u.test(name))
     .sort();
-  assert.equal(
-    migrations.length,
-    73,
-    'Native test requires the full 001..0073 schema',
+  assert.ok(
+    migrations.length >= 73,
+    'Native test requires at least the 001..0073 schema',
   );
   assert.ok(
     migrations.every((name, index) => Number(name.slice(0, 4)) === index + 1),

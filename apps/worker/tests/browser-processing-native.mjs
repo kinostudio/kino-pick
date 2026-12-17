@@ -353,7 +353,7 @@ async function run() {
     const migrationNames = (await readdir('migrations'))
       .filter((name) => /^\d{4}.*\.sql$/u.test(name))
       .sort();
-    assert.equal(migrationNames.at(-1)?.slice(0, 4), '0073');
+    assert.ok(Number(migrationNames.at(-1)?.slice(0, 4)) >= 73);
     for (const name of migrationNames)
       await applyMigration(
         db,
