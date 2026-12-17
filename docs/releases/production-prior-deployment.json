@@ -1,37 +1,37 @@
 {
   "schemaVersion": 1,
   "status": "verified_prior_production_deployment",
-  "sourceSha": "91581604e5df60133ea26272c12c833295c1d9ac",
-  "workflowRunId": 49715891283,
-  "receiptSha256": "d370e89573fc6e393070f9243d7393f45240585ab11beec4ec60fd0dacb2c840",
+  "sourceSha": "91268161dfaf34adbbb358335381166442d035a5",
+  "workflowRunId": 49730063171,
+  "receiptSha256": "f5067c7c3a5879a5b1e370d4f85425678c65bceea2409bb296ace5ccf8e7727f",
   "receipt": {
     "schemaVersion": 1,
     "status": "passed_production_release",
     "phase": "postdeploy",
     "repository": "kinostudio/kino-pick",
-    "sourceSha": "91581604e5df60133ea26272c12c833295c1d9ac",
-    "createdAt": "2026-12-16T04:10:05.972Z",
+    "sourceSha": "91268161dfaf34adbbb358335381166442d035a5",
+    "createdAt": "2026-12-17T03:15:47.630Z",
     "ci": {
       "privateRepository": false,
       "repository": "kinostudio/kino-pick",
       "workflowPath": ".github/workflows/ci.yml",
       "workflowName": "checks",
-      "headSha": "91581604e5df60133ea26272c12c833295c1d9ac",
+      "headSha": "91268161dfaf34adbbb358335381166442d035a5",
       "event": "push",
       "headBranch": "main",
       "headRepository": "kinostudio/kino-pick",
       "status": "completed",
       "conclusion": "success",
-      "runId": 49712477779,
-      "runNumber": 231
+      "runId": 49726647542,
+      "runNumber": 232
     },
     "cloudflare": {
       "accountId": "d3e930465c0df7e89b35de3ca65ea36a",
       "workerName": "kino-pick-production",
       "databaseId": "65d2286e-f2ac-4ad2-90e2-4b31e2f24251",
       "r2Bucket": "kino-pick-production",
-      "versionId": "816b99f7-a204-4cc1-8f5c-e18856778f14",
-      "deploymentId": "c7597448-05b3-4d79-9f77-e514113c24f9",
+      "versionId": "afd28356-7734-4e13-a251-84e145cee5eb",
+      "deploymentId": "50342e19-cfde-482b-bd64-ebaf12be70ce",
       "schemaVersion": 73,
       "productSchemaSha256": "2328707118ed5a229969cba615573b702cfaeb0e137eb3949aae71691d1bae88",
       "storageAutodeleteEnabled": false,
@@ -40,5 +40,6 @@
       "unsignedStatus": 404
     },
     "hostedOwnerGuestAcceptance": "not_checked_by_deployment_gate"
-  }
+  },
+  "note": "Deploy run 49730063171 deployed this version; its postdeploy check failed with CLOUDFLARE_HTTP_400 while D1 was over the free daily quota. The same check was re-run locally with account B credentials after the quota reset."
 }

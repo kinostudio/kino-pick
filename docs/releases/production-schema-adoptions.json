@@ -135,6 +135,22 @@
       "dataParityMethod": "Independent populated restore preserves pre-existing rows; live schema and ledger match independently verified migration. Live exports include concurrent traffic and are not claimed row-identical.",
       "foreignKeyViolations": 0,
       "ledgerRecorded": true
+    },
+    {
+      "name": "0074_d1_read_budget.sql",
+      "sha256": "5e4aa6571b0c1649a5b5d93289df4684af696584539ac5297df342e84ca8a520",
+      "databaseId": "65d2286e-f2ac-4ad2-90e2-4b31e2f24251",
+      "approvedBy": "user explicit 0074 production migration instruction 2026-12-16",
+      "appliedAt": "2026-12-17T03:16:24.894Z",
+      "schemaSha256Before": "2328707118ed5a229969cba615573b702cfaeb0e137eb3949aae71691d1bae88",
+      "schemaSha256After": "492ead902e824a50593a0a3a69ddd2ea55411406e093bf0f204b3f90b98b18d3",
+      "productSchemaObjectCountAfter": 1263,
+      "localRehearsalSchemaSha256After": "492ead902e824a50593a0a3a69ddd2ea55411406e093bf0f204b3f90b98b18d3",
+      "timeTravelBookmarkBefore": "000015c0-00000000-00005144-056e3b78f20d9d328cf10991fd6fa6ac",
+      "preExistingTableDataUnchanged": true,
+      "dataParityMethod": "Rehearsal on the fresh pre-apply live export: every pre-existing table hash unchanged, side table equals the original open-reservation predicate. Live exports include concurrent traffic and are not claimed row-identical.",
+      "foreignKeyViolations": 0,
+      "ledgerRecorded": true
     }
   ]
 }
