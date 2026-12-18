@@ -167,6 +167,22 @@
       "dataParityMethod": "View-only change rehearsed on the fresh pre-apply live export: every pre-existing table hash unchanged and no album newly blocked. Live exports include concurrent traffic and are not claimed row-identical.",
       "foreignKeyViolations": 0,
       "ledgerRecorded": true
+    },
+    {
+      "name": "0076_batch_uploads.sql",
+      "sha256": "ccfc03da61f9aa720a8cb9b043fe0b3aef28588ca77f4333dfb4b344b61b3b55",
+      "databaseId": "65d2286e-f2ac-4ad2-90e2-4b31e2f24251",
+      "approvedBy": "user explicit 0076 production migration approval 2026-12-18",
+      "appliedAt": "2026-12-18T01:50:23.489Z",
+      "schemaSha256Before": "f99da32232509f5f1447a286717064340a201bc668253ff8506e3c95918cfeab",
+      "schemaSha256After": "08220f71156726b65b83b6604ae7982c049bc97e18c4604d9ee49ca7fc6fc702",
+      "productSchemaObjectCountAfter": 1274,
+      "localRehearsalSchemaSha256After": "08220f71156726b65b83b6604ae7982c049bc97e18c4604d9ee49ca7fc6fc702",
+      "timeTravelBookmarkBefore": "00001654-00000000-00005145-383d1285dc1927d55c907629f9cb38b0",
+      "preExistingTableDataUnchanged": true,
+      "dataParityMethod": "Rehearsed on the fresh pre-apply live export: every pre-existing table hash unchanged, new upload_batches table empty, no trigger lost, FK 0. Live exports include concurrent traffic and are not claimed row-identical.",
+      "foreignKeyViolations": 0,
+      "ledgerRecorded": true
     }
   ]
 }
