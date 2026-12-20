@@ -1,6 +1,6 @@
 ## 2026-12-21 全站改版本機進行中
 
-見 `docs/REDESIGN_HANDOFF.md`。未提交、未部署；`pnpm test:cloudflare` 374 項通過（攝影師端有一項偶發超時，原因未定）。
+見 `docs/REDESIGN_HANDOFF.md`。已本機提交、未推送、未部署；`pnpm test:cloudflare` 374 項通過（攝影師端有一項偶發超時，原因未定）。
 
 ## 2026-12-16 D1 讀取量：0074 補索引與開放預留表（未套用正式庫）
 

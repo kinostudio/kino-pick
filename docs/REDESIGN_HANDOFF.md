@@ -5,7 +5,7 @@
 ## 在哪裡工作
 
 - 工作資料夾：`.local/redesign-batch-1`（git worktree），分支 `redesign-batch-1`，基底 `origin/main` b9c0b1e。
-- **改版內容全部未提交**。不要在根目錄 checkout 開發，不要清掉 `.local`，不要 `git checkout`／`reset` 覆蓋未提交檔案。
+- **改版內容已做本機提交，但沒有推送、沒有部署**（推送到 main 會觸發自動部署，需使用者同意）。不要在根目錄 checkout 開發，不要清掉 `.local`，不要 `reset` 掉本機提交。
 - `node_modules` 已用 `pnpm install --offline --frozen-lockfile` 安裝。
 
 ## 已完成（本機）

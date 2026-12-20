@@ -14,7 +14,7 @@
 
 ## 進行中：全站改版（2026-12-21）
 
-接手改版先讀 `docs/REDESIGN_HANDOFF.md`（在 `.local/redesign-batch-1` 工作區，內容未提交；驗證狀態見該檔）。
+接手改版先讀 `docs/REDESIGN_HANDOFF.md`（在 `.local/redesign-batch-1` 工作區，已本機提交、未推送；驗證狀態見該檔）。
 
 ## 2026-11-13 Claude：1102 已修正並實測消失；3f6e941 待 GitHub Actions 帳單恢復後部署
 
