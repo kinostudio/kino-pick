@@ -625,7 +625,7 @@ export function MatchingFilenameIndexPanel({
           <button
             ref={batchButton}
             type="button"
-            className="min-h-11 w-full min-w-0 rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+            className="min-h-11 w-full min-w-0 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             disabled={busy || visiblePanel.phase === 'suspended'}
             onClick={submitNextBatch}
           >

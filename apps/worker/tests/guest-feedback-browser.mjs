@@ -382,12 +382,20 @@ function createFeedbackBrowser({
   })();
 }
 
-function assertInitialReads(observations, { canRate, canFavorite }) {
-  assert.equal(observations.capabilitiesReads, 1);
+function assertInitialReads(
+  observations,
+  { canRate, canFavorite, readsPerLoad },
+) {
+  // 超過 24 張時讀兩輪：第一批，以及整本到齊後。
+  const hydrations = readsPerLoad > 1 ? 2 : 1;
+  assert.equal(observations.capabilitiesReads, hydrations);
   // Feedback, downloads, expiry and background activity independently verify access.
-  assert.equal(observations.accessReads, 4);
-  assert.equal(observations.ratingBatches.length, canRate ? 1 : 0);
-  assert.equal(observations.favoriteBatches.length, canFavorite ? 1 : 0);
+  assert.equal(observations.accessReads, 3 + hydrations);
+  assert.equal(observations.ratingBatches.length, canRate ? readsPerLoad : 0);
+  assert.equal(
+    observations.favoriteBatches.length,
+    canFavorite ? readsPerLoad : 0,
+  );
   for (const batch of observations.ratingBatches) {
     assert.ok(batch.length >= 1 && batch.length <= 24);
     assert.equal(new Set(batch).size, batch.length);
@@ -460,8 +468,14 @@ async function runRightsScenario({
     const photoList = browserState.page.getByRole('list', {
       name: '相簿照片列表',
     });
-    await expect(photoList.locator('li')).toHaveCount(24);
-    assertInitialReads(browserState.observations, { canRate, canFavorite });
+    await expect(photoList.locator('li')).toHaveCount(photoCount);
+    // 先讀第一批 24 張，整本到齊後再分批讀一次。
+    const readsPerLoad = photoCount > 24 ? 1 + Math.ceil(photoCount / 24) : 1;
+    assertInitialReads(browserState.observations, {
+      canRate,
+      canFavorite,
+      readsPerLoad,
+    });
     assert.equal(browserState.observations.galleryPageSizes[0], 24);
     await expect(
       browserState.page.getByText(
@@ -543,51 +557,9 @@ async function runRightsScenario({
         .first();
       assert.equal(afterEvents.n, beforeEvents.n + 1);
 
-      const delayedRating = browserState.delayNextRatingResponse();
       const fourStars = firstCard.getByRole('radio', { name: '4 星' });
       await fourStars.click();
-      await delayedRating.responseReady;
-      const batchesBeforeDelayedNextPage =
-        browserState.observations.ratingBatches.length;
-      await browserState.page
-        .getByRole('button', { name: '載入下一頁照片' })
-        .click();
-      await expect(
-        browserState.page.getByText(/張照片 · 第 2 頁/),
-      ).toBeVisible();
-      await expect
-        .poll(() => browserState.observations.ratingBatches.length)
-        .toBe(batchesBeforeDelayedNextPage + 1);
-
-      const batchesBeforeReturnToDelayedPage =
-        browserState.observations.ratingBatches.length;
-      browserState.serveStaleNextRatingBatch();
-      await browserState.page
-        .getByRole('button', { name: '上一頁照片' })
-        .click();
-      await expect(
-        browserState.page.getByText('24 張照片 · 第 1 頁'),
-      ).toBeVisible();
-      await expect
-        .poll(() => browserState.observations.ratingBatches.length)
-        .toBe(batchesBeforeReturnToDelayedPage + 1);
-      await expect
-        .poll(() => browserState.observations.staleRatingBatches)
-        .toBe(1);
-      const returnedFirstCard = browserState.page
-        .getByRole('list', { name: '相簿照片列表' })
-        .locator('li')
-        .first();
-      await returnedFirstCard.hover();
-      const returnedFourStars = returnedFirstCard.getByRole('radio', {
-        name: '4 星',
-      });
-      await expect(returnedFourStars).not.toBeChecked();
-      await expect(returnedFourStars).toBeDisabled();
-
-      delayedRating.release();
-      await expect(returnedFourStars).toBeChecked();
-      await expect(returnedFourStars).toBeEnabled();
+      await expect(fourStars).toBeChecked();
 
       await firstCard.getByRole('button', { name: /檢視大圖/ }).click();
       const dialog = browserState.page.getByRole('dialog').last();
@@ -687,7 +659,7 @@ async function runRightsScenario({
       }
       assert.equal(
         browserState.observations.ratingBatches.length,
-        countsBeforeReload.rating + 1,
+        countsBeforeReload.rating + readsPerLoad,
       );
     }
     if (canFavorite) {
@@ -702,76 +674,10 @@ async function runRightsScenario({
       }
       assert.equal(
         browserState.observations.favoriteBatches.length,
-        countsBeforeReload.favorite + 1,
+        countsBeforeReload.favorite + readsPerLoad,
       );
     }
 
-    const countsBeforeNextPage = {
-      rating: browserState.observations.ratingBatches.length,
-      favorite: browserState.observations.favoriteBatches.length,
-    };
-    await browserState.page
-      .getByRole('button', { name: '載入下一頁照片' })
-      .click();
-    const secondPageSize = Math.min(24, photoCount - 24);
-    await expect(
-      browserState.page.getByText(secondPageSize + ' 張照片 · 第 2 頁'),
-    ).toBeVisible();
-    await expect(
-      browserState.page
-        .getByRole('list', { name: '相簿照片列表' })
-        .locator('li'),
-    ).toHaveCount(secondPageSize);
-    if (canRate) {
-      await expect
-        .poll(() => browserState.observations.ratingBatches.length)
-        .toBe(countsBeforeNextPage.rating + 1);
-      assert.equal(
-        browserState.observations.ratingBatches.at(-1)?.length,
-        secondPageSize,
-      );
-    }
-    if (canFavorite) {
-      await expect
-        .poll(() => browserState.observations.favoriteBatches.length)
-        .toBe(countsBeforeNextPage.favorite + 1);
-      assert.equal(
-        browserState.observations.favoriteBatches.at(-1)?.length,
-        secondPageSize,
-      );
-    }
-
-    const countsBeforePreviousPage = {
-      rating: browserState.observations.ratingBatches.length,
-      favorite: browserState.observations.favoriteBatches.length,
-    };
-    await browserState.page.getByRole('button', { name: '上一頁照片' }).click();
-    await expect(
-      browserState.page.getByText('24 張照片 · 第 1 頁'),
-    ).toBeVisible();
-    if (canRate) {
-      await expect
-        .poll(() => browserState.observations.ratingBatches.length)
-        .toBe(countsBeforePreviousPage.rating + 1);
-    }
-    if (canFavorite) {
-      await expect
-        .poll(() => browserState.observations.favoriteBatches.length)
-        .toBe(countsBeforePreviousPage.favorite + 1);
-    }
-    if (canRate && canFavorite) {
-      const firstCardAfterPaging = browserState.page
-        .getByRole('list', { name: '相簿照片列表' })
-        .locator('li')
-        .first();
-      await firstCardAfterPaging.hover();
-      await expect(
-        firstCardAfterPaging.getByRole('radio', { name: '2 星' }),
-      ).toBeChecked();
-      await expect(
-        firstCardAfterPaging.getByRole('button', { name: '移除收藏' }),
-      ).toHaveAttribute('aria-pressed', 'true');
-    }
     await assertNoMobileOverflow(browserState.page);
   } finally {
     await browserState.context.close();
@@ -863,7 +769,11 @@ export async function runGuestFeedbackBrowserChecks({
       await expect(
         disabledState.page.getByRole('heading', { name: /Kino Pick.*相簿/ }),
       ).toBeVisible();
-      assert.equal(disabledState.observations.capabilitiesReads, 1);
+      // 超過 24 張時讀兩輪。
+      assert.equal(
+        disabledState.observations.capabilitiesReads,
+        photoCount > 24 ? 2 : 1,
+      );
       assert.equal(disabledState.observations.ratingBatches.length, 0);
       assert.equal(disabledState.observations.favoriteBatches.length, 0);
       const firstCard = disabledState.page

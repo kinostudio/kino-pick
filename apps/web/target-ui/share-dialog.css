@@ -1,5 +1,5 @@
 .share-invite-management {
-  color: #293a34;
+  color: #363636;
 }
 
 .share-invite-launcher {
@@ -19,17 +19,17 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border: 1px solid #d8e0da;
+  border: 1px solid #dedede;
   border-radius: 22px;
   padding: 0;
-  background: #fbfcf9;
-  color: #293a34;
-  box-shadow: 0 26px 80px rgb(12 29 22 / 28%);
+  background: #fcfcfc;
+  color: #363636;
+  box-shadow: 0 26px 80px rgb(26 26 26 / 28%);
   scrollbar-gutter: stable;
 }
 
 .share-invite-dialog::backdrop {
-  background: rgb(18 32 27 / 58%);
+  background: rgb(29 29 29 / 58%);
   backdrop-filter: blur(3px);
 }
 
@@ -39,7 +39,7 @@
   border: 0;
   border-radius: inherit;
   padding: 30px clamp(20px, 4vw, 38px) 34px;
-  background: #fbfcf9;
+  background: #fcfcfc;
 }
 
 .share-invite-header {
@@ -48,12 +48,12 @@
   align-items: start;
   gap: 18px;
   padding-bottom: 21px;
-  border-bottom: 1px solid #e7ebe5;
+  border-bottom: 1px solid #eaeaea;
 }
 
 .share-invite-eyebrow {
   margin: 0;
-  color: #688276;
+  color: #6e7d98;
   font-size: 0.68rem;
   font-weight: 750;
   letter-spacing: 0.14em;
@@ -62,7 +62,7 @@
 
 .share-invite-title {
   margin: 0.35rem 0 0;
-  color: #253a32;
+  color: #363636;
   font-family: Georgia, 'Noto Serif TC', serif;
   font-size: clamp(1.35rem, 2.3vw, 1.65rem);
   font-weight: 600;
@@ -71,7 +71,7 @@
 
 .share-invite-subtitle {
   margin: 0.45rem 0 0;
-  color: #66746d;
+  color: #717171;
   font-size: 0.9rem;
   line-height: 1.6;
 }
@@ -83,7 +83,7 @@
   gap: 0.7rem;
   align-self: center;
   max-width: 260px;
-  border: 1px solid #e3e9e3;
+  border: 1px solid #e7e7e7;
   border-radius: 12px;
   padding: 0.65rem 0.8rem;
   background: #fff;
@@ -96,8 +96,8 @@
   flex: 0 0 auto;
   place-items: center;
   border-radius: 9px;
-  background: #edf4ef;
-  color: #477263;
+  background: #f2f2f2;
+  color: #4d6a9f;
   font-size: 1.1rem;
 }
 
@@ -108,13 +108,13 @@
 }
 
 .share-invite-album div > span {
-  color: #7a8980;
+  color: #858585;
   font-size: 0.7rem;
 }
 
 .share-invite-album strong {
   margin-top: 0.15rem;
-  color: #33483e;
+  color: #434343;
   font-size: 0.84rem;
   font-weight: 650;
   line-height: 1.45;
@@ -128,18 +128,18 @@
   height: 2.4rem;
   flex: 0 0 auto;
   place-items: center;
-  border: 1px solid #dfe6df;
+  border: 1px solid #e4e4e4;
   border-radius: 999px;
   padding: 0;
   background: #fff;
-  color: #586b61;
+  color: #676767;
   font-size: 1.3rem;
   line-height: 1;
 }
 
 .share-invite-card .share-invite-close:hover:not(:disabled) {
-  border-color: #b9cfc1;
-  background: #f1f6f1;
+  border-color: #cacaca;
+  background: #f5f5f5;
 }
 
 .share-invite-card .share-invite-close:disabled {
@@ -152,8 +152,8 @@
   border: 1px solid #eadfc8;
   border-radius: 11px;
   padding: 0.8rem 0.95rem;
-  background: #fbf7ed;
-  color: #685b42;
+  background: #f7f7f7;
+  color: #5c5c5c;
   font-size: 0.84rem;
   line-height: 1.65;
 }
@@ -187,9 +187,9 @@
 .share-invite-fields > legend {
   width: 100%;
   margin-bottom: 0.05rem;
-  border-bottom: 1px solid #e7ebe5;
+  border-bottom: 1px solid #eaeaea;
   padding: 0 0 0.6rem;
-  color: #34483e;
+  color: #444444;
   font-size: 1.05rem;
   font-weight: 700;
 }
@@ -203,13 +203,13 @@
 
 .share-invite-fields fieldset > legend {
   margin-bottom: 0.55rem;
-  color: #3b5146;
+  color: #4c4c4c;
   font-size: 0.95rem;
   font-weight: 700;
 }
 
 .share-invite-fields h4 {
-  color: #3b5146;
+  color: #4c4c4c;
   font-size: 0.95rem;
   font-weight: 700;
 }
@@ -217,11 +217,11 @@
 .share-invite-fields li > label,
 .share-invite-mode-grid label {
   min-height: 100%;
-  border: 1px solid #e1e8e1;
+  border: 1px solid #e6e6e6;
   border-radius: 11px;
   padding: 0.8rem 0.85rem;
   background: #fff;
-  color: #384a42;
+  color: #464646;
   line-height: 1.5;
   transition:
     border-color 140ms ease,
@@ -231,44 +231,44 @@
 
 .share-invite-fields li > label:hover,
 .share-invite-mode-grid label:hover {
-  border-color: #adc4b5;
-  background: #fbfdfb;
+  border-color: #bebebe;
+  background: #fcfcfc;
 }
 
 .share-invite-fields li > label:has(input:checked),
 .share-invite-mode-grid label:has(input:checked) {
-  border-color: #86a995;
-  background: #f1f7f2;
-  box-shadow: inset 0 0 0 1px rgb(95 139 111 / 12%);
+  border-color: #92a2be;
+  background: #f5f5f5;
+  box-shadow: inset 0 0 0 1px rgb(107 130 172 / 12%);
 }
 
 .share-invite-fields input[type='checkbox'],
 .share-invite-fields input[type='radio'] {
-  accent-color: #4c7866;
+  accent-color: #526fa5;
   flex: 0 0 auto;
   margin-top: 0.16rem;
 }
 
 .share-invite-fields input:not([type='checkbox']):not([type='radio']) {
   min-height: 2.85rem;
-  border-color: #d6dfd7;
+  border-color: #dddddd;
   border-radius: 9px;
   padding: 0.55rem 0.75rem;
   background: #fff;
-  color: #263a32;
+  color: #363636;
   font-size: 0.95rem;
 }
 
 .share-invite-fields
   input:not([type='checkbox']):not([type='radio']):focus-visible {
-  border-color: #638d77;
-  outline: 3px solid rgb(99 141 119 / 24%);
+  border-color: #7085ab;
+  outline: 3px solid rgb(112 133 171 / 24%);
   outline-offset: 1px;
 }
 
 .share-invite-permission-subset,
 .share-invite-advanced {
-  border: 1px solid #e0e7e0 !important;
+  border: 1px solid #e5e5e5 !important;
   border-radius: 13px;
   padding: 1rem !important;
   background: #fff;
@@ -279,16 +279,16 @@
 }
 
 .share-invite-advanced > summary {
-  color: #364c41;
+  color: #474747;
   line-height: 1.5;
 }
 
 .share-invite-advanced > summary::marker {
-  color: #5b826e;
+  color: #637aa4;
 }
 
 .share-invite-expiry-grid {
-  border-top: 1px solid #e7ebe5;
+  border-top: 1px solid #eaeaea;
   padding-top: 1.2rem;
 }
 
@@ -301,13 +301,13 @@
   justify-content: space-between;
   gap: 1rem;
   margin: 0 -1px;
-  border-top: 1px solid #e2e8e1;
+  border-top: 1px solid #e6e6e6;
   padding: 0.9rem 0 0;
-  background: #fbfcf9;
+  background: #fcfcfc;
 }
 
 .share-invite-submit-row > span {
-  color: #78857c;
+  color: #828282;
   font-size: 0.78rem;
   line-height: 1.5;
 }
@@ -329,13 +329,13 @@
 }
 
 .share-invite-secret a {
-  color: #345b4b;
+  color: #385385;
   overflow-wrap: anywhere;
 }
 
 .share-invite-list-card {
   border-radius: 14px;
-  box-shadow: 0 2px 8px rgb(28 48 37 / 4%);
+  box-shadow: 0 2px 8px rgb(44 44 44 / 4%);
 }
 
 @media (max-width: 640px) {

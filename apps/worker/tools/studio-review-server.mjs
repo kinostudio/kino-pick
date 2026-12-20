@@ -111,7 +111,7 @@ try {
   const files = (await readdir(join(root, 'migrations')))
     .filter((x) => /^\d{4}_.+\.sql$/.test(x))
     .sort();
-  assert.equal(files.length, 73);
+  assert.equal(files.length, 76);
   for (const file of files) {
     phase = 'migration-' + file.slice(0, 4);
     await applyMigration(

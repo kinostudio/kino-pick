@@ -222,7 +222,7 @@ function AlbumSettingsEditor({
       <button
         type="submit"
         disabled={saving}
-        className="w-fit rounded-lg bg-[#426f69] px-3 py-1.5 text-sm text-white disabled:opacity-60"
+        className="w-fit rounded-lg bg-[#24498a] px-3 py-1.5 text-sm text-white disabled:opacity-60"
       >
         {saving ? '儲存中…' : '儲存相簿設定'}
       </button>
@@ -295,7 +295,7 @@ export function RetentionPreview({ workspaceId }: { workspaceId: string }) {
   return (
     <section className="studio-settings" aria-labelledby={titleId}>
       <header className="flex min-w-0 items-center gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eef3f0] text-[#426f69]">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#f2f2f2] text-[#24498a]">
           <StudioIcon name="history" width={22} height={22} />
         </span>
         <div className="min-w-0">
@@ -326,7 +326,7 @@ export function RetentionPreview({ workspaceId }: { workspaceId: string }) {
         </label>
         <button
           type="submit"
-          className="rounded-lg bg-[#426f69] px-3 py-1.5 text-sm text-white disabled:opacity-60"
+          className="rounded-lg bg-[#24498a] px-3 py-1.5 text-sm text-white disabled:opacity-60"
           disabled={loading}
         >
           {loading ? '試算中…' : '試算'}

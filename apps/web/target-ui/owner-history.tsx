@@ -1536,7 +1536,7 @@ export function OwnerWorkspaceHistory({
               disabled={
                 !dirty || history.status === 'suspended' || exporting !== null
               }
-              className="min-h-11 rounded bg-stone-900 px-4 py-2 text-sm font-semibold text-white hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-11 rounded bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               套用其他條件
             </button>

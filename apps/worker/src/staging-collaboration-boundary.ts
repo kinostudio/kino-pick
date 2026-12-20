@@ -83,6 +83,7 @@ export function stagingCollaborationGuestRequestAllowed(
 
   const routes: Array<[string[], RegExp]> = [
     [['GET', 'HEAD'], new RegExp('^' + albumRoot + '/access$')],
+    [['GET', 'HEAD'], new RegExp('^' + albumRoot + '/heading$')],
     [['GET', 'HEAD'], new RegExp('^' + albumRoot + '/photos$')],
     [['POST'], new RegExp('^' + albumRoot + '/activity$')],
     [['GET', 'HEAD'], new RegExp('^' + albumRoot + '/selection$')],

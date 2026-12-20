@@ -2337,7 +2337,7 @@ export function OwnerCommentsPanel({
                           <button
                             type="submit"
                             disabled={writesLocked || !editorBody.trim()}
-                            className="min-h-11 rounded-md border border-stone-800 bg-stone-800 px-3 py-2 text-sm font-semibold text-white hover:bg-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="min-h-11 rounded-md border border-stone-800 bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {editor?.kind === 'reply' ? '送出回覆' : '儲存回覆'}
                           </button>

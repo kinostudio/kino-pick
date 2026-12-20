@@ -51,6 +51,7 @@ import './album-workspace.css';
 import './lightbox-workspace.css';
 import './dashboard-home.css';
 import './content-card.css';
+import { HomePage } from './home-page';
 
 type LoadState<T> =
   | { status: 'loading' }
@@ -1227,7 +1228,13 @@ function OwnerApp() {
     }
   }
   if (me.status === 'loading') return <PageLoading />;
-  if (me.status === 'error' && me.statusCode === 401) return <LoginPanel />;
+  if (me.status === 'error' && me.statusCode === 401) {
+    // 登入過期要回原頁，不能丟到首頁；其他沒登入的網址顯示首頁。
+    const path = window.location.pathname;
+    if (path === '/dashboard' || path.startsWith('/dashboard/'))
+      return <LoginPanel />;
+    return <HomePage notFound={path !== '/'} />;
+  }
   if (me.status === 'error') return <LoadError code={me.code} />;
   return (
     <OwnerWorkspaceShell

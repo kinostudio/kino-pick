@@ -3,10 +3,10 @@
   min-width: 0;
   margin-bottom: 0.85rem;
   padding: 1rem;
-  border: 1px solid #e6e5e0;
+  border: 1px solid #e5e5e5;
   border-radius: 10px;
   background: #fff;
-  color: #354640;
+  color: #424242;
 }
 .kino-cover-control h3 {
   margin: 0.3rem 0 0.5rem;
@@ -14,7 +14,7 @@
 }
 .kino-cover-control-hint {
   margin: 0 0 0.65rem;
-  color: #7a827c;
+  color: #808080;
   font-size: 0.76rem;
   line-height: 1.7;
   overflow-wrap: anywhere;
@@ -30,18 +30,18 @@
   min-height: 2.5rem;
   align-items: center;
   padding: 0.4rem 0.75rem;
-  border: 1px solid #d8ddd8;
+  border: 1px solid #dcdcdc;
   border-radius: 6px;
   background: #fff;
-  color: #354640;
+  color: #424242;
   cursor: pointer;
 }
 .kino-cover-control-actions button:hover:not(:disabled) {
-  border-color: #426f69;
-  background: #edf3ef;
+  border-color: #24498a;
+  background: #f1f1f1;
 }
 .kino-cover-control-actions button:focus-visible {
-  outline: 2px solid #426f69;
+  outline: 2px solid #24498a;
   outline-offset: 2px;
 }
 .kino-cover-control-actions button:disabled {
@@ -49,7 +49,7 @@
   opacity: 0.55;
 }
 .kino-cover-control-actions [role='status'] {
-  color: #536c60;
+  color: #586783;
   font-size: 0.8rem;
 }
 .kino-cover-control-badge {
@@ -58,13 +58,13 @@
   align-items: center;
   padding: 0.4rem 0.75rem;
   border-radius: 6px;
-  background: #edf3ef;
-  color: #315b55;
+  background: #f1f1f1;
+  color: #35538b;
   font-size: 0.85rem;
   font-weight: 600;
 }
 .kino-cover-control-message {
   flex-basis: 100%;
-  color: #536c60;
+  color: #586783;
   font-size: 0.8rem;
 }

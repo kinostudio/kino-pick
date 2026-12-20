@@ -1453,7 +1453,7 @@ function ResolvedBatchAlbumUploadPanel(props: Props) {
               data-testid="resolved-batch-create"
               disabled={!canCreate}
               onClick={() => void createBatch()}
-              className="mt-3 min-h-11 rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="mt-3 min-h-11 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
             >
               保存批次清單
             </button>
@@ -1593,7 +1593,7 @@ function ResolvedBatchAlbumUploadPanel(props: Props) {
                         (!recoveryAvailable || !hasVisibleCaptured))
                     }
                     onClick={() => void startOrContinue()}
-                    className="min-h-11 rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                    className="min-h-11 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                   >
                     {capability.status === 'disabled' ||
                     props.modeActive === false

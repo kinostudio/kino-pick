@@ -2562,7 +2562,7 @@ function ResolvedAlbumUploadPanel({
                   disabled={!canResume}
                   onClick={() => void retryIntent()}
                   data-testid="resolved-upload-retry"
-                  className="mt-3 min-h-11 max-w-full rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="mt-3 min-h-11 max-w-full rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {busy
                     ? '正在接續原工作…'
@@ -2862,7 +2862,7 @@ function ResolvedAlbumUploadPanel({
                           }
                           onClick={openConfirmation}
                           data-testid="resolved-upload-reserve"
-                          className="min-h-11 max-w-full rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="min-h-11 max-w-full rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           確認目標並建立上傳
                         </button>
@@ -2968,7 +2968,7 @@ function ResolvedAlbumUploadPanel({
                 disabled={busy || disabled}
                 onClick={() => void confirmReservation()}
                 data-testid="resolved-upload-confirm"
-                className="min-h-11 max-w-full rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-11 max-w-full rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {busy ? '正在保存…' : '確認並建立工作'}
               </button>

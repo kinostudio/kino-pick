@@ -1849,7 +1849,7 @@ export function GuestAnnotationsPanel({
                               operation.command.requestId)
                         }
                         onClick={() => void retryOriginalIntent()}
-                        className="min-h-10 rounded-md bg-amber-800 px-3 text-xs font-semibold text-white hover:bg-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 disabled:cursor-wait disabled:opacity-50"
+                        className="min-h-10 rounded-md bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 disabled:cursor-wait disabled:opacity-50"
                       >
                         {operation.sending ? '原操作傳送中…' : '重試原標記操作'}
                       </button>
@@ -1960,7 +1960,7 @@ export function GuestAnnotationsPanel({
                         !canDraw || operation.kind !== 'none' || preparing
                       }
                       onClick={saveDraft}
-                      className="min-h-10 rounded-md bg-amber-800 px-4 text-sm font-semibold text-white hover:bg-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="min-h-10 rounded-md bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {preparing
                         ? '保存操作中…'

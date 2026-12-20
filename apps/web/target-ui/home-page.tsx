@@ -1,0 +1,253 @@
+import { useEffect, useRef, useState } from 'react';
+import { appendGuestLinkPassword } from './guest-link';
+import { paintScene, ringPath } from './home-scene';
+import { KinoLogo } from './kino-logo';
+import './home-page.css';
+
+const STEPS = [
+  { title: '挑選', text: '圈出你喜歡的照片', ms: 2600 },
+  { title: '留言', text: '寫下想改的地方', ms: 3600 },
+  { title: '完成', text: '拖曳比對修圖前後', ms: 2200 },
+] as const;
+
+const BAD_LINK = '這個連結不完整。請回到攝影師傳給你的訊息，複製整條連結。';
+
+/** 只接受本站的完整相簿連結；回傳要前往的網址，否則丟出錯誤。 */
+export function guestLinkTarget(
+  input: string,
+  password: string,
+  origin: string,
+) {
+  const url = new URL(input.trim());
+  if (url.origin !== origin) throw new Error('INVALID_SHARE_LINK');
+  if (password && !url.hash.includes('&password='))
+    return appendGuestLinkPassword(url.href, password);
+  if (
+    !/^\/guest\/albums\/[^/]+\/enter$/.test(url.pathname) ||
+    !/^#token=[a-f0-9]{64}(&password=[^&]+)?$/.test(url.hash)
+  )
+    throw new Error('INVALID_SHARE_LINK');
+  return url.href;
+}
+
+function Scene() {
+  const scene = useRef<HTMLDivElement>(null);
+  const before = useRef<HTMLCanvasElement>(null);
+  const after = useRef<HTMLCanvasElement>(null);
+  const still =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const [step, setStep] = useState(still ? 3 : 1);
+  const [auto, setAuto] = useState(!still);
+  const [split, setSplit] = useState(42);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    const node = scene.current;
+    if (!node) return;
+    let timer = 0;
+    const draw = () => {
+      const { clientWidth: w, clientHeight: h } = node;
+      if (!w || !before.current || !after.current) return;
+      const width = Math.round(
+        Math.min(2000, w * Math.min(2, window.devicePixelRatio || 1)),
+      );
+      paintScene(
+        before.current,
+        after.current,
+        width,
+        Math.round((width * h) / w),
+        window.innerWidth <= 820,
+      );
+    };
+    draw();
+    const redraw = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(draw, 150);
+    };
+    window.addEventListener('resize', redraw);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', redraw);
+    };
+  }, []);
+
+  // 三個步驟只自動演一次，演完停在比對。
+  useEffect(() => {
+    if (!auto) return;
+    const timer = window.setTimeout(
+      () => {
+        if (step < 3) setStep(step + 1);
+        else setAuto(false);
+      },
+      STEPS[step - 1]?.ms,
+    );
+    return () => clearTimeout(timer);
+  }, [auto, step]);
+
+  return (
+    <>
+      <div
+        ref={scene}
+        className="home-scene"
+        data-step={step}
+        data-dragging={dragging || undefined}
+        style={
+          {
+            '--x': step === 3 ? split + '%' : '100%',
+          } as React.CSSProperties
+        }
+      >
+        <canvas ref={before} aria-hidden="true" />
+        <canvas ref={after} className="home-after" aria-hidden="true" />
+        <input
+          type="range"
+          min={2}
+          max={98}
+          value={split}
+          aria-label="拖曳比對修圖前後"
+          disabled={step !== 3}
+          onChange={(event) => {
+            setDragging(true);
+            setAuto(false);
+            setSplit(Number(event.target.value));
+          }}
+        />
+        <div className="home-shade" />
+        <i className="home-bar" />
+        {[1, 2].map((ring) => (
+          <svg
+            key={ring}
+            className={'home-ring home-ring-' + ring}
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path className="edge" d={ringPath(ring)} />
+            <path className="mark" d={ringPath(ring)} />
+          </svg>
+        ))}
+        <p className="home-note" aria-hidden="true">
+          後面的路人可以修掉嗎？<small>客戶留言（示意）</small>
+        </p>
+      </div>
+      <div className="home-steps" data-auto={auto || undefined}>
+        {STEPS.map((item, index) => (
+          <button
+            key={item.title}
+            type="button"
+            aria-pressed={step === index + 1}
+            style={{ '--t': item.ms + 'ms' } as React.CSSProperties}
+            onClick={() => {
+              setAuto(false);
+              setDragging(false);
+              setStep(index + 1);
+            }}
+          >
+            <b>{item.title}</b>
+            <span>{item.text}</span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function HomePage({ notFound }: { notFound: boolean }) {
+  const [link, setLink] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  return (
+    <main className="home-page">
+      <section className="home-hero">
+        <header>
+          <p>
+            <KinoLogo className="home-logo" /> Kino Pick
+          </p>
+          <a href="/dashboard">攝影師登入</a>
+        </header>
+        {notFound && (
+          <p role="alert" className="home-notice">
+            找不到這個頁面。可能是網址少了幾個字。
+          </p>
+        )}
+        <Scene />
+        <div className="home-text">
+          <h1>
+            打開連結，
+            <br />
+            直接挑照片。
+          </h1>
+          <p>
+            選照片、留言、比對修圖前後，都在同一個畫面完成。不用註冊，手機也能用。
+          </p>
+          <form
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              try {
+                window.location.assign(
+                  guestLinkTarget(link, password, window.location.origin),
+                );
+              } catch {
+                setError(link.trim() ? BAD_LINK : '請貼上相簿連結。');
+              }
+            }}
+          >
+            <label htmlFor="home-link">相簿連結</label>
+            <input
+              id="home-link"
+              value={link}
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              placeholder="貼上攝影師傳給你的完整連結"
+              aria-invalid={!!error}
+              aria-describedby="home-error"
+              onChange={(event) => {
+                setLink(event.target.value);
+                setError('');
+              }}
+            />
+            <div>
+              <span>
+                <label htmlFor="home-password">
+                  密碼<small>（有設定才填）</small>
+                </label>
+                <input
+                  id="home-password"
+                  type="password"
+                  autoComplete="off"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+              </span>
+              <button type="submit">打開相簿</button>
+            </div>
+            <p id="home-error" role="status">
+              {error}
+            </p>
+          </form>
+        </div>
+      </section>
+      <section className="home-how">
+        <h2>從收到連結到拿到照片</h2>
+        <ol>
+          <li>
+            <h3>收到連結</h3>
+            <p>攝影師上傳照片，傳一條連結給你。</p>
+          </li>
+          <li>
+            <h3>挑選和留言</h3>
+            <p>用手機或電腦選出喜歡的，想改哪裡就寫在照片上。</p>
+          </li>
+          <li>
+            <h3>下載成品</h3>
+            <p>攝影師修好後，從同一條連結拿到照片。</p>
+          </li>
+        </ol>
+      </section>
+    </main>
+  );
+}

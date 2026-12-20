@@ -4,7 +4,7 @@
 .owner-history {
   min-width: 0;
   padding: 24px;
-  border: 1px solid #e6e5e0;
+  border: 1px solid #e5e5e5;
   border-radius: 14px;
   background: #fff;
 }
@@ -22,7 +22,7 @@
   flex-wrap: wrap;
   gap: 6px 14px;
   min-width: 0;
-  color: #37443e;
+  color: #414141;
   font-size: 13px;
 }
 .history-actor-filter__label {
@@ -38,7 +38,7 @@
 .history-actor-filter__option input {
   width: 16px;
   height: 16px;
-  accent-color: #426f69;
+  accent-color: #24498a;
 }
 .history-filter-actions {
   display: flex;
@@ -54,7 +54,7 @@
   gap: 8px;
   width: fit-content;
   cursor: pointer;
-  color: #426f69;
+  color: #24498a;
   font-size: 14px;
   font-weight: 600;
   padding: 8px 0;
@@ -73,13 +73,13 @@
 .history-filters__body {
   margin-top: 8px;
   padding: 12px;
-  border: 1px solid #e6e5e0;
+  border: 1px solid #e5e5e5;
   border-radius: 8px;
-  background: #fafaf9;
+  background: #fafafa;
 }
 .history-caption {
   margin-top: 20px;
-  color: #68736d;
+  color: #707070;
   font-size: 12px;
 }
 .history-timeline {
@@ -111,14 +111,14 @@
   font-size: 14px;
   line-height: 1.4;
   font-weight: 600;
-  color: #1c2923;
+  color: #262626;
 }
 .history-timeline__actor {
-  color: #53635b;
+  color: #5f5f5f;
   font-size: 12px;
 }
 .history-timeline__time {
-  color: #68736d;
+  color: #707070;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -128,7 +128,7 @@
 }
 .history-timeline__details > summary {
   width: max-content;
-  color: #426f69;
+  color: #24498a;
   font-size: 11px;
   white-space: nowrap;
 }
@@ -143,34 +143,34 @@
 .history-timeline__details[open] > dl,
 .history-timeline__details[open] > div {
   padding: 12px;
-  border: 1px solid #e6e5e0;
+  border: 1px solid #e5e5e5;
   border-radius: 8px;
-  background: #fafaf9;
+  background: #fafafa;
 }
 .history-timeline__path {
-  color: #68736d;
+  color: #707070;
   font-size: 12px;
 }
 .history-timeline--nested {
   margin-top: 4px;
   padding-left: 16px;
-  border-left: 2px solid #e6e5e0;
+  border-left: 2px solid #e5e5e5;
 }
 .history-timeline__plain {
   margin-top: 8px;
   padding: 12px;
-  border: 1px solid #e6e5e0;
+  border: 1px solid #e5e5e5;
   border-radius: 8px;
-  background: #fafaf9;
+  background: #fafafa;
 }
 .history-timeline__plain dt {
-  color: #68736d;
+  color: #707070;
   font-size: 12px;
   font-weight: 600;
 }
 .history-timeline__plain dd {
   margin-top: 2px;
-  color: #1c2923;
+  color: #262626;
   overflow-wrap: anywhere;
 }
 .history-timeline__plain ul {
@@ -186,7 +186,7 @@
 .history-timeline__technical > summary {
   width: fit-content;
   cursor: pointer;
-  color: #68736d;
+  color: #707070;
   font-size: 12px;
   font-weight: 600;
   padding: 6px 0;
@@ -195,9 +195,9 @@
 .history-timeline__technical[open] > div {
   margin-top: 8px;
   padding: 12px;
-  border: 1px solid #e6e5e0;
+  border: 1px solid #e5e5e5;
   border-radius: 8px;
-  background: #fafaf9;
+  background: #fafafa;
 }
 @media (max-width: 640px) {
   .owner-history {

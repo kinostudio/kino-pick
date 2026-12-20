@@ -1109,7 +1109,7 @@ export function AlbumOwnerFeedback(props: AlbumOwnerFeedbackProps) {
                     disabled={
                       !ownerReady || requestPending || commentBody.trim() === ''
                     }
-                    className="min-h-10 rounded-md bg-stone-800 px-4 text-sm font-medium text-white disabled:opacity-50"
+                    className="min-h-10 rounded-md bg-brand px-4 text-sm font-medium text-white disabled:opacity-50"
                   >
                     {editingComment === null ? '發表' : '更新'}
                   </button>
@@ -1195,7 +1195,7 @@ export function AlbumOwnerFeedback(props: AlbumOwnerFeedbackProps) {
                   <button
                     type="button"
                     disabled={!draftGeometry || !canDraw || requestPending}
-                    className="min-h-10 rounded-md bg-stone-800 px-3 text-sm font-medium text-white disabled:opacity-50"
+                    className="min-h-10 rounded-md bg-brand px-3 text-sm font-medium text-white disabled:opacity-50"
                     onClick={submitAnnotation}
                   >
                     儲存

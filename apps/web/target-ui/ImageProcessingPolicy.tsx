@@ -305,7 +305,7 @@ export function ImageProcessingPolicy({
   return (
     <section className="studio-settings" aria-labelledby={titleId}>
       <header className="flex min-w-0 items-center gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eef3f0] text-[#426f69]">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#f2f2f2] text-[#24498a]">
           <StudioIcon name="image" width={22} height={22} />
         </span>
         <div className="min-w-0">

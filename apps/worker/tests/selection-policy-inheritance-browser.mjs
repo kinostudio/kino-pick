@@ -228,6 +228,11 @@ async function guestSelectionPage(worker, base, albumId, guestCookie, cursor) {
   );
 }
 
+async function openGuestMenu(page) {
+  const more = page.getByRole('button', { name: '更多功能' });
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+}
+
 export async function runSelectionPolicyInheritanceBrowserChecks({
   worker,
   base,
@@ -504,6 +509,8 @@ export async function runSelectionPolicyInheritanceBrowserChecks({
       ownerCookie,
       refreshedMaximum,
     );
+    // 次要功能收在「更多功能」裡。
+    await openGuestMenu(page);
     await page.getByRole('button', { name: '重新整理挑片狀態與政策' }).click();
     await expect(policy).toContainText(`最多 ${refreshedMaximum} 張`);
     await expect(policy).toContainText('本次挑片：');

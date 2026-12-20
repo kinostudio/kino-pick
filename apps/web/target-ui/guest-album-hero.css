@@ -1,0 +1,286 @@
+/* 客戶頁版面（手冊 6.3 與定案原型）：頁首疊在封面上，第一排照片在第一個畫面。 */
+.guest-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: clamp(220px, 36vh, 360px);
+  padding: 14px max(16px, 2vw) 16px;
+  background: var(--kp-night);
+  color: #fff;
+}
+.guest-hero > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 45%;
+}
+.guest-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    rgb(14 26 51 / 55%),
+    rgb(14 26 51 / 5%) 35%,
+    rgb(14 26 51 / 85%)
+  );
+}
+.guest-hero-top,
+.guest-hero-title {
+  position: relative;
+  z-index: 1;
+}
+.guest-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.guest-hero-top > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.guest-studio .guest-hero h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+.guest-hero-logo {
+  width: 24px;
+  height: 24px;
+}
+.guest-hero-button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: rgb(14 26 51 / 55%);
+  color: #fff;
+  font-size: 22px;
+}
+.guest-hero-button[aria-expanded='true'] {
+  background: #fff;
+  color: var(--kp-night);
+}
+.guest-hero-title {
+  overflow-wrap: anywhere;
+}
+.guest-hero-title > p {
+  font-size: 15px;
+  font-weight: 600;
+}
+.guest-studio .guest-hero h2 {
+  color: #fff;
+  font-size: clamp(28px, 4vw, 44px);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.guest-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 13px;
+}
+.guest-studio .guest-hero .guest-share-expiry {
+  color: #fff;
+  font-size: 13px;
+}
+
+.guest-studio.guest-gallery-page .guest-gallery-content {
+  padding-top: 0;
+}
+.guest-studio.guest-gallery-page .guest-gallery-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 8px 0;
+  background: var(--kp-base);
+  justify-content: space-between;
+}
+.guest-filters {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--kp-tray, #e8e8e8);
+}
+.guest-filters button {
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--kp-text);
+}
+.guest-filters button[aria-pressed='true'] {
+  background: #fff;
+  color: var(--kp-text-strong);
+  font-weight: 600;
+}
+.guest-filters span {
+  color: var(--kp-muted);
+  font-weight: 400;
+}
+.guest-panel {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--guest-line);
+  border-radius: 10px;
+  background: #fff;
+}
+.guest-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.guest-photo-frame {
+  position: relative;
+  min-width: 0;
+}
+.guest-photo-marks {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: calc(100% - 16px);
+  pointer-events: none;
+}
+.guest-photo-marks > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgb(14 26 51 / 72%);
+  color: var(--kp-mark);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.guest-photo-marks svg {
+  width: 13px;
+  height: 13px;
+}
+.guest-studio .guest-photo-favorite-badge {
+  top: 8px;
+  right: 8px;
+  bottom: auto;
+  left: auto;
+}
+/* 選取圈固定在照片右下角，不必滑過去才看得到。 */
+.guest-studio .guest-photo-select {
+  top: auto;
+  left: auto;
+  right: 8px;
+  bottom: 8px;
+  opacity: 1;
+}
+.guest-studio .guest-photo-select[data-selected='true'] {
+  border-color: var(--kp-mark);
+  background: var(--kp-mark);
+  color: var(--kp-night);
+}
+.guest-studio .guest-photo-card:has(.guest-photo-select[data-selected='true']) {
+  border-color: var(--kp-mark);
+  box-shadow: 0 0 0 3px var(--kp-mark);
+}
+.guest-studio .gallery-list .guest-photo-frame {
+  flex: 0 0 112px;
+}
+.guest-studio .gallery-list .guest-photo-marks {
+  display: none;
+}
+.guest-studio .gallery-list .guest-photo-select {
+  right: 4px;
+  bottom: 4px;
+  width: 28px;
+  height: 28px;
+}
+
+/* 浮動的送出列 */
+.guest-studio .guest-selection-bar {
+  right: auto;
+  bottom: 12px;
+  left: 50%;
+  width: min(520px, calc(100% - 24px));
+  transform: translateX(-50%);
+  border: 1px solid var(--guest-line);
+  border-radius: 14px;
+  box-shadow: 0 8px 28px rgb(14 26 51 / 18%);
+}
+
+/* 評星列平常縮小，讓出右下角的選取圈；有訊息或重試按鈕時用原本大小。 */
+.guest-studio
+  .gallery-masonry
+  .guest-card-feedback:not(:has([role='status'], [role='alert'])) {
+  right: 50px;
+
+  [role='group'] {
+    gap: 2px;
+  }
+  [role='radiogroup'] > * {
+    width: 22px;
+    min-width: 0;
+  }
+  [role='group'] button {
+    flex: none;
+    padding: 4px;
+    white-space: nowrap;
+  }
+  button:has(> svg) {
+    gap: 0;
+    font-size: 0;
+  }
+}
+
+/* 手機：兩欄瀑布流，品牌名稱不斷行。 */
+@media (max-width: 540px) {
+  .guest-studio .guest-hero h1 {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .guest-hero-logo {
+    display: none;
+  }
+  .guest-studio .guest-photo-grid.gallery-masonry {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 8px;
+  }
+}
+
+/* 觸控裝置的瀑布流只看照片；評星與收藏在看圖畫面。 */
+@media (hover: none) {
+  .guest-studio
+    .gallery-masonry
+    .guest-card-feedback:not(:has([role='status'], [role='alert'])) {
+    display: none;
+  }
+}
+
+/* 浮在照片上會放不下時（卡片很窄，或需要客戶重試），改排在照片下方。 */
+.guest-studio
+  .gallery-masonry
+  .guest-card-feedback:has([role='group'][aria-busy='false'] [role='status']) {
+  position: static;
+  padding: 4px 8px 8px;
+}
+@media (max-width: 540px) {
+  .guest-studio .gallery-masonry .guest-card-feedback {
+    position: static;
+    padding: 0 8px 8px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}

@@ -251,29 +251,19 @@ function findPhotoInObservations(observations, photoId) {
 }
 
 async function findPhotoCard(page, observations, photoId, versionId) {
-  for (let pageIndex = 0; pageIndex < 100; pageIndex += 1) {
-    const photo = findPhotoInObservations(observations, photoId);
-    if (photo) {
-      assert.equal(
-        photo.versionId,
-        versionId,
-        'The browser gallery displays the expected logical photo version',
-      );
-      const card = photoCard(page, photo);
-      if ((await card.count()) === 1) return { card, photo };
-    }
-
-    const nextPage = page.getByRole('button', {
-      name: '載入下一頁照片',
-    });
-    if ((await nextPage.count()) === 0 || (await nextPage.isDisabled())) break;
-    const previousPageCount = observations.galleryPages.length;
-    await nextPage.click();
-    await expect
-      .poll(() => observations.galleryPages.length)
-      .toBeGreaterThan(previousPageCount);
-  }
-  assert.fail('The target photo appears in the authorized Guest gallery');
+  // 整本自動載完，等目標照片出現即可。
+  await expect
+    .poll(() => Boolean(findPhotoInObservations(observations, photoId)))
+    .toBe(true);
+  const photo = findPhotoInObservations(observations, photoId);
+  assert.equal(
+    photo.versionId,
+    versionId,
+    'The browser gallery displays the expected logical photo version',
+  );
+  const card = photoCard(page, photo);
+  await expect(card).toHaveCount(1);
+  return { card, photo };
 }
 
 async function assertNoMobileOverflow(page) {

@@ -62,6 +62,12 @@ function guestSessionHash(secret) {
     .digest('hex');
 }
 
+async function openGuestMenu(page) {
+  const toggle = page.getByRole('button', { name: '更多功能', exact: true });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true')
+    await toggle.click();
+}
+
 async function createGuestBrowser({ browser, worker, base, albumId, secret }) {
   const cookieName = guestCookieName(base);
   const secure = new URL(base).protocol === 'https:';
@@ -302,6 +308,8 @@ async function openGuestGallery(page, base, albumId) {
   await expect(
     page.getByRole('heading', { name: /^Kino Pick (?:線上挑片|相簿)$/u }),
   ).toBeVisible();
+  // 批次留言收在「更多功能」裡。
+  await openGuestMenu(page);
   const batchDisclosure = page.locator(
     'details.guest-batch-comment-disclosure',
   );

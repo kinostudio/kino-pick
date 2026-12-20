@@ -8,11 +8,11 @@
   width: min(34rem, calc(100% - 2rem));
   max-height: min(44rem, calc(100dvh - 2rem));
   overflow: hidden;
-  color: #202723;
+  color: #252525;
   background: #fff;
-  border: 1px solid #d9ded9;
+  border: 1px solid #dddddd;
   border-radius: 0.875rem;
-  box-shadow: 0 12px 36px rgb(18 32 27 / 18%);
+  box-shadow: 0 12px 36px rgb(29 29 29 / 18%);
 }
 
 .kino-upload-window__header {
@@ -21,7 +21,7 @@
   align-items: center;
   gap: 0.25rem;
   padding: 0.625rem 0.75rem 0.625rem 1rem;
-  background: #f4f7f5;
+  background: #f6f6f6;
 }
 
 .kino-upload-window__header h2 {
@@ -30,7 +30,7 @@
 .kino-upload-window__header p,
 .kino-upload-window__progress p {
   font-size: 0.8125rem;
-  color: #46554e;
+  color: #525252;
 }
 
 .kino-upload-window__header button {
@@ -42,7 +42,7 @@
 }
 
 .kino-upload-window__header button:hover {
-  background: #e6eeea;
+  background: #ececec;
 }
 .kino-upload-window__header svg {
   width: 1.125rem;
@@ -58,7 +58,7 @@
 .kino-upload-window__progress .kino-upload-window__headline {
   font-size: 1rem;
   font-weight: 650;
-  color: #202723;
+  color: #252525;
   font-variant-numeric: tabular-nums;
 }
 .kino-upload-window__progress progress {
@@ -66,7 +66,7 @@
   width: 100%;
   height: 0.5rem;
   margin-top: 0.375rem;
-  accent-color: #3e6962;
+  accent-color: #436198;
 }
 
 .kino-upload-window__body {
@@ -75,7 +75,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
-  border-top: 1px solid #e5e9e6;
+  border-top: 1px solid #e8e8e8;
 }
 
 .kino-upload-window__body[hidden] {

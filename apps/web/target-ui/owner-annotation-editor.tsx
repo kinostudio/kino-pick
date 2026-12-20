@@ -1570,7 +1570,7 @@ export function OwnerAnnotationEditor({
                               currentJournal.command.requestId)
                         }
                         onClick={() => void retryOriginalIntent()}
-                        className="min-h-10 rounded-md bg-amber-800 px-3 text-xs font-semibold text-white hover:bg-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 disabled:cursor-wait disabled:opacity-50"
+                        className="min-h-10 rounded-md bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 disabled:cursor-wait disabled:opacity-50"
                       >
                         {currentJournal.sending
                           ? '原操作傳送中…'
@@ -1691,7 +1691,7 @@ export function OwnerAnnotationEditor({
                   data-testid="owner-annotation-save"
                   disabled={!canDraw || hasIntent || preparing}
                   onClick={saveDraft}
-                  className="min-h-10 rounded-md bg-stone-900 px-4 text-sm font-semibold text-white hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="min-h-10 rounded-md bg-brand px-4 text-sm font-semibold text-white hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {preparing ? '準備中…' : '儲存 Owner 標記'}
                 </button>

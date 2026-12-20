@@ -31,7 +31,7 @@
   border-radius: 0;
   outline: none;
   background: #111;
-  color: #f5f4f0;
+  color: #f4f4f4;
   box-shadow: none;
 }
 
@@ -67,7 +67,7 @@
   min-width: 0;
   margin: 0.25rem 0 0;
   overflow-wrap: anywhere;
-  color: #f5f4f0;
+  color: #f4f4f4;
   font:
     500 clamp(1.1rem, 1.55vw, 1.45rem) Georgia,
     'Noto Sans TC',
@@ -89,10 +89,10 @@
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  border: 1px solid #d8ddd8;
+  border: 1px solid #dcdcdc;
   border-radius: 7px;
   background: #fff;
-  color: #354640;
+  color: #424242;
   font: inherit;
   font-size: 0.88rem;
   font-weight: 600;
@@ -112,7 +112,7 @@
   border: 1px solid rgb(255 255 255 / 28%);
   border-radius: 7px;
   background: transparent;
-  color: #f5f4f0;
+  color: #f4f4f4;
   font: inherit;
   font-size: 0.82rem;
   font-weight: 600;
@@ -127,14 +127,14 @@
   flex: 0 0 auto;
   min-width: 5.4rem;
   padding-inline: 0.9rem;
-  border-color: #426f69;
-  background: #426f69;
+  border-color: #24498a;
+  background: #24498a;
   color: #fff;
 }
 
 .kino-photo-detail-close:hover:not(:disabled) {
-  border-color: #345d57;
-  background: #345d57;
+  border-color: #38558b;
+  background: #38558b;
 }
 
 .kino-photo-detail-step {
@@ -144,14 +144,14 @@
 }
 
 .kino-photo-detail-step:hover:not(:disabled) {
-  border-color: #a8bab1;
-  background: #eef3ef;
+  border-color: #b6b6b6;
+  background: #f2f2f2;
 }
 
 .kino-photo-detail-close:focus-visible,
 .kino-photo-detail-step:focus-visible,
 .kino-photo-detail-tools-toggle:focus-visible {
-  outline: 3px solid #8cb2a5;
+  outline: 3px solid #9babc9;
   outline-offset: 3px;
 }
 
@@ -228,7 +228,7 @@
 
 .kino-photo-detail-metadata {
   padding: 1rem 1.05rem;
-  border: 1px solid #e6e5e0;
+  border: 1px solid #e5e5e5;
   border-radius: 9px;
   background: #fff;
 }
@@ -236,7 +236,7 @@
 .kino-photo-detail-filename {
   margin: 0.45rem 0 0.85rem;
   overflow-wrap: anywhere;
-  color: #303632;
+  color: #353535;
   font:
     500 clamp(1rem, 1.2vw, 1.2rem) Georgia,
     'Noto Sans TC',
@@ -255,11 +255,11 @@
   grid-template-columns: minmax(5rem, 0.72fr) minmax(0, 1.28fr);
   gap: 0.6rem;
   padding-top: 0.65rem;
-  border-top: 1px solid #edede8;
+  border-top: 1px solid #ededed;
 }
 
 .kino-photo-detail-facts dt {
-  color: #858b85;
+  color: #898989;
   font-size: 0.76rem;
 }
 
@@ -267,7 +267,7 @@
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
-  color: #3d4540;
+  color: #434343;
   font-size: 0.82rem;
   line-height: 1.5;
 }
@@ -276,16 +276,16 @@
   min-width: 0;
   overflow: visible;
   border-radius: 9px;
-  color: #292c2a;
+  color: #2b2b2b;
 }
 
 .kino-photo-detail-pending {
   margin: 0;
   padding: 0.75rem 0.9rem;
-  border: 1px solid #ead6a8;
+  border: 1px solid #d8d8d8;
   border-radius: 8px;
-  background: #fbf5e7;
-  color: #69542d;
+  background: #f5f5f5;
+  color: #575757;
   font-size: 0.82rem;
   line-height: 1.55;
 }
@@ -356,7 +356,7 @@
 
 .kino-photo-detail-thumbnails button:focus-visible {
   z-index: 1;
-  outline: 3px solid #8cb2a5;
+  outline: 3px solid #9babc9;
   outline-offset: 2px;
 }
 
@@ -398,7 +398,7 @@
 }
 
 .kino-photo-detail-thumbnails:has(:focus-visible) {
-  outline: 2px solid #8cb2a5;
+  outline: 2px solid #9babc9;
   outline-offset: -1px;
   border-radius: 4px;
 }

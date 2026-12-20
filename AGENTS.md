@@ -12,6 +12,10 @@
 - **驗證**：`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test:unit`；完整本機 Cloudflare 測試 `pnpm test:cloudflare`（實際 workerd/D1/R2/Chromium，約 375 項、20 分鐘以上）。單一功能測試：先在 `apps/worker` 執行 `pnpm build`，再 `node tests/<name>.mjs`。
 - **Windows 環境**：Bash 每次呼叫都會回到根目錄，請一律用絕對路徑。
 
+## 進行中：全站改版（2026-12-21）
+
+接手改版先讀 `docs/REDESIGN_HANDOFF.md`（在 `.local/redesign-batch-1` 工作區，內容未提交；驗證狀態見該檔）。
+
 ## 2026-11-13 Claude：1102 已修正並實測消失；3f6e941 待 GitHub Actions 帳單恢復後部署
 
 以最新 docs/HANDOFF.md 為準。f912444 已部署，部署後 121 個上傳請求 0 次 1102，100 張批次完成（082 縮圖卡 running）。3f6e941（/me 暫時 503 退避重試、租約過期處理可由 Owner 重試）CI success，但自動部署因 GitHub 帳單／支出上限未啟動，待使用者處理後重跑。G2 刪除預覽正確被 082 處理中與有效邀請阻擋，尚未刪除。自刪 OFF／dry-run，A 未動。

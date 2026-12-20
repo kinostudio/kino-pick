@@ -733,7 +733,7 @@ export function GuestVersionComparison({
                     onChange={(event) =>
                       selectVersion('before', event.currentTarget.value)
                     }
-                    className="min-h-10 w-full min-w-0 rounded-md border border-white/20 bg-stone-900 px-2 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                    className="min-h-10 w-full min-w-0 rounded-md border border-white/20 bg-brand px-2 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                   >
                     <option value="" disabled>
                       選擇 Before
@@ -755,7 +755,7 @@ export function GuestVersionComparison({
                     onChange={(event) =>
                       selectVersion('after', event.currentTarget.value)
                     }
-                    className="min-h-10 w-full min-w-0 rounded-md border border-white/20 bg-stone-900 px-2 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                    className="min-h-10 w-full min-w-0 rounded-md border border-white/20 bg-brand px-2 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                   >
                     {!currentHeadIsLoaded &&
                       ready.selection.afterVersionId ===

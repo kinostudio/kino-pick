@@ -26,7 +26,7 @@
   background: transparent;
 }
 .studio-shell .studio-workbench .workspace-card-tools > button:hover {
-  background: #e8efec;
+  background: #ededed;
 }
 .studio-shell .studio-workbench {
   max-width: 72rem;
@@ -37,11 +37,11 @@
   max-width: 48rem;
   margin: 0 0 1.5rem;
   padding-bottom: 1.5rem;
-  border-bottom: 1px solid #e4e4dc;
+  border-bottom: 1px solid #e3e3e3;
 }
 
 .studio-shell .studio-workbench > header h1 {
-  color: #202d2b;
+  color: #2a2a2a;
   font-size: clamp(2rem, 3.4vw, 2.75rem);
   line-height: 1.2;
 }
@@ -49,7 +49,7 @@
 .studio-shell .studio-workbench > header .studio-lead {
   max-width: 42rem;
   margin-top: 0.75rem;
-  color: #68756f;
+  color: #727272;
   font-size: 0.95rem;
 }
 
@@ -62,30 +62,30 @@
   gap: 0.3rem;
   padding: 0.15rem 1rem;
   border: 0;
-  border-left: 2px solid #d7dfd5;
+  border-left: 2px solid #dddddd;
   border-radius: 0;
   background: transparent;
 }
 
 .studio-shell .studio-workbench > .studio-summary small {
-  color: #87918a;
+  color: #8e8e8e;
   font-size: 0.7rem;
 }
 
 .studio-shell .studio-workbench > .studio-summary strong {
-  color: #405e53;
+  color: #45587c;
   font-size: 1.25rem;
   line-height: 1.4;
 }
 
 .studio-shell .studio-workbench > .studio-summary .studio-summary-word {
-  color: #65736b;
+  color: #707070;
   font-size: 0.95rem;
   font-weight: 500;
 }
 
 .studio-shell .studio-workbench > .studio-summary span {
-  color: #8a938d;
+  color: #919191;
   font-size: 0.7rem;
 }
 
@@ -94,7 +94,7 @@
 }
 
 .studio-shell .studio-workbench #workspace-list {
-  color: #273b34;
+  color: #373737;
   font-size: 1.35rem;
 }
 
@@ -113,10 +113,10 @@
   align-items: flex-start;
   padding: 1.5rem;
   overflow: hidden;
-  border: 1px solid #e4e6dd;
+  border: 1px solid #e5e5e5;
   border-radius: 1rem;
-  background: linear-gradient(145deg, #fff 30%, #f8f8f2 100%);
-  box-shadow: 0 5px 18px rgb(35 49 41 / 5%);
+  background: linear-gradient(145deg, #fff 30%, #f8f8f8 100%);
+  box-shadow: 0 5px 18px rgb(46 46 46 / 5%);
   transition:
     border-color 150ms ease,
     box-shadow 150ms ease,
@@ -135,7 +135,7 @@
 .studio-shell .studio-workbench .workspace-card-list > li h3 {
   max-width: 100%;
   margin-top: 0.25rem;
-  color: #253b33;
+  color: #373737;
   font-size: 1.1rem;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -145,8 +145,8 @@
   margin-top: 0.65rem;
   padding: 0.25rem 0.6rem;
   border-radius: 999px;
-  background: #edf2ec;
-  color: #526a5e;
+  background: #f1f1f1;
+  color: #656565;
   font-size: 0.75rem;
   font-weight: 600;
 }
@@ -159,7 +159,7 @@
   margin-top: auto;
   padding: 0.55rem 0.9rem;
   border-radius: 0.65rem;
-  background: #365c51;
+  background: #3a5585;
   color: #fff;
   font-size: 0.8rem;
   font-weight: 600;
@@ -172,29 +172,29 @@
 }
 
 .studio-shell .studio-workbench .workspace-card-list > li > a:hover {
-  background: #29483f;
+  background: #2c426a;
   text-decoration: none;
 }
 
 .studio-shell .studio-workbench .workspace-card-list > li:focus-within,
 .studio-shell .studio-workbench .workspace-card-list > li:hover {
-  border-color: #cbd8cd;
-  box-shadow: 0 12px 28px rgb(35 49 41 / 9%);
+  border-color: #d5d5d5;
+  box-shadow: 0 12px 28px rgb(46 46 46 / 9%);
   transform: translateY(-2px);
 }
 
 .studio-shell .studio-workbench > section[aria-labelledby='create-title'] {
   margin-top: 2.5rem;
   padding: 1.5rem;
-  border: 1px solid #d9e3d9;
+  border: 1px solid #e0e0e0;
   border-radius: 1rem;
-  background: linear-gradient(120deg, #edf3ec, #f7f6ef);
-  box-shadow: 0 6px 20px rgb(35 49 41 / 4%);
+  background: linear-gradient(120deg, #f1f1f1, #f6f6f6);
+  box-shadow: 0 6px 20px rgb(46 46 46 / 4%);
 }
 
 .studio-shell .studio-workbench > section[aria-labelledby='create-title'] h2 {
   margin-bottom: 1rem;
-  color: #29483f;
+  color: #2c426a;
   font-size: 1.15rem;
 }
 
@@ -212,7 +212,7 @@
   label {
   grid-column: 1 / -1;
   margin: 0;
-  color: #58675f;
+  color: #636363;
   font-size: 0.8rem;
 }
 
@@ -223,7 +223,7 @@
   grid-column: 1;
   min-height: 2.9rem;
   margin: 0;
-  border-color: #cfd9cf;
+  border-color: #d6d6d6;
   background: #fff;
 }
 
@@ -245,7 +245,7 @@
   margin: 0;
   padding: 0.65rem 1.1rem;
   border-radius: 0.65rem;
-  background: #365c51;
+  background: #3a5585;
   font-size: 0.85rem;
   font-weight: 600;
   white-space: nowrap;
@@ -255,7 +255,7 @@
   .studio-workbench
   > section[aria-labelledby='create-title']
   button:hover:not(:disabled) {
-  background: #29483f;
+  background: #2c426a;
 }
 
 .studio-shell
@@ -272,9 +272,9 @@
   height: 100%;
   gap: 0.85rem;
   padding: 0.85rem;
-  border-color: #e2e5dc;
+  border-color: #e4e4e4;
   border-radius: 1rem;
-  box-shadow: 0 5px 18px rgb(35 49 41 / 5%);
+  box-shadow: 0 5px 18px rgb(46 46 46 / 5%);
   transition:
     border-color 150ms ease,
     box-shadow 150ms ease,
@@ -282,8 +282,8 @@
 }
 
 .studio-shell .studio-project-card:hover {
-  border-color: #cbd8cd;
-  box-shadow: 0 12px 28px rgb(35 49 41 / 9%);
+  border-color: #d5d5d5;
+  box-shadow: 0 12px 28px rgb(46 46 46 / 9%);
   transform: translateY(-2px);
 }
 
@@ -381,9 +381,9 @@
   gap: 0.5rem;
   min-height: 44px;
   padding: 0.7rem 1rem;
-  border: 1px solid #d7dfd5;
+  border: 1px solid #dddddd;
   border-radius: 8px;
-  color: #365c51;
+  color: #3a5585;
   font-size: 0.85rem;
 }
 .studio-shell .studio-workbench .workspace-card-list > li {
@@ -405,7 +405,7 @@
   margin: 0;
   padding: 1.5rem;
   background: transparent;
-  color: #365c51;
+  color: #3a5585;
 }
 .studio-shell
   .studio-workbench

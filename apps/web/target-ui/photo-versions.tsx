@@ -784,7 +784,7 @@ export function PhotoVersionsPanel({
             <button
               type="button"
               onClick={retryIntent}
-              className="mt-3 min-h-11 w-full rounded-md bg-amber-900 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 sm:w-auto"
+              className="mt-3 min-h-11 w-full rounded-md bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 sm:w-auto"
             >
               重試同一操作
             </button>
@@ -937,7 +937,7 @@ export function PhotoVersionsPanel({
                                 type="button"
                                 disabled={busy}
                                 onClick={confirmSwitch}
-                                className="min-h-11 flex-1 rounded-md bg-stone-900 px-3 py-2 text-sm font-semibold text-white hover:bg-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="min-h-11 flex-1 rounded-md bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 確認切換
                               </button>

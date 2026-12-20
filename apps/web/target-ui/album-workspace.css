@@ -14,11 +14,11 @@
 .studio-album-workspace .studio-album-tabs {
   margin: 0;
   padding: 10px 0;
-  border-bottom: 1px solid #dedfd8;
+  border-bottom: 1px solid #dedede;
   position: sticky;
   top: var(--preview-bar-height, 0px);
   z-index: 30;
-  background: #f6f5f2;
+  background: #f5f5f5;
 }
 .studio-album-workspace .studio-settings:not([open]) {
   display: inline-block;
@@ -55,10 +55,10 @@
   max-height: 65dvh;
   overflow: auto;
   padding: 16px;
-  border: 1px solid #dedfd8;
+  border: 1px solid #dedede;
   border-radius: 12px;
   background: #fff;
-  box-shadow: 0 10px 32px #21332e20;
+  box-shadow: 0 10px 32px #2f2f2f20;
 }
 .studio-album-workspace .share-invite-management.is-compact {
   margin: 0;
@@ -74,13 +74,13 @@
   font-size: 0.95rem;
 }
 .share-password-toggle input {
-  accent-color: #426f69;
+  accent-color: #24498a;
   width: 18px;
   height: 18px;
 }
 .share-password-toggle span {
   flex-basis: 100%;
-  color: #66716c;
+  color: #6e6e6e;
   font-size: 0.8rem;
 }
 .studio-primary-link {
@@ -103,7 +103,7 @@
 }
 .share-advanced-info {
   margin-top: 12px;
-  color: #66716c;
+  color: #6e6e6e;
   font-size: 0.8rem;
 }
 .share-advanced-info summary {

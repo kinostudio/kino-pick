@@ -16,3 +16,4 @@ test-results
 **/.static/
 
 **/.build-history-stream/
+prototypes/

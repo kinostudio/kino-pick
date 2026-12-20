@@ -180,6 +180,12 @@ function cookieParts(cookie) {
   return { name: cookie.slice(0, split), value: cookie.slice(split + 1) };
 }
 
+async function openGuestDownloads(page) {
+  const toggle = page.locator('button.guest-hero-button[aria-label="下載"]');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true')
+    await toggle.click();
+}
+
 async function browserContext(browser, cookie) {
   const context = await browser.newContext({
     viewport: { width: 375, height: 812 },
@@ -677,6 +683,7 @@ try {
       )
         guestAccessReads.push(url.pathname);
     });
+    await openGuestDownloads(guestPage);
     const guestDeliveryPanel = guestPage.getByTestId('approved-delivery-guest');
     await expect(guestDeliveryPanel).toBeVisible();
     await expect(guestDeliveryPanel).toContainText('成品交付');
@@ -884,6 +891,7 @@ try {
     await expectRecentNotification(ownerNotificationPage, '一份成品交付已撤回');
 
     await guestPage.reload({ waitUntil: 'networkidle' });
+    await openGuestDownloads(guestPage);
     await expect(guestDeliveryPanel).toContainText(
       '目前沒有提供給此邀請的成品交付。',
     );

@@ -21,6 +21,12 @@ import './album-gallery-view.css';
 import './guest-gallery-view.css';
 
 import { KinoLogo } from './kino-logo';
+import { GuestAlbumHero } from './guest-album-hero';
+import {
+  GuestPhotoFilters,
+  matchesPhotoFilter,
+  type PhotoFilter,
+} from './guest-photo-filters';
 import { GuestExpiry } from './guest-expiry';
 import { ClientActivityTracker } from './client-activity';
 import { GuestAnnotationsPanel } from './guest-annotations';
@@ -57,6 +63,8 @@ import {
 
 import {
   GuestFavoriteBadge,
+  GuestFavoriteIds,
+  GuestRatingBadge,
   GuestFeedbackProvider,
   GuestFeedbackControls,
 } from './guest-feedback';
@@ -293,6 +301,8 @@ function GuestAlbumHeader({
 
 function GuestAlbumPageContent({ albumId }: { albumId: string }) {
   const [gallerySort, setGallerySort] = useState<GallerySort>('newest');
+  const [photoFilter, setPhotoFilter] = useState<PhotoFilter>('all');
+  const [openPanel, setOpenPanel] = useState<'download' | 'more' | null>(null);
   const [galleryView, setGalleryView] = useState<GalleryView>(() =>
     readGalleryView(window.location.search),
   );
@@ -326,8 +336,6 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
   const [selectionRevision, setSelectionRevision] = useState(0);
   const [roundStatus, setRoundStatus] = useState<'open' | 'submitted'>('open');
   const [submittedAt, setSubmittedAt] = useState<string | null>(null);
-  const [galleryPageIndex, setGalleryPageIndex] = useState(0);
-  const [galleryPageLoading, setGalleryPageLoading] = useState(false);
   const [galleryPageError, setGalleryPageError] = useState<string | null>(null);
   const [selectionRefreshing, setSelectionRefreshing] = useState(false);
 
@@ -499,55 +507,40 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     };
   }, [albumId, refreshSelection]);
 
-  const loadNextGalleryPage = async () => {
-    if (
-      photosState.status !== 'ready' ||
-      galleryPageLoading ||
-      batchMutating ||
-      mutatingPhotoId
-    ) {
-      return;
-    }
-
-    const cachedNext = galleryPageIndex + 1;
-    if (cachedNext < photosState.value.length) {
-      setActivePhoto(null);
-      setGalleryPageIndex(cachedNext);
-      setGalleryPageError(null);
-      return;
-    }
-
-    const currentPage = photosState.value[galleryPageIndex];
-    if (!currentPage?.nextCursor) return;
-
-    setGalleryPageLoading(true);
-    setGalleryPageError(null);
-    try {
-      const query = `?cursor=${encodeURIComponent(currentPage.nextCursor)}`;
-      const nextPage = await requestJson(
-        `/api/guest/albums/${albumId}/photos${query}`,
-        galleryPageSchema,
-      );
-      setPhotosState((current) => {
-        if (current.status !== 'ready') return current;
-        return { status: 'ready', value: [...current.value, nextPage] };
+  // 伺服器一次回 24 張；這裡自動把整本接著載完，畫面不分頁。
+  const nextCursor =
+    photosState.status === 'ready'
+      ? (photosState.value.at(-1)?.nextCursor ?? null)
+      : null;
+  useEffect(() => {
+    if (!nextCursor || galleryPageError) return;
+    let active = true;
+    void requestJson(
+      `/api/guest/albums/${albumId}/photos?cursor=${encodeURIComponent(nextCursor)}`,
+      galleryPageSchema,
+    )
+      .then((page) => {
+        if (!active) return;
+        setPhotosState((current) =>
+          current.status === 'ready' &&
+          current.value.at(-1)?.nextCursor === nextCursor
+            ? { status: 'ready', value: [...current.value, page] }
+            : current,
+        );
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        if (err instanceof ApiFailure && err.statusCode === 401)
+          onAnnotationsUnauthorized();
+        else
+          setGalleryPageError(
+            err instanceof ApiFailure ? err.code : 'SERVICE_UNAVAILABLE',
+          );
       });
-      setActivePhoto(null);
-      setGalleryPageIndex(cachedNext);
-    } catch (err) {
-      const code = err instanceof ApiFailure ? err.code : 'SERVICE_UNAVAILABLE';
-      setGalleryPageError(`無法載入下一頁照片 (${code})，請重試。`);
-    } finally {
-      setGalleryPageLoading(false);
-    }
-  };
-
-  const loadPreviousGalleryPage = () => {
-    if (galleryPageIndex === 0 || batchMutating || mutatingPhotoId) return;
-    setActivePhoto(null);
-    setGalleryPageIndex((current) => Math.max(0, current - 1));
-    setGalleryPageError(null);
-  };
+    return () => {
+      active = false;
+    };
+  }, [albumId, nextCursor, galleryPageError, onAnnotationsUnauthorized]);
 
   const applySelectionResult = (
     photoId: string,
@@ -685,7 +678,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
       if (failureCode) {
         const skipped = pendingPhotos.length - completed - 1;
         setSubmitError(
-          `本頁已完成選取 ${completed} 張，第 ${completed + 1} 張失敗 (${failureCode})，${skipped} 張尚未處理。${refreshed ? '已重新同步選片狀態。' : '請重新載入選片狀態。'}`,
+          `已完成選取 ${completed} 張，第 ${completed + 1} 張失敗 (${failureCode})，${skipped} 張尚未處理。${refreshed ? '已重新同步選片狀態。' : '請重新載入選片狀態。'}`,
         );
       } else if (!refreshed) {
         setSubmitError(
@@ -818,7 +811,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
   useEffect(() => {
     if (!activePhoto || photosState.status !== 'ready') return;
     const photos = sortGalleryPhotos(
-      photosState.value[galleryPageIndex]?.photos ?? [],
+      photosState.value.flatMap((page) => page.photos),
       gallerySort,
     );
     const currentIndex = photos.findIndex((p) => p.id === activePhoto.id);
@@ -889,7 +882,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activePhoto, comparisonOpen, galleryPageIndex, gallerySort, photosState]);
+  }, [activePhoto, comparisonOpen, gallerySort, photosState]);
 
   useEffect(() => {
     if (!confirmSubmitOpen) {
@@ -951,14 +944,16 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     return () => document.removeEventListener('keydown', handleDialogKeyDown);
   }, [confirmSubmitOpen, submitting]);
 
-  const currentGalleryPage =
+  const loadedPhotos =
     photosState.status === 'ready'
-      ? photosState.value[galleryPageIndex]
-      : undefined;
-  const photos = sortGalleryPhotos(
-    currentGalleryPage?.photos ?? [],
-    gallerySort,
-  );
+      ? photosState.value.flatMap((page) => page.photos)
+      : [];
+  const photos = sortGalleryPhotos(loadedPhotos, gallerySort);
+  // 評星、收藏、標籤先讀第一批，整本到齊後再讀一次，避免每批都重讀。
+  const statePhotos =
+    nextCursor && photosState.status === 'ready'
+      ? (photosState.value[0]?.photos ?? [])
+      : loadedPhotos;
   const activePhotoIndex = photos.findIndex(
     (photo) => photo.id === activePhoto?.id,
   );
@@ -1044,9 +1039,6 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     setActivePhoto(photo);
   };
 
-  const hasNextGalleryPage =
-    galleryPageIndex + 1 < photosState.value.length ||
-    Boolean(currentGalleryPage?.nextCursor);
   const canSelect = selectionState.status === 'ready';
   const selectionBusy =
     selectionRefreshing || batchMutating || mutatingPhotoId !== null;
@@ -1059,20 +1051,11 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     >
       <GuestTagsProvider
         albumId={albumId}
-        photoIds={photos.map((photo) => photo.id)}
+        photoIds={statePhotos.map((photo) => photo.id)}
       >
-        <GuestFeedbackProvider albumId={albumId} photos={photos}>
+        <GuestFeedbackProvider albumId={albumId} photos={statePhotos}>
           <div className="guest-studio guest-gallery-page min-h-screen bg-stone-50 pb-28 text-stone-900">
             <ClientActivityTracker albumId={albumId} />
-            <GuestAlbumHeader
-              albumId={albumId}
-              roundNo={roundNo}
-              canSelect={canSelect}
-              roundStatus={roundStatus}
-              loggingOut={loggingOut}
-              onLogout={() => void handleLogout()}
-            />
-
             {logoutError && (
               <div
                 role="alert"
@@ -1082,8 +1065,62 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
               </div>
             )}
 
+            <GuestAlbumHero
+              key={'hero:' + albumId}
+              albumId={albumId}
+              title={canSelect ? 'Kino Pick 線上挑片' : 'Kino Pick 相簿'}
+              fallbackSrc={
+                photos.find((photo) => photo.previewUrl)?.previewUrl ?? null
+              }
+              actions={
+                <>
+                  <GuestDeliveryNotifications albumId={albumId} />
+                  <button
+                    type="button"
+                    className="guest-hero-button"
+                    aria-label="下載"
+                    title="下載"
+                    aria-expanded={openPanel === 'download'}
+                    onClick={() =>
+                      setOpenPanel(openPanel === 'download' ? null : 'download')
+                    }
+                  >
+                    <StudioIcon name="download" width={20} height={20} />
+                  </button>
+                  <button
+                    type="button"
+                    className="guest-hero-button"
+                    aria-label="更多功能"
+                    title="更多功能"
+                    aria-expanded={openPanel === 'more'}
+                    onClick={() =>
+                      setOpenPanel(openPanel === 'more' ? null : 'more')
+                    }
+                  >
+                    ⋯
+                  </button>
+                </>
+              }
+              meta={
+                <>
+                  <span>
+                    {nextCursor && !galleryPageError
+                      ? `載入中… 已 ${photos.length} 張`
+                      : `${photos.length} 張照片`}
+                  </span>
+                  {canSelect && (
+                    <span>
+                      第 {roundNo} 輪挑片
+                      {roundStatus === 'submitted' && '・已送出凍結'}
+                    </span>
+                  )}
+                  <GuestExpiry albumId={albumId} />
+                </>
+              }
+            />
+
             <main className="guest-gallery-content mx-auto max-w-6xl px-4 py-6 sm:px-6">
-              <header className="guest-gallery-intro">
+              <header className="guest-gallery-intro sr-only">
                 <h2>相簿照片</h2>
               </header>
               <GuestSharedReviewLinks albumId={albumId} />
@@ -1139,43 +1176,33 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                   </div>
                 )}
 
-              {canSelect && selectionPolicy && (
-                <div
-                  role="status"
-                  data-testid="guest-effective-selection-policy"
-                  className="guest-selection-policy mb-4 flex flex-wrap items-center justify-between gap-3 text-sm text-stone-700"
-                >
-                  <p>
-                    本次挑片：至少 {selectionPolicy.minimum} 張 ·{' '}
-                    {selectionPolicy.maximum === null
-                      ? '不設上限'
-                      : `最多 ${selectionPolicy.maximum} 張`}
-                    。
-                    {roundStatus === 'open' &&
-                      selectionAtMaximum &&
-                      ' 已達上限，取消一張後即可改選。'}
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={selectionRefreshing || selectionBusy}
-                    onClick={() => void refreshSelection(true)}
-                    aria-label="重新整理挑片狀態與政策"
-                  >
-                    {selectionRefreshing ? '重新整理中…' : '重新整理挑片狀態'}
-                  </Button>
-                </div>
-              )}
               <div
                 role="navigation"
                 aria-label="相簿分頁"
                 className="guest-gallery-toolbar mb-4 flex flex-wrap items-center justify-between gap-3"
               >
-                <p aria-live="polite" className="text-sm text-stone-600">
-                  {photos.length} 張照片
-                  {(galleryPageIndex > 0 || hasNextGalleryPage) &&
-                    ` · 第 ${galleryPageIndex + 1} 頁`}
-                </p>
+                <GuestFavoriteIds>
+                  {(favorites) => (
+                    <GuestPhotoFilters
+                      value={photoFilter}
+                      onChange={setPhotoFilter}
+                      counts={{
+                        all: photos.length,
+                        selected: canSelect
+                          ? photos.filter((photo) => selectedMap.has(photo.id))
+                              .length
+                          : null,
+                        favorite: favorites
+                          ? photos.filter((photo) => favorites.has(photo.id))
+                              .length
+                          : null,
+                        recommended: photos.filter(
+                          (photo) => photo.photographerRecommended,
+                        ).length,
+                      }}
+                    />
+                  )}
+                </GuestFavoriteIds>
                 <div className="flex flex-wrap items-center gap-2">
                   <GallerySortSelect
                     value={gallerySort}
@@ -1189,33 +1216,88 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                     <button
                       type="button"
                       aria-pressed={galleryView === 'masonry'}
+                      title="瀑布流"
                       onClick={() => changeGalleryView('masonry')}
                     >
-                      <StudioIcon name="projects" width={16} height={16} />
-                      瀑布流
+                      <StudioIcon name="projects" width={18} height={18} />
+                      <span className="sr-only">瀑布流</span>
                     </button>
                     <button
                       type="button"
                       aria-pressed={galleryView === 'list'}
+                      title="圖片清單"
                       onClick={() => changeGalleryView('list')}
                     >
-                      <StudioIcon name="list" width={16} height={16} />
-                      圖片清單
+                      <StudioIcon name="list" width={18} height={18} />
+                      <span className="sr-only">圖片清單</span>
                     </button>
                     <button
                       type="button"
                       aria-pressed={galleryView === 'large'}
+                      title="大圖"
                       onClick={() => changeGalleryView('large')}
                     >
-                      <StudioIcon name="image" width={16} height={16} />
-                      大圖
+                      <StudioIcon name="image" width={18} height={18} />
+                      <span className="sr-only">大圖</span>
                     </button>
                   </div>
+                </div>
+              </div>
+
+              {galleryPageError && (
+                <p role="alert" className="mb-4 text-sm text-red-800">
+                  還有照片沒載入完 ({galleryPageError})
+                  <button
+                    type="button"
+                    className="ml-2 underline"
+                    onClick={() => setGalleryPageError(null)}
+                  >
+                    重試
+                  </button>
+                </p>
+              )}
+
+              <div
+                className="guest-panel"
+                aria-label="下載選項"
+                role="region"
+                hidden={openPanel !== 'download' && !downloadSelectionMode}
+              >
+                <GuestZipDownloads
+                  albumId={albumId}
+                  albumName="Kino-Pick-相簿"
+                  downloadSelectedPhotoIds={[...downloadSelectedPhotoIds]}
+                  onQualitiesChange={setDownloadQualities}
+                  selectionMode={{
+                    active: downloadSelectionMode,
+                    onStart: () => setDownloadSelectionMode(true),
+                    onCancel: cancelDownloadSelection,
+                  }}
+                />
+                <div className="guest-album-utilities">
+                  <GuestDownloadsPanel
+                    albumId={albumId}
+                    compact
+                    onViewAccessLost={onAnnotationsUnauthorized}
+                  />
+                  <GuestDeliveryPanel albumId={albumId} />
+                </div>
+              </div>
+              <div
+                className="guest-panel"
+                aria-label="更多功能選項"
+                role="region"
+                hidden={openPanel !== 'more'}
+              >
+                <div className="guest-panel-actions">
+                  <GuestHistoryLink albumId={albumId} />
                   {canSelect && (
                     <Button
                       type="button"
                       variant="outline"
                       disabled={
+                        photoFilter !== 'all' ||
+                        Boolean(nextCursor) ||
                         roundStatus === 'submitted' ||
                         selectionBusy ||
                         photos.length === 0 ||
@@ -1233,76 +1315,42 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                         (photo) =>
                           selectedMap.get(photo.id) === photo.versionId,
                       )
-                        ? '本頁已全數選取'
-                        : '選取目前顯示頁面'}
+                        ? '已全數選取'
+                        : '選取全部照片'}
                     </Button>
                   )}
-                  {(galleryPageIndex > 0 || hasNextGalleryPage) && (
-                    <>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={
-                          galleryPageIndex === 0 ||
-                          galleryPageLoading ||
-                          selectionBusy
-                        }
-                        onClick={loadPreviousGalleryPage}
-                        aria-label="上一頁照片"
-                      >
-                        上一頁
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={
-                          !hasNextGalleryPage ||
-                          galleryPageLoading ||
-                          selectionBusy
-                        }
-                        onClick={() => void loadNextGalleryPage()}
-                        aria-label="載入下一頁照片"
-                      >
-                        {galleryPageLoading ? '載入中…' : '下一頁'}
-                      </Button>
-                    </>
+                  {canSelect && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={selectionRefreshing || selectionBusy}
+                      onClick={() => void refreshSelection(true)}
+                      aria-label="重新整理挑片狀態與政策"
+                    >
+                      {selectionRefreshing ? '重新整理中…' : '重新整理挑片狀態'}
+                    </Button>
                   )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={loggingOut}
+                    onClick={() => void handleLogout()}
+                    aria-label="離開相簿"
+                  >
+                    {loggingOut ? '登出中…' : '登出'}
+                  </Button>
                 </div>
-              </div>
-
-              {galleryPageError && (
-                <p role="alert" className="mb-4 text-sm text-red-800">
-                  {galleryPageError}
-                </p>
-              )}
-
-              <GuestZipDownloads
-                albumId={albumId}
-                albumName="Kino-Pick-相簿"
-                downloadSelectedPhotoIds={[...downloadSelectedPhotoIds]}
-                onQualitiesChange={setDownloadQualities}
-                selectionMode={{
-                  active: downloadSelectionMode,
-                  onStart: () => setDownloadSelectionMode(true),
-                  onCancel: cancelDownloadSelection,
-                }}
-              />
-              <div className="guest-album-utilities">
-                <GuestDownloadsPanel
-                  albumId={albumId}
-                  compact
-                  onViewAccessLost={onAnnotationsUnauthorized}
-                />
-                <GuestDeliveryPanel albumId={albumId} />
-                <GuestBatchCommentComposer
-                  albumId={albumId}
-                  photos={photos}
-                  onUnauthorized={onAnnotationsUnauthorized}
-                />
-                <GuestBatchTagControls
-                  photos={photos}
-                  selectedPhotoIds={[...selectedMap.keys()]}
-                />
+                <div className="guest-album-utilities">
+                  <GuestBatchCommentComposer
+                    albumId={albumId}
+                    photos={photos}
+                    onUnauthorized={onAnnotationsUnauthorized}
+                  />
+                  <GuestBatchTagControls
+                    photos={photos}
+                    selectedPhotoIds={[...selectedMap.keys()]}
+                  />
+                </div>
               </div>
 
               {photos.length === 0 ? (
@@ -1310,163 +1358,184 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                   此相簿目前沒有照片。
                 </div>
               ) : (
-                <ul
-                  ref={setMasonryList}
-                  className={
-                    'guest-photo-grid ' +
-                    (galleryView === 'masonry'
-                      ? 'gallery-masonry'
-                      : galleryView === 'list'
-                        ? 'gallery-list'
-                        : 'gallery-large')
-                  }
-                  aria-label="相簿照片列表"
-                >
-                  {photos.map((photo) => {
-                    const isSelected = selectedMap.has(photo.id);
-                    const isDownloadSelected = downloadSelectedPhotoIds.has(
-                      photo.id,
-                    );
-                    return (
-                      <li
-                        key={photo.id}
-                        className={`guest-photo-card group relative flex flex-col overflow-hidden rounded-lg border bg-white transition-all ${
-                          isSelected
-                            ? 'border-amber-600 ring-2 ring-amber-600/20'
-                            : isDownloadSelected
-                              ? 'border-emerald-700 ring-2 ring-emerald-700/20'
-                              : 'border-stone-200 hover:border-stone-300'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => openLightbox(photo)}
-                          style={{
-                            aspectRatio:
-                              galleryView === 'list'
-                                ? '4 / 3'
-                                : photo.width && photo.height
-                                  ? `${photo.width} / ${photo.height}`
-                                  : '4 / 3',
-                          }}
-                          className="guest-photo-preview w-full overflow-hidden bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-700"
-                          aria-label={`檢視大圖 ${photo.filename}`}
-                        >
-                          {photo.thumbnailUrl ? (
-                            <TrackedPhotoImage
-                              photoId={photo.id}
-                              versionId={photo.versionId}
-                              // The 320px thumbnail is blurry at this size.
-                              src={
-                                galleryView === 'large' && photo.previewUrl
-                                  ? photo.previewUrl
-                                  : photo.thumbnailUrl
-                              }
-                              alt={photo.filename}
-                              loading="lazy"
-                              className={
-                                galleryView === 'large'
-                                  ? 'guest-photo-image h-full w-full object-contain'
-                                  : 'guest-photo-image h-full w-full object-cover transition duration-150 group-hover:scale-105'
-                              }
-                            />
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center text-xs text-stone-400">
-                              {photo.processing === 'succeeded'
-                                ? '預覽載入中…'
-                                : '處理中'}
-                            </div>
-                          )}
-                          <GuestFavoriteBadge photo={photo} />
-                        </button>
-
-                        <div
-                          className={`flex min-w-0 items-center justify-between gap-2 ${
-                            galleryView === 'masonry' && !downloadSelectionMode
-                              ? ''
-                              : 'p-2.5'
-                          }`}
-                        >
-                          <span
-                            className="min-w-0 truncate text-xs text-stone-600"
-                            title={photoDisplayName(photo.filename)}
+                <GuestFavoriteIds>
+                  {(favorites) => (
+                    <ul
+                      ref={setMasonryList}
+                      className={
+                        'guest-photo-grid ' +
+                        (galleryView === 'masonry'
+                          ? 'gallery-masonry'
+                          : galleryView === 'list'
+                            ? 'gallery-list'
+                            : 'gallery-large')
+                      }
+                      aria-label="相簿照片列表"
+                    >
+                      {photos.map((photo) => {
+                        const isSelected = selectedMap.has(photo.id);
+                        const isDownloadSelected = downloadSelectedPhotoIds.has(
+                          photo.id,
+                        );
+                        return (
+                          <li
+                            key={photo.id}
+                            className={`guest-photo-card group relative ${
+                              matchesPhotoFilter(photoFilter, {
+                                selected: isSelected,
+                                favorite: favorites?.has(photo.id) ?? false,
+                                recommended: Boolean(
+                                  photo.photographerRecommended,
+                                ),
+                              })
+                                ? 'flex'
+                                : 'hidden'
+                            } flex-col overflow-hidden rounded-lg border bg-white transition-all ${
+                              isSelected
+                                ? 'border-amber-600 ring-2 ring-amber-600/20'
+                                : isDownloadSelected
+                                  ? 'border-emerald-700 ring-2 ring-emerald-700/20'
+                                  : 'border-stone-200 hover:border-stone-300'
+                            }`}
                           >
-                            <span className="guest-photo-filename">
-                              {photoDisplayName(photo.filename)}
-                            </span>
-                            {photo.photographerRecommended && (
-                              <span className="guest-photographer-badge">
-                                <StudioIcon
-                                  name="star"
-                                  width={20}
-                                  height={20}
-                                  fill="currentColor"
-                                />{' '}
-                                攝影師推薦
+                            <div className="guest-photo-frame">
+                              <button
+                                type="button"
+                                onClick={() => openLightbox(photo)}
+                                style={{
+                                  aspectRatio:
+                                    galleryView === 'list'
+                                      ? '4 / 3'
+                                      : photo.width && photo.height
+                                        ? `${photo.width} / ${photo.height}`
+                                        : '4 / 3',
+                                }}
+                                className="guest-photo-preview w-full overflow-hidden bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-700"
+                                aria-label={`檢視大圖 ${photo.filename}`}
+                              >
+                                {photo.thumbnailUrl ? (
+                                  <TrackedPhotoImage
+                                    photoId={photo.id}
+                                    versionId={photo.versionId}
+                                    // The 320px thumbnail is blurry at this size.
+                                    src={
+                                      galleryView === 'large' &&
+                                      photo.previewUrl
+                                        ? photo.previewUrl
+                                        : photo.thumbnailUrl
+                                    }
+                                    alt={photo.filename}
+                                    loading="lazy"
+                                    className={
+                                      galleryView === 'large'
+                                        ? 'guest-photo-image h-full w-full object-contain'
+                                        : 'guest-photo-image h-full w-full object-cover transition duration-150 group-hover:scale-105'
+                                    }
+                                  />
+                                ) : (
+                                  <div className="flex h-full w-full items-center justify-center text-xs text-stone-400">
+                                    {photo.processing === 'succeeded'
+                                      ? '預覽載入中…'
+                                      : '處理中'}
+                                  </div>
+                                )}
+                                <GuestFavoriteBadge photo={photo} />
+                              </button>
+                              <span className="guest-photo-marks">
+                                <GuestRatingBadge photo={photo} />
+                                {photo.photographerRecommended && (
+                                  <span className="guest-photographer-badge">
+                                    <StudioIcon
+                                      name="star"
+                                      width={20}
+                                      height={20}
+                                      fill="currentColor"
+                                    />{' '}
+                                    攝影師推薦
+                                  </span>
+                                )}
                               </span>
-                            )}
-                          </span>
+                              {canSelect && (
+                                <label
+                                  className="guest-photo-select"
+                                  data-selected={isSelected}
+                                  title={isSelected ? '取消選取' : '選取照片'}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    disabled={
+                                      roundStatus === 'submitted' ||
+                                      selectionBusy ||
+                                      (!isSelected && selectionAtMaximum)
+                                    }
+                                    onChange={() => void toggleSelection(photo)}
+                                    aria-label={`選取 ${photo.filename}`}
+                                    className="guest-photo-select-input"
+                                  />
+                                  <StudioIcon
+                                    name="check"
+                                    width={20}
+                                    height={20}
+                                  />
+                                </label>
+                              )}
+                            </div>
 
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            {downloadSelectionMode && (
-                              <label
-                                className={`inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium ${
-                                  isDownloadSelected
-                                    ? 'border-emerald-700 bg-emerald-100 text-emerald-950'
-                                    : 'border-stone-300 bg-white text-stone-700'
-                                }`}
-                                title={
-                                  isDownloadSelected
-                                    ? '取消下載勾選'
-                                    : '勾選下載'
-                                }
+                            <div
+                              className={`guest-photo-caption flex min-w-0 items-center justify-between gap-2 ${
+                                galleryView === 'masonry' &&
+                                !downloadSelectionMode
+                                  ? ''
+                                  : 'p-2.5'
+                              }`}
+                            >
+                              <span
+                                className="min-w-0 truncate text-xs text-stone-600"
+                                title={photoDisplayName(photo.filename)}
                               >
-                                <input
-                                  type="checkbox"
-                                  checked={isDownloadSelected}
-                                  onChange={() =>
-                                    toggleDownloadSelection(photo.id)
-                                  }
-                                  aria-label={`選取下載 ${photo.filename}`}
-                                  className="h-4 w-4 rounded border-stone-300 accent-emerald-700"
-                                />
-                                <span>下載</span>
-                              </label>
-                            )}
-                            {canSelect && (
-                              <label
-                                className="guest-photo-select"
-                                data-selected={isSelected}
-                                title={isSelected ? '取消選取' : '選取照片'}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isSelected}
-                                  disabled={
-                                    roundStatus === 'submitted' ||
-                                    selectionBusy ||
-                                    (!isSelected && selectionAtMaximum)
-                                  }
-                                  onChange={() => void toggleSelection(photo)}
-                                  aria-label={`選取 ${photo.filename}`}
-                                  className="guest-photo-select-input"
-                                />
-                                <StudioIcon
-                                  name="check"
-                                  width={20}
-                                  height={20}
-                                />
-                              </label>
-                            )}
-                          </div>
-                        </div>
-                        <div className="guest-card-feedback">
-                          <GuestFeedbackControls photo={photo} />
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
+                                <span className="guest-photo-filename">
+                                  {photoDisplayName(photo.filename)}
+                                </span>
+                              </span>
+
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                {downloadSelectionMode && (
+                                  <label
+                                    className={`inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium ${
+                                      isDownloadSelected
+                                        ? 'border-emerald-700 bg-emerald-100 text-emerald-950'
+                                        : 'border-stone-300 bg-white text-stone-700'
+                                    }`}
+                                    title={
+                                      isDownloadSelected
+                                        ? '取消下載勾選'
+                                        : '勾選下載'
+                                    }
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isDownloadSelected}
+                                      onChange={() =>
+                                        toggleDownloadSelection(photo.id)
+                                      }
+                                      aria-label={`選取下載 ${photo.filename}`}
+                                      className="h-4 w-4 rounded border-stone-300 accent-emerald-700"
+                                    />
+                                    <span>下載</span>
+                                  </label>
+                                )}
+                              </div>
+                            </div>
+                            <div className="guest-card-feedback">
+                              <GuestFeedbackControls photo={photo} />
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </GuestFavoriteIds>
               )}
             </main>
 
@@ -1478,18 +1547,39 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
               >
                 <div className="guest-selection-bar-content mx-auto flex max-w-6xl items-center justify-between gap-4">
                   <div>
-                    <p className="text-sm font-medium text-stone-900">
-                      已選取{' '}
-                      <span className="text-amber-800 font-bold">
-                        {selectedCount}
-                      </span>{' '}
-                      張照片
+                    <p className="text-base font-semibold text-stone-900">
+                      已選 {selectedCount}
+                      {selectionPolicy?.maximum != null &&
+                        ` / ${selectionPolicy.maximum}`}{' '}
+                      張
                     </p>
-                    <p className="text-xs text-stone-500">
-                      {roundStatus === 'submitted'
-                        ? `本輪挑片已於 ${submittedAt ? new Date(submittedAt).toLocaleString() : '已完成'} 送出凍結`
-                        : '選取完成後，請點擊「送出挑片」鎖定本輪選擇'}
-                    </p>
+                    {roundStatus === 'submitted' && (
+                      <p className="text-xs text-stone-500">
+                        本輪挑片已於{' '}
+                        {submittedAt
+                          ? new Date(submittedAt).toLocaleString()
+                          : '已完成'}{' '}
+                        送出凍結
+                      </p>
+                    )}
+                    {selectionPolicy && (
+                      <p
+                        role="status"
+                        data-testid="guest-effective-selection-policy"
+                        className="text-xs text-stone-500"
+                      >
+                        {roundStatus === 'open' &&
+                          selectionPolicy.maximum !== null &&
+                          (selectionAtMaximum
+                            ? '已達上限，取消一張後即可改選。'
+                            : `還能選 ${selectionPolicy.maximum - selectedCount} 張。`)}
+                        本次挑片：至少 {selectionPolicy.minimum} 張 ·{' '}
+                        {selectionPolicy.maximum === null
+                          ? '不設上限'
+                          : `最多 ${selectionPolicy.maximum} 張`}
+                        。
+                      </p>
+                    )}
                   </div>
 
                   <div>

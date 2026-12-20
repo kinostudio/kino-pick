@@ -1300,7 +1300,7 @@ export function VersionUploadPanel({
                   !confirmReplace)
               }
               onClick={() => void runUpload()}
-              className="min-h-11 min-w-0 rounded-md bg-amber-900 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-11 min-w-0 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {activeItem ? '接續同一版本工作' : '建立版本工作並上傳'}
             </button>

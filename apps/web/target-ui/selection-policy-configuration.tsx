@@ -1028,7 +1028,7 @@ function SelectionPolicyConfiguration({
           )}
           <button
             type="button"
-            className="min-h-11 max-w-full rounded bg-stone-900 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-11 max-w-full rounded bg-brand px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
             disabled={saveDisabled}
             onClick={openConfirm}
             data-testid="selection-policy-configuration-save"
@@ -1082,7 +1082,7 @@ function SelectionPolicyConfiguration({
               </button>
               <button
                 type="button"
-                className="min-h-11 max-w-full rounded bg-stone-900 px-4 py-2 text-sm font-medium text-white"
+                className="min-h-11 max-w-full rounded bg-brand px-4 py-2 text-sm font-medium text-white"
                 onClick={confirmChange}
                 data-testid="selection-policy-configuration-confirm"
               >

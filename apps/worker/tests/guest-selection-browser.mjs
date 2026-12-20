@@ -3,6 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 
+async function openGuestMenu(page) {
+  const more = page.getByRole('button', { name: '更多功能' });
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+}
+
 export async function runGuestSelectionBrowserChecks({
   worker,
   baseUrl,
@@ -232,11 +237,13 @@ export async function runGuestSelectionBrowserChecks({
     await expect(
       page.getByRole('heading', { name: /Kino Pick.*線上挑片/ }),
     ).toBeVisible();
+    // 次要功能收在「更多功能」裡。
+    await openGuestMenu(page);
     await expect(page.getByRole('button', { name: '離開相簿' })).toBeVisible();
 
     const photoList = page.getByRole('list', { name: '相簿照片列表' });
-    await expect(photoList.locator('li')).toHaveCount(24);
-    await expect(page.getByText('24 張照片 · 第 1 頁')).toBeVisible();
+    // 超過 24 張不分頁：整本自動載完。
+    await expect(photoList.locator('li')).toHaveCount(expectedPhotoCount);
 
     // Individual selection checkboxes remain usable on each bounded page.
     const checkbox = page.getByRole('checkbox', { name: /選取/ }).first();
@@ -251,7 +258,7 @@ export async function runGuestSelectionBrowserChecks({
     // Verify initial selection count
     const bottomBar = page.getByLabel('選片統計與送出列');
     await expect(bottomBar).toBeVisible();
-    await expect(bottomBar.getByText(/已選取 0 張照片/)).toBeVisible();
+    await expect(bottomBar.getByText(/已選 0( \/ \d+)? 張/)).toBeVisible();
 
     // "送出挑片" button should be disabled when 0 photos are selected
     const submitBtn = bottomBar.getByRole('button', { name: '送出挑片' });
@@ -260,7 +267,7 @@ export async function runGuestSelectionBrowserChecks({
     // 2. Happy path: Toggle selection (select photo)
     await checkbox.click();
     await expect(checkbox).toBeChecked();
-    await expect(bottomBar.getByText(/已選取 1 張照片/)).toBeVisible();
+    await expect(bottomBar.getByText(/已選 1( \/ \d+)? 張/)).toBeVisible();
     await expect(submitBtn).toBeEnabled();
 
     // Verify D1 state updated
@@ -275,7 +282,7 @@ export async function runGuestSelectionBrowserChecks({
     // 3. Happy path: Deselect photo
     await checkbox.click();
     await expect(checkbox).not.toBeChecked();
-    await expect(bottomBar.getByText(/已選取 0 張照片/)).toBeVisible();
+    await expect(bottomBar.getByText(/已選 0( \/ \d+)? 張/)).toBeVisible();
     await expect(submitBtn).toBeDisabled();
 
     const selectedStateAfterRemove = await db
@@ -289,27 +296,33 @@ export async function runGuestSelectionBrowserChecks({
     // Reselect photo for submission
     await checkbox.click();
     await expect(checkbox).toBeChecked();
-    await expect(bottomBar.getByText(/已選取 1 張照片/)).toBeVisible();
+    await expect(bottomBar.getByText(/已選 1( \/ \d+)? 張/)).toBeVisible();
     await expect(submitBtn).toBeEnabled();
 
     // Batch-select only the 24 currently displayed photos with ordered PUTs.
     const firstBatchStart = requests.filter(
       (item) => item.method === 'PUT',
     ).length;
-    await page.getByRole('button', { name: '選取目前顯示頁面' }).click();
-    await expect(bottomBar.getByText(/已選取 24 張照片/)).toBeVisible();
+    // 次要功能收在「更多功能」裡。
+    await openGuestMenu(page);
+    await page.getByRole('button', { name: '選取全部照片' }).click();
+    await expect(
+      bottomBar.getByText(
+        new RegExp(`已選 ${expectedPhotoCount}( / \\d+)? 張`),
+      ),
+    ).toBeVisible();
     const selectedStateAfterFirstBatch = await db
       .prepare(
         'SELECT count(*) AS n FROM guest_selection_state WHERE guest_id=? AND album_id=?',
       )
       .bind(guestId, albumId)
       .first();
-    assert.equal(selectedStateAfterFirstBatch.n, 24);
+    assert.equal(selectedStateAfterFirstBatch.n, expectedPhotoCount);
 
     const firstPageBatch = requests
       .filter((item) => item.method === 'PUT')
       .slice(firstBatchStart);
-    assert.equal(firstPageBatch.length, 23);
+    assert.equal(firstPageBatch.length, expectedPhotoCount - 1);
     for (const [index, item] of firstPageBatch.entries()) {
       const body = JSON.parse(item.postData);
       assert.equal(body.selected, true);
@@ -332,37 +345,6 @@ export async function runGuestSelectionBrowserChecks({
       assert.equal(JSON.parse(resultRow.result_json).selectedCount, index + 2);
     }
 
-    // The next request is bounded to the remaining page, which can also be selected.
-    await page.getByRole('button', { name: '載入下一頁照片' }).click();
-    const lastPageSize = expectedPhotoCount - 24;
-    await expect(
-      page.getByText(`${lastPageSize} 張照片 · 第 2 頁`),
-    ).toBeVisible();
-    await expect(photoList.locator('li')).toHaveCount(lastPageSize);
-    const lastPageBatchStart = requests.filter(
-      (item) => item.method === 'PUT',
-    ).length;
-    await page.getByRole('button', { name: '選取目前顯示頁面' }).click();
-    await expect(
-      bottomBar.getByText(new RegExp(`已選取 ${expectedPhotoCount} 張照片`)),
-    ).toBeVisible();
-    const selectedStateAfterLastBatch = await db
-      .prepare(
-        'SELECT count(*) AS n FROM guest_selection_state WHERE guest_id=? AND album_id=?',
-      )
-      .bind(guestId, albumId)
-      .first();
-    assert.equal(selectedStateAfterLastBatch.n, expectedPhotoCount);
-    const lastPageBatch = requests
-      .filter((item) => item.method === 'PUT')
-      .slice(lastPageBatchStart);
-    assert.equal(lastPageBatch.length, lastPageSize);
-    for (const item of lastPageBatch) {
-      const body = JSON.parse(item.postData);
-      assert.equal(body.selected, true);
-      assert.ok(body.versionId);
-    }
-
     // A new page load rebuilds the full selection map from every 24-item cursor page.
     forceStaleCursorOnNextRead = true;
     await page.reload({ waitUntil: 'networkidle' });
@@ -372,7 +354,7 @@ export async function runGuestSelectionBrowserChecks({
     await expect(
       page
         .getByLabel('選片統計與送出列')
-        .getByText(new RegExp(`已選取 ${expectedPhotoCount} 張照片`)),
+        .getByText(new RegExp(`已選 ${expectedPhotoCount}( / \\d+)? 張`)),
     ).toBeVisible();
     assert.equal(
       staleCursorResponse,
@@ -380,20 +362,10 @@ export async function runGuestSelectionBrowserChecks({
       'A stale selection cursor should be rejected and reloaded safely',
     );
 
-    await page.getByRole('button', { name: '載入下一頁照片' }).click();
-    await expect(
-      page.getByText(`${lastPageSize} 張照片 · 第 2 頁`),
-    ).toBeVisible();
-    const reloadedPageTwoCheckboxes = photoList.getByRole('checkbox');
-    await expect(reloadedPageTwoCheckboxes).toHaveCount(lastPageSize);
-    for (let index = 0; index < lastPageSize; index += 1) {
-      await expect(reloadedPageTwoCheckboxes.nth(index)).toBeChecked();
-    }
-    await page.getByRole('button', { name: '上一頁照片' }).click();
-    const reloadedPageOneCheckboxes = photoList.getByRole('checkbox');
-    await expect(reloadedPageOneCheckboxes).toHaveCount(24);
-    for (let index = 0; index < 24; index += 1) {
-      await expect(reloadedPageOneCheckboxes.nth(index)).toBeChecked();
+    const reloadedCheckboxes = photoList.getByRole('checkbox');
+    await expect(reloadedCheckboxes).toHaveCount(expectedPhotoCount);
+    for (let index = 0; index < expectedPhotoCount; index += 1) {
+      await expect(reloadedCheckboxes.nth(index)).toBeChecked();
     }
 
     // Confirmation keeps focus inside the dialog, dismisses with Escape, then restores it.
@@ -436,7 +408,7 @@ export async function runGuestSelectionBrowserChecks({
     await expect(page.getByText('已送出凍結')).toBeVisible();
 
     // Checkbox must now be disabled to prevent modifications
-    await expect(reloadedPageOneCheckboxes.first()).toBeDisabled();
+    await expect(reloadedCheckboxes.first()).toBeDisabled();
 
     // Bottom bar now shows completed
     await expect(freshBottomBar.getByText('已完成提交')).toBeVisible();
@@ -517,6 +489,8 @@ export async function runGuestSelectionBrowserChecks({
     });
 
     // A failed logout preserves the current page; retry reuses its request ID.
+    // 次要功能收在「更多功能」裡。
+    await openGuestMenu(page);
     const logoutButton = page.getByRole('button', { name: '離開相簿' });
     await logoutButton.click();
     await expect(page.getByRole('alert').getByText(/登出失敗/)).toBeVisible();

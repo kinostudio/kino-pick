@@ -180,20 +180,36 @@ function indexRequestedStates<T extends { photoId: string }>(
   return indexed;
 }
 
+// 一次最多 24 張，整本分批讀。
+async function readInChunks<T>(
+  photoIds: string[],
+  read: (ids: string[]) => Promise<Map<string, T>>,
+) {
+  const states = new Map<string, T>();
+  for (let start = 0; start < photoIds.length; start += 24)
+    for (const [id, state] of await read(photoIds.slice(start, start + 24)))
+      states.set(id, state);
+  return states;
+}
+
 async function readRatingStates(albumId: string, photoIds: string[]) {
-  const page = await requestJson(
-    feedbackReadPath(albumId, 'rating', photoIds),
-    guestRatingPageSchema,
-  );
-  return indexRequestedStates(photoIds, page.items);
+  return readInChunks(photoIds, async (ids) => {
+    const page = await requestJson(
+      feedbackReadPath(albumId, 'rating', ids),
+      guestRatingPageSchema,
+    );
+    return indexRequestedStates(ids, page.items);
+  });
 }
 
 async function readFavoriteStates(albumId: string, photoIds: string[]) {
-  const page = await requestJson(
-    feedbackReadPath(albumId, 'favorite', photoIds),
-    guestFavoritePageSchema,
-  );
-  return indexRequestedStates(photoIds, page.items);
+  return readInChunks(photoIds, async (ids) => {
+    const page = await requestJson(
+      feedbackReadPath(albumId, 'favorite', ids),
+      guestFavoritePageSchema,
+    );
+    return indexRequestedStates(ids, page.items);
+  });
 }
 
 async function readOneRating(albumId: string, photoId: string) {
@@ -1213,6 +1229,41 @@ export function GuestFavoriteBadge({ photo }: { photo: GalleryPhoto }) {
   return (
     <span className="guest-photo-favorite-badge" role="img" aria-label="已收藏">
       <StudioIcon name="heart" width={18} height={18} fill="currentColor" />
+    </span>
+  );
+}
+
+/** Photos the Guest has favorited, or null while favorites are unavailable. */
+export function GuestFavoriteIds({
+  children,
+}: {
+  children: (ids: ReadonlySet<string> | null) => ReactNode;
+}) {
+  const snapshot = useContext(GuestFeedbackContext)?.snapshot;
+  if (
+    snapshot?.status !== 'ready' ||
+    !snapshot.enabled ||
+    !snapshot.canFavorite ||
+    snapshot.favoriteStatus !== 'ready'
+  )
+    return children(null);
+  return children(
+    new Set(
+      [...snapshot.favorites]
+        .filter(([, state]) => state.favored)
+        .map(([photoId]) => photoId),
+    ),
+  );
+}
+
+export function GuestRatingBadge({ photo }: { photo: GalleryPhoto }) {
+  const snapshot = useContext(GuestFeedbackContext)?.snapshot;
+  if (snapshot?.status !== 'ready' || !snapshot.canRate) return null;
+  const rating = snapshot.ratings.get(photo.id);
+  if (!rating?.stars || rating.versionId !== photo.versionId) return null;
+  return (
+    <span role="img" aria-label={`我的評等 ${rating.stars} 星`}>
+      {'★'.repeat(rating.stars)}
     </span>
   );
 }

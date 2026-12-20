@@ -1006,15 +1006,18 @@ export function GuestBatchTagControls({
         批次標籤
       </summary>
       <form onSubmit={apply} className="guest-batch-tag-form">
-        <p>為本頁勾選的照片加入同一標籤，不會變更送交攝影師的挑片。</p>
+        <p>為勾選的照片加入同一標籤，不會變更送交攝影師的挑片。</p>
         <fieldset disabled={busy}>
-          <legend>選擇照片（本頁最多 24 張）</legend>
+          <legend>選擇照片（每次最多 24 張）</legend>
           <div className="guest-batch-tag-targets">
-            {photos.slice(0, 24).map((photo) => (
+            {photos.map((photo) => (
               <label key={photo.id}>
                 <input
                   type="checkbox"
                   checked={current.ids.includes(photo.id)}
+                  disabled={
+                    targets.length >= 24 && !current.ids.includes(photo.id)
+                  }
                   onChange={(event) =>
                     setDraft({
                       ...current,
