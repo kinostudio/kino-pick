@@ -517,6 +517,41 @@
   .guest-photographer-badge {
   font-size: 12px;
 }
+/* Photos first: the name only appears over the corner while pointing at one. */
+.gallery-masonry .gallery-photo-open .gallery-photo-filename,
+.guest-photo-grid.gallery-masonry .guest-photo-filename {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  z-index: 1;
+  max-width: calc(100% - 16px);
+  padding: 3px 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+/* Sits above the rating bar, which takes the bottom edge on hover. */
+.guest-photo-grid.gallery-masonry
+  .guest-photo-card:not(:has(> .guest-card-feedback:empty))
+  .guest-photo-filename {
+  bottom: 64px;
+}
+.gallery-masonry
+  .gallery-photo-card:is(:hover, :focus-within)
+  .gallery-photo-filename,
+.guest-photo-grid.gallery-masonry
+  .guest-photo-card:is(:hover, :focus-within)
+  .guest-photo-filename {
+  opacity: 1;
+}
 .guest-photo-grid.gallery-masonry .guest-photo-select {
   left: auto;
   right: 10px;

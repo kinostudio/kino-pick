@@ -1622,7 +1622,12 @@ export function AlbumGallery({
                           <TrackedPhotoImage
                             photoId={photo.id}
                             versionId={photo.versionId}
-                            src={photo.thumbnailUrl ?? undefined}
+                            // The 320px thumbnail is blurry at this size.
+                            src={
+                              (galleryView === 'large'
+                                ? photo.previewUrl
+                                : photo.thumbnailUrl) ?? undefined
+                            }
                             alt=""
                             loading="lazy"
                             decoding="async"

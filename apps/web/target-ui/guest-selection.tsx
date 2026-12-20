@@ -1356,7 +1356,12 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                             <TrackedPhotoImage
                               photoId={photo.id}
                               versionId={photo.versionId}
-                              src={photo.thumbnailUrl}
+                              // The 320px thumbnail is blurry at this size.
+                              src={
+                                galleryView === 'large' && photo.previewUrl
+                                  ? photo.previewUrl
+                                  : photo.thumbnailUrl
+                              }
                               alt={photo.filename}
                               loading="lazy"
                               className={
@@ -1375,12 +1380,20 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                           <GuestFavoriteBadge photo={photo} />
                         </button>
 
-                        <div className="flex min-w-0 items-center justify-between gap-2 p-2.5">
+                        <div
+                          className={`flex min-w-0 items-center justify-between gap-2 ${
+                            galleryView === 'masonry' && !downloadSelectionMode
+                              ? ''
+                              : 'p-2.5'
+                          }`}
+                        >
                           <span
                             className="min-w-0 truncate text-xs text-stone-600"
                             title={photoDisplayName(photo.filename)}
                           >
-                            {photoDisplayName(photo.filename)}
+                            <span className="guest-photo-filename">
+                              {photoDisplayName(photo.filename)}
+                            </span>
                             {photo.photographerRecommended && (
                               <span className="guest-photographer-badge">
                                 <StudioIcon

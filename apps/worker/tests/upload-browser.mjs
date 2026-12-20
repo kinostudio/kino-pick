@@ -698,6 +698,14 @@ export async function runUploadBrowserChecks({
     await expect(input).toBeVisible();
     if (process.env.KINO_BATCH_UI === 'r2batch') {
       // 25 photos: one batch of 20 and one of 5, no per-photo upload sessions.
+      await page.evaluate(() => {
+        window.__kinoTones = 0;
+        const start = OscillatorNode.prototype.start;
+        OscillatorNode.prototype.start = function (...args) {
+          window.__kinoTones++;
+          return start.apply(this, args);
+        };
+      });
       await input.setInputFiles(
         Array.from({ length: 25 }, (_, index) => ({
           name: `r2batch-${index}.jpg`,
@@ -708,6 +716,14 @@ export async function runUploadBrowserChecks({
       await expect(page.getByText('已完成', { exact: true })).toHaveCount(25, {
         timeout: 120_000,
       });
+      await expect(
+        page.getByText(/花了 .* · 平均 [\d.]+ (KB|MB)\/秒/),
+      ).toBeVisible();
+      assert.equal(
+        await page.evaluate(() => window.__kinoTones),
+        2,
+        'one two-note chime after the whole run',
+      );
       const batches = await db
         .prepare(
           'SELECT status,committed_count FROM upload_batches WHERE album_id=? ORDER BY committed_count DESC',
@@ -734,6 +750,44 @@ export async function runUploadBrowserChecks({
         .first();
       assert.equal(thumbnails.n, 25);
       assert.ok(drops.has('put-replayed'), 'lost PUT response was retried');
+      await page.goto(
+        `${baseUrl}/dashboard/projects/${project.id}?albumId=${album.id}`,
+      );
+      // Photo wall: the name shows over the photo only while pointing at it.
+      const name = page
+        .locator('.gallery-masonry .gallery-photo-filename')
+        .first();
+      const card = page.locator('.gallery-masonry .gallery-photo-card').first();
+      await page.mouse.move(0, 0);
+      await expect(name).toHaveCSS('opacity', '0');
+      await card.hover();
+      await expect(name).toHaveCSS('opacity', '1');
+      const [nameBox, cardBox] = [
+        await name.boundingBox(),
+        await card.boundingBox(),
+      ];
+      assert.ok(nameBox.y + nameBox.height <= cardBox.y + cardBox.height);
+      await page.screenshot({ path: '.local/masonry-hover.png' });
+      await page.getByRole('button', { name: '大圖', exact: true }).click();
+      const large = page.locator('.gallery-large .gallery-photo-thumbnail img');
+      await expect(large.first()).toBeVisible();
+      for (const src of await large.evaluateAll((images) =>
+        images.map((image) => image.getAttribute('src')),
+      ))
+        assert.match(src, /\/assets\/preview$/);
+      await page.goto(
+        `${baseUrl}/dashboard/workspaces/${workspace.id}/history`,
+      );
+      const run = page.getByTestId('owner-history-items').locator('> li', {
+        hasText: '上傳 25 張照片',
+      });
+      await expect(run).toHaveCount(1);
+      await run.getByText('分 2 批', { exact: true }).click();
+      await expect(
+        run.getByText('第 1 批 · 20 張（累計 20 張）'),
+      ).toBeVisible();
+      await expect(run.getByText('第 2 批 · 5 張（累計 25 張）')).toBeVisible();
+      await run.screenshot({ path: '.local/upload-run-history.png' });
       assert.deepEqual(browserErrors, []);
       console.log('passed: 25 browser photos registered as 2 batch commits');
       await context.close();

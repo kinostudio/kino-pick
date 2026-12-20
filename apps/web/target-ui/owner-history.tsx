@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from 'react';
 import { z } from 'zod';
 import { StudioIcon } from './studio-icons';
@@ -279,6 +280,11 @@ export function historyEventLabel(event: OwnerHistoryEvent) {
         : '原始畫質照片已可下載';
     }
   }
+  if (
+    event.action === 'upload.batch_committed' &&
+    typeof after?.photos === 'number'
+  )
+    return `上傳 ${after.photos} 張照片`;
   return actionLabels[event.action] ?? '尚未分類的活動';
 }
 
@@ -808,9 +814,115 @@ function EventDetails({ event }: { event: OwnerHistoryEvent }) {
   );
 }
 
-function EventCard({ event }: { event: OwnerHistoryEvent }) {
+const UPLOAD_RUN_GAP_MS = 30 * 60 * 1000;
+const isUploadBatch = (event: OwnerHistoryEvent) =>
+  event.action === 'upload.batch_committed' ||
+  event.action === 'upload.batch_expired';
+const isSameRun = (later: OwnerHistoryEvent, earlier: OwnerHistoryEvent) =>
+  Date.parse(later.occurredAt) - Date.parse(earlier.occurredAt) <=
+  UPLOAD_RUN_GAP_MS;
+
+// Events arrive newest first. One upload is many 20-photo batches, so batches of
+// the same album close in time become one row, placed at the newest batch.
+export function groupUploadRuns(events: readonly OwnerHistoryEvent[]) {
+  const rows: OwnerHistoryEvent[][] = [];
+  const runs = new Map<string | null, OwnerHistoryEvent[]>();
+  for (const event of events) {
+    const run = isUploadBatch(event) ? runs.get(event.albumId) : undefined;
+    if (run && isSameRun(run.at(-1)!, event)) {
+      run.push(event);
+      continue;
+    }
+    const row = [event];
+    rows.push(row);
+    if (isUploadBatch(event)) runs.set(event.albumId, row);
+  }
+  return rows;
+}
+
+// partial: earlier batches may still be on the next page, so totals are a minimum.
+export function uploadRunSummary(
+  run: readonly OwnerHistoryEvent[],
+  partial: boolean,
+) {
+  const photos = (event: OwnerHistoryEvent) =>
+    Number(event.details.after?.photos ?? 0);
+  const subject = run[0]!.subject;
+  const failed = run.filter(
+    (event) => event.action === 'upload.batch_expired',
+  ).length;
+  let total = 0;
+  const batches = [...run].reverse().map((event, index) => {
+    total += photos(event);
+    const text =
+      event.action === 'upload.batch_expired'
+        ? '未傳完，已取消'
+        : `${photos(event)} 張`;
+    return {
+      event,
+      label: partial
+        ? text
+        : `第 ${index + 1} 批 · ${text}（累計 ${total} 張）`,
+    };
+  });
+  return {
+    label: `上傳 ${total} 張照片${partial ? '以上' : ''}${
+      subject?.albumName ? ` · ${subject.albumName}` : ''
+    }${failed ? ` · ${failed} 批沒傳完` : ''}`,
+    path: [subject?.projectName, subject?.albumName, '上傳紀錄']
+      .filter(Boolean)
+      .join(' › '),
+    batches,
+  };
+}
+
+function UploadRun({
+  run,
+  partial,
+}: {
+  run: readonly OwnerHistoryEvent[];
+  partial: boolean;
+}) {
+  const { label, path, batches } = uploadRunSummary(run, partial);
+  return (
+    <EventCard event={run[0]!} label={label}>
+      <details className="history-timeline__details">
+        <summary
+          className="cursor-pointer text-xs font-medium text-stone-700"
+          aria-label={`${label}，查看分批進度`}
+        >
+          分 {run.length} 批
+        </summary>
+        <p className="history-timeline__path">{path}</p>
+        {partial && (
+          <p className="history-timeline__path">
+            更早的批次還沒載入，請按「載入更多活動紀錄」。
+          </p>
+        )}
+        <ol className="history-timeline history-timeline--nested">
+          {batches.map((batch) => (
+            <EventCard
+              key={batch.event.eventId}
+              event={batch.event}
+              label={batch.label}
+            />
+          ))}
+        </ol>
+      </details>
+    </EventCard>
+  );
+}
+
+function EventCard({
+  event,
+  label = historyEventSummary(event),
+  children = <EventDetails event={event} />,
+}: {
+  event: OwnerHistoryEvent;
+  label?: string;
+  children?: ReactNode;
+}) {
   const actor = historyActorLabel(event);
-  const label = historyEventSummary(event);
   const time = eventTime(event.occurredAt);
   return (
     <li className="history-timeline__event">
@@ -832,7 +944,7 @@ function EventCard({ event }: { event: OwnerHistoryEvent }) {
       >
         {compactUtcFormatter.format(new Date(event.occurredAt))}
       </time>
-      <EventDetails event={event} />
+      {children}
     </li>
   );
 }
@@ -1504,9 +1616,20 @@ export function OwnerWorkspaceHistory({
       )}
       {history.items.length > 0 && (
         <ol className="history-timeline" data-testid="owner-history-items">
-          {history.items.map((event) => (
-            <EventCard key={event.eventId} event={event} />
-          ))}
+          {groupUploadRuns(history.items).map((row) =>
+            row.length > 1 ? (
+              <UploadRun
+                key={row[0]!.eventId}
+                run={row}
+                partial={
+                  history.nextCursor !== null &&
+                  isSameRun(row.at(-1)!, history.items.at(-1)!)
+                }
+              />
+            ) : (
+              <EventCard key={row[0]!.eventId} event={row[0]!} />
+            ),
+          )}
         </ol>
       )}
       {history.nextCursor && !history.stale && (

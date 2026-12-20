@@ -186,6 +186,12 @@ const uploadReviewFields = auditObject({
   uploadSessionId: id.optional(),
   reason: z.string().max(80).optional(),
 });
+const uploadBatchFields = auditObject({
+  batchId: id.optional(),
+  photos: nonnegativeInteger.optional(),
+  bytes: nonnegativeInteger.optional(),
+  reservedBytes: nonnegativeInteger.optional(),
+});
 const externalIntentFields = auditObject({
   operation: z.enum(['upload.cancelled', 'processing.abandoned']).optional(),
   uploadSessionId: id.optional(),
@@ -372,7 +378,7 @@ const annotationProcessingFields = auditObject({
   revision: nonnegativeInteger.optional(),
   annotationRevision: nullableNonnegativeInteger.optional(),
   contentRevision: nullableNonnegativeInteger.optional(),
-  updatedAtMs: nonnegativeInteger.nullable().optional(),
+  updatedAtMs: nonnegativeInteger.optional(),
 });
 
 const inviteFields = auditObject({
@@ -566,6 +572,8 @@ const actionSchemas: Record<string, ActionSchema> = {
   'upload.reserved': afterOnly(uploadReservationFields),
   'upload.authorized': afterOnly(uploadAuthorizationFields),
   'upload.completed': same(uploadCompletionFields),
+  'upload.batch_committed': afterOnly(uploadBatchFields),
+  'upload.batch_expired': afterOnly(uploadBatchFields),
   'upload.cancelled': same(uploadTransitionFields),
   'upload.expired': same(uploadTransitionFields),
   'upload.capability_fenced': afterOnly(uploadFenceFields),

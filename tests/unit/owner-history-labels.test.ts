@@ -5,11 +5,13 @@ import { expect, it } from 'vitest';
 import type { OwnerHistoryEvent } from '../../packages/contracts/src/owner-history';
 import { OWNER_HISTORY_PROJECTED_ACTIONS } from '../../apps/worker/src/owner-history-projection';
 import {
+  groupUploadRuns,
   historyActorLabel,
   historyEventChangeLines,
   historyEventObjectLabel,
   historyEventLabel,
   historyEventSummary,
+  uploadRunSummary,
 } from '../../apps/web/target-ui/owner-history';
 
 const event = (action: string): OwnerHistoryEvent => ({
@@ -144,4 +146,43 @@ it('distinguishes comments, drawings, renames and requested versus available dow
   expect(historyEventLabel(download)).toBe('要求下載原始畫質照片');
   download.action = 'download.generated';
   expect(historyEventLabel(download)).toBe('原始畫質照片已可下載');
+});
+
+it('folds the batches of one upload into one row per album', () => {
+  const batch = (
+    albumId: string,
+    time: string,
+    photos: number,
+    action = 'upload.batch_committed',
+  ) => ({
+    ...event(action),
+    eventId: `${albumId}-${time}`,
+    albumId,
+    occurredAt: `2026-12-20T${time}:00.000Z`,
+    subject: { projectName: '春季', albumName: '1220', photoFilename: null },
+    details: {
+      status: 'available' as const,
+      before: null,
+      after: { photos },
+    },
+  });
+  const rows = groupUploadRuns([
+    batch('a', '09:20', 5),
+    event('comment.create'),
+    batch('b', '09:19', 20),
+    batch('a', '09:18', 0, 'upload.batch_expired'),
+    batch('a', '09:00', 20),
+    batch('a', '08:00', 20), // an earlier, separate upload
+  ]);
+  expect(rows.map((row) => row.length)).toEqual([3, 1, 1, 1]);
+  const run = uploadRunSummary(rows[0]!, false);
+  expect(run.label).toBe('上傳 25 張照片 · 1220 · 1 批沒傳完');
+  expect(run.path).toBe('春季 › 1220 › 上傳紀錄');
+  expect(run.batches.map((item) => item.label)).toEqual([
+    '第 1 批 · 20 張（累計 20 張）',
+    '第 2 批 · 未傳完，已取消（累計 20 張）',
+    '第 3 批 · 5 張（累計 25 張）',
+  ]);
+  expect(uploadRunSummary(rows[0]!, true).label).toContain('25 張照片以上');
+  expect(historyEventSummary(rows[2]![0]!)).toBe('上傳 20 張照片 · 1220');
 });

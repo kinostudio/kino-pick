@@ -41,6 +41,8 @@ import {
   type UploadCompletion,
 } from './upload-client';
 
+import { playChime, unlockChime } from './upload-chime';
+import { uploadSpeed, type Transfer } from './upload-speed';
 import {
   encodeUploadJournal,
   decodeUploadJournal,
@@ -281,7 +283,11 @@ export function AlbumUpload({
     started: 0,
     elapsed: 0,
     doneBefore: 0,
+    average: null as number | null,
+    recent: null as number | null,
   });
+  const transfersRef = useRef<Transfer[]>([]);
+  const doneBeforeRef = useRef(0);
   // null follows the default: the per-photo list is folded away while a big batch runs.
   const [listOpen, setListOpen] = useState<boolean | null>(null);
 
@@ -290,9 +296,11 @@ export function AlbumUpload({
     if (!timing.started) return;
     const timer = window.setInterval(() => {
       if (!operationLockRef.current) return;
+      const now = performance.now();
       setTiming((current) => ({
         ...current,
-        elapsed: performance.now() - current.started,
+        elapsed: now - current.started,
+        ...uploadSpeed(transfersRef.current, current.started, now),
       }));
     }, 1000);
     return () => window.clearInterval(timer);
@@ -596,13 +604,27 @@ export function AlbumUpload({
     if (mountedRef.current) setBusy(value);
   }
 
+  function countCompleted() {
+    return itemsRef.current.filter((item) => item.status === 'completed')
+      .length;
+  }
+
   function startTiming() {
+    unlockChime();
+    transfersRef.current = [];
+    doneBeforeRef.current = countCompleted();
     setTiming({
       started: performance.now(),
       elapsed: 0,
-      doneBefore: itemsRef.current.filter((item) => item.status === 'completed')
-        .length,
+      doneBefore: doneBeforeRef.current,
+      average: null,
+      recent: null,
     });
+  }
+
+  async function sendFile(...args: Parameters<typeof putUploadFile>) {
+    await putUploadFile(...args);
+    transfersRef.current.push({ at: performance.now(), bytes: args[0].size });
   }
 
   function enterOperation() {
@@ -625,9 +647,16 @@ export function AlbumUpload({
       const now = performance.now();
       setTiming((current) =>
         current.started
-          ? { ...current, elapsed: now - current.started }
+          ? {
+              ...current,
+              elapsed: now - current.started,
+              ...uploadSpeed(transfersRef.current, current.started, now),
+            }
           : current,
       );
+      const done = countCompleted();
+      if (done > doneBeforeRef.current && done === itemsRef.current.length)
+        playChime();
     }
     operationLockRef.current = false;
     setBusyState(false);
@@ -1183,7 +1212,7 @@ export function AlbumUpload({
               received: false,
               stage: '直接上傳原始照片…',
             }));
-            await putUploadFile(
+            await sendFile(
               attempt.file!,
               attempt.image?.contentType ?? '',
               attempt.authorization!,
@@ -1502,7 +1531,7 @@ export function AlbumUpload({
       for (let attempt = 0; ; attempt++) {
         try {
           await putGate.current.run(() =>
-            putUploadFile(
+            sendFile(
               file,
               type,
               grant,
@@ -2127,6 +2156,16 @@ export function AlbumUpload({
     doneThisRun >= 5 && timing.elapsed > 0
       ? (timing.elapsed / 1000 / doneThisRun) * (totalCount - completedCount)
       : null;
+  const speed = (bytes: number) => `${formatBytes(bytes)}/秒`;
+  const averageText =
+    timing.average === null ? '' : `平均 ${speed(timing.average)}`;
+  const speedText =
+    averageText &&
+    `${averageText} · ${
+      timing.recent === null
+        ? '最近 10 秒還沒有檔案傳完'
+        : `最近 10 秒 ${speed(timing.recent)}`
+    }\n`;
   let progressLabel: string;
   let progressHint: string | undefined;
   if (waitingForConnection) {
@@ -2138,7 +2177,7 @@ export function AlbumUpload({
       remainingSeconds === null
         ? '正在估算還要多久'
         : remainingText(remainingSeconds)
-    }\n${
+    }\n${onlyConfirming ? '' : speedText}${
       retrying ? `有 ${retrying} 張比較慢，系統會自己再試` : '請不要關閉這一頁'
     }`;
   } else if (selecting) {
@@ -2148,7 +2187,10 @@ export function AlbumUpload({
     progressHint = '還有照片沒傳完，按「再試一次」繼續';
   } else if (completedCount === totalCount) {
     progressLabel = '都傳好了';
-    if (timing.started) progressHint = `花了 ${duration(elapsedSeconds)}`;
+    if (timing.started)
+      progressHint = `花了 ${duration(elapsedSeconds)}${
+        averageText && ` · ${averageText}`
+      }`;
   } else if (folderPending) {
     progressLabel = '上次沒傳完';
     progressHint = '重新選同一個資料夾，就會從停下的地方繼續';

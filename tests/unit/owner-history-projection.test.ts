@@ -118,6 +118,8 @@ describe('Owner history detail projection', () => {
         'upload.reserved',
         'upload.authorized',
         'upload.completed',
+        'upload.batch_committed',
+        'upload.batch_expired',
         'upload.cancelled',
         'upload.expired',
         'upload.capability_fenced',

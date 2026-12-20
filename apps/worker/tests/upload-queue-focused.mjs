@@ -50,6 +50,7 @@ const mf = new Miniflare(
           STORAGE_RETENTION_DRY_RUN: 'true',
           MULTI_ACCOUNT_STORAGE_ENABLED: 'false',
           DIRECT_UPLOAD_ENABLED: 'true',
+          OWNER_HISTORY_ENABLED: browserFirst ? 'true' : 'false',
           CLOUDFLARE_IMAGE_PROCESSING_ENABLED: browserFirst ? 'true' : 'false',
           BETTER_AUTH_SECRET: secret,
           R2_ACCOUNT_ID: 'a'.repeat(32),
