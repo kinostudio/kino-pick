@@ -768,6 +768,31 @@ export async function runUploadBrowserChecks({
       ];
       assert.ok(nameBox.y + nameBox.height <= cardBox.y + cardBox.height);
       await page.screenshot({ path: '.local/masonry-hover.png' });
+      // Touch: holding shows the name and does not open the photo; a tap does.
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+      await page.mouse.move(0, 0);
+      await expect(name).toHaveCSS('opacity', '0');
+      const photo = await card.locator('.gallery-photo-open').boundingBox();
+      const touchPoints = [
+        { x: photo.x + photo.width / 2, y: photo.y + photo.height / 2 },
+      ];
+      const touch = (type) =>
+        cdp.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchStart' ? touchPoints : [],
+        });
+      await touch('touchStart');
+      await expect(name).toHaveCSS('opacity', '1');
+      await touch('touchEnd');
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      assert.equal(await page.getByRole('dialog').count(), 0);
+      await touch('touchStart');
+      await touch('touchEnd');
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
       await page.getByRole('button', { name: '大圖', exact: true }).click();
       const large = page.locator('.gallery-large .gallery-photo-thumbnail img');
       await expect(large.first()).toBeVisible();

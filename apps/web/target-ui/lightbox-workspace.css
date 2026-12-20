@@ -545,12 +545,19 @@
   bottom: 64px;
 }
 .gallery-masonry
-  .gallery-photo-card:is(:hover, :focus-within)
+  .gallery-photo-card:is(:hover, :focus-within, [data-name-peek])
   .gallery-photo-filename,
 .guest-photo-grid.gallery-masonry
-  .guest-photo-card:is(:hover, :focus-within)
+  .guest-photo-card:is(:hover, :focus-within, [data-name-peek])
   .guest-photo-filename {
   opacity: 1;
+}
+@media (hover: none) {
+  .gallery-masonry :is(.gallery-photo-open, .guest-photo-preview) {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
 }
 .guest-photo-grid.gallery-masonry .guest-photo-select {
   left: auto;
