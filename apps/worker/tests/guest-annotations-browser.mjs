@@ -1070,6 +1070,11 @@ export async function runGuestAnnotationsBrowserChecks({
       fixture,
     });
     const { page, observations } = authorState;
+    const finishedReads = new Set();
+    page.on('requestfinished', (request) => {
+      if (request.method() === 'GET')
+        finishedReads.add(new URL(request.url()).pathname);
+    });
     await openGuestPhoto(page, base, fixture);
     const dialog = page.getByRole('dialog');
     const thumbnailRail = dialog.getByRole('navigation', {
@@ -1122,6 +1127,21 @@ export async function runGuestAnnotationsBrowserChecks({
             bottom: stageBounds.bottom,
             height: stageBounds.height,
           },
+          actions: {
+            height: dialog
+              .querySelector('.kino-lightbox-actions')
+              ?.getBoundingClientRect().height,
+            controls: Array.from(
+              dialog.querySelectorAll(
+                '.kino-lightbox-actions button, .kino-lightbox-actions label, .kino-lightbox-actions [role="status"]',
+              ),
+            )
+              .filter((control) => control.getBoundingClientRect().height > 0)
+              .map(
+                (control) =>
+                  control.getAttribute('aria-label') ?? control.tagName,
+              ),
+          },
           minimumStageHeight:
             dialog.classList.contains('guest-photo-detail-dialog') &&
             dialog.closest('.guest-gallery-page') !== null &&
@@ -1165,6 +1185,22 @@ export async function runGuestAnnotationsBrowserChecks({
         label + ' keeps selection visible',
       );
     };
+    // This fixture denies selection, rating and favorites. Wait for the real
+    // permission reads (and the initial UI hydration) before measuring layout.
+    const albumPath = `/api/guest/albums/${fixture.albumId}`;
+    for (const pathname of [
+      `${albumPath}/selection`,
+      '/api/guest/feedback/capabilities',
+      `${albumPath}/access`,
+    ]) {
+      await expect.poll(() => finishedReads.has(pathname)).toBe(true);
+    }
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+    });
     // The approved filmstrip is responsive and explicit. Pointer motion may
     // highlight thumbnails but must never resize the photo or the rail.
     const railToggle = dialog.locator('.kino-filmstrip-toggle');
@@ -1252,7 +1288,12 @@ export async function runGuestAnnotationsBrowserChecks({
     await dialog.locator('.kino-photo-detail-header').hover();
     await expect(thumbnailRail).toBeVisible();
     const clickThenLeave = await inspectRail();
-    assert.equal(clickThenLeave.stage.height, expandedNarrowRail.stage.height);
+    assert.equal(
+      clickThenLeave.stage.height,
+      expandedNarrowRail.stage.height,
+      'Selecting the current thumbnail and leaving its hover must preserve geometry: ' +
+        JSON.stringify({ before: expandedNarrowRail, after: clickThenLeave }),
+    );
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
     await expect(selectedThumbnail).toBeFocused();
