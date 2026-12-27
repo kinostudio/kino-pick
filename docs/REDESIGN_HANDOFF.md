@@ -301,3 +301,7 @@ $env:KINO_REVIEW_PORT=4188; node apps/worker/tools/studio-review-server.mjs
 ### 2026-12-28 00:13 第二輪完整本機驗收通過
 
 - R6 FORMAT=0、LINT=0、TYPECHECK=0、UNIT=0（1112 passed／4 既有 skip），`pnpm test:cloudflare` 378/378 local checks passed、CLOUDFLARE_EXIT=0；本機 OAuth 模擬／遠端資源未宣稱正式通過。原 375px 私密圖庫檔名／鍵盤切圖斷言保留並通過。前述手動瀏覽器實測亦通過；正式站仍是第一輪，未推送／合併／部署，請 Aaron 核准第二輪發布後才執行原有發布守門流程。未更動正式資料。
+
+### 2026-12-28 07:42 release CI follow-up
+
+- PR #4 checks run 52187986282 passed format/lint/typecheck/unit/integration but the local Cloudflare suite selected arbitrary historical upload rows in the invite issuance cross-ledger conflict check. V2 upload guards require live targets before conflict checks. Select non-version upload fixtures deterministically for the two upload ledgers, retain the same strict 409 and REQUEST_ID_CONFLICT assertions across all five ledgers, and label any future failure with its table. No runtime/schema/security changes. Re-run all CI checks before merge/deploy.
