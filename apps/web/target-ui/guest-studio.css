@@ -1,10 +1,10 @@
 /* Guest-facing theme adapted from the reviewed prototype; API data and permission checks stay in the existing components. */
 .guest-studio {
-  --guest-bg: #f6f5f2;
-  --guest-ink: #292c2a;
-  --guest-muted: #7c8580;
-  --guest-line: #e6e5e0;
-  --guest-teal: #426f69;
+  --guest-bg: #f5f5f5;
+  --guest-ink: #2b2b2b;
+  --guest-muted: #838383;
+  --guest-line: #e5e5e5;
+  --guest-teal: #24498a;
 
   min-height: 100vh;
   background: var(--guest-bg);
@@ -24,7 +24,7 @@
   padding: clamp(28px, 5vw, 52px);
   border-color: var(--guest-line);
   border-radius: 15px;
-  box-shadow: 0 18px 55px #25372d0d;
+  box-shadow: 0 18px 55px #3333330d;
 }
 
 .guest-entry-brand {
@@ -64,17 +64,17 @@
 }
 
 .guest-entry-card label {
-  color: #4d554f;
+  color: #535353;
 }
 
 .guest-entry-card input {
-  border-color: #d9dcd5;
+  border-color: #dbdbdb;
   border-radius: 7px;
   box-shadow: none;
 }
 
 .guest-entry-card input:focus-visible {
-  outline: 3px solid #8cb2a5;
+  outline: 3px solid #9babc9;
   outline-offset: 2px;
 }
 
@@ -90,8 +90,8 @@
 }
 
 .guest-studio .guest-primary-action:hover:not(:disabled) {
-  border-color: #315b55;
-  background: #315b55;
+  border-color: #35538b;
+  background: #35538b;
 }
 
 .guest-studio .guest-primary-action:disabled {
@@ -112,15 +112,15 @@
   width: min(100%, 560px);
   border-color: #e8ddc6;
   border-radius: 12px;
-  background: #fbf8f1;
+  background: #f8f8f8;
   padding: 26px;
 }
 
 .guest-studio .guest-album-header {
   border-color: var(--guest-line);
-  background: #fffdf9f2;
+  background: #fdfdfdf2;
   color: var(--guest-ink);
-  box-shadow: 0 3px 14px #23352b08;
+  box-shadow: 0 3px 14px #31313108;
 }
 
 .guest-album-header-inner {
@@ -174,7 +174,7 @@
 
 .guest-studio-eyebrow {
   margin: 0;
-  color: #9a8966;
+  color: #8b8b8b;
   font-size: 0.67rem;
   font-weight: 700;
   letter-spacing: 0.17em;
@@ -189,10 +189,10 @@
 
 .guest-studio .guest-selection-policy {
   padding: 12px 14px;
-  border: 1px solid #e9e1d2;
+  border: 1px solid #e2e2e2;
   border-radius: 8px;
-  background: #fbf8f1;
-  color: #706751;
+  background: #f8f8f8;
+  color: #686868;
   line-height: 1.6;
 }
 
@@ -211,19 +211,19 @@
   border-color: var(--guest-line);
   border-radius: 8px;
   background: white;
-  box-shadow: 0 2px 8px #24382d08;
+  box-shadow: 0 2px 8px #34343408;
 }
 
 .guest-studio .guest-photo-card.border-amber-600 {
-  border-color: #5b8176;
+  border-color: #637aa3;
   box-shadow:
-    0 0 0 2px #5b817630,
-    0 2px 8px #24382d08;
+    0 0 0 2px #637aa330,
+    0 2px 8px #34343408;
 }
 
 .guest-studio .guest-photo-preview {
   aspect-ratio: 4 / 3;
-  background: #eeede8;
+  background: #ededed;
 }
 
 .guest-studio .guest-photo-image {
@@ -231,10 +231,10 @@
 }
 
 .guest-studio .guest-submission-success {
-  border-color: #dce6df;
+  border-color: #b9d8c5;
   border-radius: 8px;
-  background: #f4f8f4;
-  color: #36584b;
+  background: #edf5ef;
+  color: var(--kp-success);
 }
 
 .guest-studio .guest-submission-error {
@@ -243,8 +243,8 @@
 
 .guest-studio .guest-selection-bar {
   border-color: var(--guest-line);
-  background: #fffdf9f5;
-  box-shadow: 0 -6px 30px #25372d12;
+  background: #fdfdfdf5;
+  box-shadow: 0 -6px 30px #33333312;
 }
 
 .guest-selection-bar-content {
@@ -282,18 +282,18 @@
 
 .guest-studio .guest-selection-bar .guest-submit-button:hover:not(:disabled),
 .guest-studio .guest-confirm-card .guest-submit-button:hover:not(:disabled) {
-  border-color: #315b55;
-  background: #315b55;
+  border-color: #35538b;
+  background: #35538b;
 }
 
 .guest-studio .guest-confirm-overlay {
-  background: #17201dcc;
+  background: #1e1e1ecc;
 }
 
 .guest-studio .guest-confirm-card {
   border: 1px solid var(--guest-line);
   border-radius: 12px;
-  box-shadow: 0 22px 70px #1c241f38;
+  box-shadow: 0 22px 70px #22222238;
 }
 
 .guest-confirm-actions {
@@ -304,7 +304,7 @@
   border-color: var(--guest-line);
   border-radius: 12px;
   padding: 22px;
-  box-shadow: 0 2px 12px #23352b06;
+  box-shadow: 0 2px 12px #31313106;
 }
 
 .guest-download-heading {
@@ -328,8 +328,8 @@
 }
 
 .guest-studio .guest-download-empty {
-  border: 1px solid #eeede8;
-  background: #faf9f6;
+  border: 1px solid #ededed;
+  background: #f9f9f9;
   line-height: 1.65;
 }
 
@@ -341,12 +341,12 @@
 .guest-studio .guest-download-photo {
   border-color: var(--guest-line);
   border-radius: 7px;
-  background: #fffdfa;
+  background: #fdfdfd;
   padding: 14px;
 }
 
 .guest-studio .guest-download-link {
-  border-color: #d9ddd6;
+  border-color: #dcdcdc;
   border-radius: 7px;
   color: var(--guest-teal);
   line-height: 1.5;
@@ -355,12 +355,12 @@
 }
 
 .guest-studio .guest-download-link:hover {
-  border-color: #9eaea4;
-  background: #f8faf7;
+  border-color: #aaaaaa;
+  background: #f9f9f9;
 }
 
 .guest-studio .guest-download-page-button {
-  border-color: #d9ddd6;
+  border-color: #dcdcdc;
   border-radius: 7px;
   background: white;
 }
@@ -528,27 +528,7 @@
 }
 /* Guest photo workspace shares the Owner detail dialog foundation. */
 .guest-studio .guest-photo-detail-overlay {
-  background: rgb(18 29 26 / 82%);
-}
-
-.guest-studio .guest-photo-detail-dialog {
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas:
-    'header header'
-    'stage tools';
-}
-
-.guest-studio
-  .guest-photo-detail-dialog.kino-photo-detail-dialog--tools-collapsed:not(
-    .guest-photo-detail-dialog--comparison
-  ) {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
-  grid-template-areas: 'header' 'stage' 'navigation' 'thumbnails';
-}
-
-.guest-studio .guest-photo-detail-header {
-  flex-wrap: wrap;
+  background: rgb(27 27 27 / 82%);
 }
 
 .guest-studio .guest-photo-detail-actions {
@@ -563,10 +543,10 @@
 .guest-studio .guest-photo-selection {
   min-height: 2.75rem;
   padding: 0.35rem 0.65rem;
-  border: 1px solid #d8ddd8;
+  border: 1px solid #dcdcdc;
   border-radius: 7px;
   background: #fff;
-  color: #354640;
+  color: #424242;
 }
 
 .guest-studio .guest-photo-selection input {
@@ -579,8 +559,6 @@
 
 .guest-studio .guest-photo-stage {
   position: relative;
-  height: clamp(18rem, 60dvh, 42rem);
-  min-height: 260px;
 }
 
 .guest-studio .guest-photo-stage .kino-photo-detail-canvas-host {
@@ -623,7 +601,7 @@
   overflow: auto;
   border: 1px solid var(--guest-line);
   border-radius: 9px;
-  background: #f6f5f2;
+  background: #f5f5f5;
   color: var(--guest-ink);
 }
 
@@ -636,69 +614,16 @@
 }
 
 @media (max-width: 720px) {
-  .guest-studio .guest-photo-detail-overlay {
-    align-items: flex-start;
-    padding: 0.4rem;
-  }
-
-  .guest-studio .guest-photo-detail-dialog {
-    width: 100%;
-    max-height: calc(100dvh - 0.8rem);
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
-    grid-template-areas:
-      'header'
-      'stage'
-      'tools';
-    gap: 0.7rem;
-    overflow: auto;
-    padding: 0.8rem;
-    border-radius: 11px;
-  }
-
-  .guest-studio
-    .guest-photo-detail-dialog.kino-photo-detail-dialog--tools-collapsed:not(
-      .guest-photo-detail-dialog--comparison
-    ) {
-    grid-template-rows: auto minmax(12rem, 1fr) auto auto;
-    grid-template-areas: 'header' 'stage' 'navigation' 'thumbnails';
-  }
-
   .guest-studio .guest-photo-detail-dialog--comparison {
     grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas:
-      'header'
-      'comparison';
-  }
-
-  .guest-studio .guest-photo-detail-header {
-    align-items: flex-start;
-    gap: 0.6rem;
-  }
-
-  .guest-studio .guest-photo-detail-actions {
-    width: 100%;
-    justify-content: flex-end;
-  }
-
-  .guest-studio .guest-photo-stage {
-    width: min(100%, calc(45dvh * 4 / 3));
-    height: auto;
-    min-height: 0;
-    max-height: 45dvh;
-    aspect-ratio: 4 / 3;
-    justify-self: center;
-  }
-
-  .guest-studio .guest-photo-tools {
-    max-height: min(50dvh, 36rem);
+    grid-template-areas: 'header' 'comparison';
   }
 }
 .guest-studio
   .guest-photo-detail-actions
   button:not(.guest-photo-detail-close) {
-  color: #354640;
-  border-color: #d8ddd8;
+  color: #424242;
+  border-color: #dcdcdc;
   background: #fff;
 }
 .guest-studio .guest-photo-tools [data-testid='annotation-tool-point'],
@@ -714,8 +639,8 @@
   margin: 0.3rem 0.4rem;
   padding: 0.2rem 0.45rem;
   border-radius: 4px;
-  background: #edf3ef;
-  color: #426f69;
+  background: #f1f1f1;
+  color: #24498a;
   font-size: 0.7rem;
   line-height: 1.5;
   white-space: normal;

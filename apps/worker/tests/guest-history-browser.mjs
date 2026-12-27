@@ -453,6 +453,8 @@ async function checkHistoryEntryLink({
     await expect(
       enabledState.page.getByRole('heading', { name: /Kino Pick.*相簿/ }),
     ).toBeVisible();
+    // 次要功能收在「更多功能」裡。
+    await openGuestMenu(enabledState.page);
     const historyLink = enabledState.page.getByRole('link', {
       name: '查看自己的活動紀錄',
     });
@@ -479,6 +481,8 @@ async function checkHistoryEntryLink({
     await expect(
       viewOnlyState.page.getByRole('heading', { name: /Kino Pick.*相簿/ }),
     ).toBeVisible();
+    // 次要功能收在「更多功能」裡。
+    await openGuestMenu(viewOnlyState.page);
     await expect(
       viewOnlyState.page.getByRole('link', {
         name: '查看自己的活動紀錄',
@@ -501,6 +505,8 @@ async function checkHistoryEntryLink({
     await expect(
       disabledState.page.getByRole('heading', { name: /Kino Pick.*相簿/ }),
     ).toBeVisible();
+    // 次要功能收在「更多功能」裡。
+    await openGuestMenu(disabledState.page);
     await expect(
       disabledState.page.getByRole('link', {
         name: '查看自己的活動紀錄',
@@ -525,6 +531,11 @@ async function checkHistoryEntryLink({
   } finally {
     await disabledState.close();
   }
+}
+
+async function openGuestMenu(page) {
+  const more = page.getByRole('button', { name: '更多功能' });
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
 }
 
 export async function runGuestHistoryBrowserChecks({

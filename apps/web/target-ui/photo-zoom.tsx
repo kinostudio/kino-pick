@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 
 import { StudioIcon } from './studio-icons';
 
@@ -33,9 +34,11 @@ export function photoZoomAnchoredOffset(
 export function PhotoZoom({
   children,
   downloads,
+  toolbarTarget,
 }: {
   children: ReactNode;
   downloads?: { preview?: string | undefined; original?: string | undefined };
+  toolbarTarget?: HTMLElement | null;
 }) {
   const [downloadOpen, setDownloadOpen] = useState(false);
   const mayDownload = Boolean(downloads?.preview || downloads?.original);
@@ -202,77 +205,158 @@ export function PhotoZoom({
           {children}
         </div>
       </div>
-      {mayDownload && (
-        <div className="kino-photo-download">
-          <button
-            type="button"
-            aria-label="下載這張照片"
-            title="下載這張照片"
-            aria-expanded={downloadOpen}
-            onClick={() => setDownloadOpen((open) => !open)}
-          >
-            <StudioIcon name="download" width={21} height={21} />
-          </button>
-          {downloadOpen && (
+      {toolbarTarget ? (
+        createPortal(
+          <>
             <div
-              className="kino-photo-download-options"
+              className="kino-photo-zoom-controls"
               role="group"
-              aria-label="下載畫質"
+              aria-label="照片縮放"
             >
-              {downloads?.preview && (
-                <a
-                  download
-                  href={downloads.preview}
-                  onClick={() => setDownloadOpen(false)}
+              <button
+                type="button"
+                aria-label="縮小照片"
+                title="縮小照片"
+                disabled={level === 0}
+                onClick={() => changeZoom(Math.max(0, levelRef.current - 1))}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                aria-label="重設照片縮放"
+                title="重設照片縮放"
+                onClick={() => changeZoom(0)}
+              >
+                {[100, 150, 200][level]}%
+              </button>
+              <button
+                type="button"
+                aria-label="放大照片"
+                title="放大照片"
+                disabled={level === 2}
+                onClick={() => changeZoom(Math.min(2, levelRef.current + 1))}
+              >
+                ＋
+              </button>
+            </div>
+            {mayDownload && (
+              <div className="kino-photo-download">
+                <button
+                  type="button"
+                  aria-label="下載這張照片"
+                  title="下載這張照片"
+                  aria-expanded={downloadOpen}
+                  onClick={() => setDownloadOpen((open) => !open)}
                 >
-                  縮圖
-                </a>
-              )}
-              {downloads?.original && (
-                <a
-                  download
-                  href={downloads.original}
-                  onClick={() => setDownloadOpen(false)}
+                  <StudioIcon name="download" width={21} height={21} />
+                </button>
+                {downloadOpen && (
+                  <div
+                    className="kino-photo-download-options"
+                    role="group"
+                    aria-label="下載畫質"
+                  >
+                    {downloads?.preview && (
+                      <a
+                        download
+                        href={downloads.preview}
+                        onClick={() => setDownloadOpen(false)}
+                      >
+                        縮圖
+                      </a>
+                    )}
+                    {downloads?.original && (
+                      <a
+                        download
+                        href={downloads.original}
+                        onClick={() => setDownloadOpen(false)}
+                      >
+                        原始畫質
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </>,
+          toolbarTarget,
+        )
+      ) : (
+        <>
+          {mayDownload && (
+            <div className="kino-photo-download">
+              <button
+                type="button"
+                aria-label="下載這張照片"
+                title="下載這張照片"
+                aria-expanded={downloadOpen}
+                onClick={() => setDownloadOpen((open) => !open)}
+              >
+                <StudioIcon name="download" width={21} height={21} />
+              </button>
+              {downloadOpen && (
+                <div
+                  className="kino-photo-download-options"
+                  role="group"
+                  aria-label="下載畫質"
                 >
-                  原始畫質
-                </a>
+                  {downloads?.preview && (
+                    <a
+                      download
+                      href={downloads.preview}
+                      onClick={() => setDownloadOpen(false)}
+                    >
+                      縮圖
+                    </a>
+                  )}
+                  {downloads?.original && (
+                    <a
+                      download
+                      href={downloads.original}
+                      onClick={() => setDownloadOpen(false)}
+                    >
+                      原始畫質
+                    </a>
+                  )}
+                </div>
               )}
             </div>
           )}
-        </div>
+          <div
+            className="kino-photo-zoom-controls"
+            role="group"
+            aria-label="照片縮放"
+          >
+            <button
+              type="button"
+              aria-label="縮小照片"
+              title="縮小照片"
+              disabled={level === 0}
+              onClick={() => changeZoom(Math.max(0, levelRef.current - 1))}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              aria-label="重設照片縮放"
+              title="重設照片縮放"
+              onClick={() => changeZoom(0)}
+            >
+              {[100, 150, 200][level]}%
+            </button>
+            <button
+              type="button"
+              aria-label="放大照片"
+              title="放大照片"
+              disabled={level === 2}
+              onClick={() => changeZoom(Math.min(2, levelRef.current + 1))}
+            >
+              ＋
+            </button>
+          </div>
+        </>
       )}
-      <div
-        className="kino-photo-zoom-controls"
-        role="group"
-        aria-label="照片縮放"
-      >
-        <button
-          type="button"
-          aria-label="縮小照片"
-          title="縮小照片"
-          disabled={level === 0}
-          onClick={() => changeZoom(Math.max(0, levelRef.current - 1))}
-        >
-          −
-        </button>
-        <button
-          type="button"
-          aria-label="重設照片縮放"
-          title="重設照片縮放"
-          onClick={() => changeZoom(0)}
-        >
-          {[100, 150, 200][level]}%
-        </button>
-        <button
-          type="button"
-          aria-label="放大照片"
-          title="放大照片"
-          disabled={level === 2}
-          onClick={() => changeZoom(Math.min(2, levelRef.current + 1))}
-        >
-          ＋
-        </button>
-      </div>
     </div>
   );
 }

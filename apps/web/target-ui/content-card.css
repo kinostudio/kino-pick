@@ -5,7 +5,7 @@
   flex-direction: column;
   gap: 12px;
   padding: 12px;
-  border: 1px solid #e6e5e0;
+  border: 1px solid #e5e5e5;
   border-radius: 14px;
   background: #fff;
   transition:
@@ -13,7 +13,7 @@
     transform 0.15s ease;
 }
 .kino-content-card:hover {
-  box-shadow: 0 10px 24px rgb(29 36 33 / 9%);
+  box-shadow: 0 10px 24px rgb(34 34 34 / 9%);
 }
 .kino-content-card__cover-wrap {
   position: relative;
@@ -33,7 +33,7 @@
   border: 0;
   border-radius: 10px;
   aspect-ratio: 4 / 3;
-  background: #ecebe6;
+  background: #ebebeb;
   cursor: pointer;
 }
 .kino-content-card .kino-content-card__cover::after {
@@ -42,9 +42,9 @@
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgb(14 20 18 / 48%),
+    rgb(19 19 19 / 48%),
     transparent 44%,
-    rgb(14 20 18 / 52%)
+    rgb(19 19 19 / 52%)
   );
   content: '';
   pointer-events: none;
@@ -85,7 +85,7 @@
   min-height: 24px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgb(20 26 24 / 72%);
+  background: rgb(25 25 25 / 72%);
   color: #fff;
   font-size: 12px;
   font-weight: 600;
@@ -98,7 +98,7 @@
   height: 14px;
 }
 .kino-content-card__status.is-archived {
-  background: rgb(107 90 53 / 85%);
+  background: rgb(92 92 92 / 85%);
 }
 .kino-content-card.kino-content-card h3.kino-content-card__name {
   position: absolute;
@@ -129,7 +129,7 @@
 }
 .kino-content-card.kino-content-card h3.kino-content-card__fallback-title {
   margin: 0 2px;
-  color: #1f2a26;
+  color: #282828;
   font-size: 15px;
   font-weight: 600;
   line-height: 1.45;
@@ -164,7 +164,7 @@
   .kino-content-card__actions
   > details.studio-album-settings[open] {
   flex-basis: 100%;
-  border-top: 1px solid #dedfd8;
+  border-top: 1px solid #dedede;
   padding-top: 0.75rem;
 }
 .kino-icon-button,
@@ -176,10 +176,10 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid #e3e5df;
+  border: 1px solid #e4e4e4;
   border-radius: 9px;
   background: #fff;
-  color: #46524d;
+  color: #4f4f4f;
   cursor: pointer;
   list-style: none;
 }
@@ -194,17 +194,17 @@
   display: none;
 }
 .kino-icon-button:hover:not(:disabled) {
-  border-color: #426f69;
-  background: #edf3ef;
-  color: #315b55;
+  border-color: #24498a;
+  background: #f1f1f1;
+  color: #35538b;
 }
 .kino-icon-button--danger:hover:not(:disabled) {
   border-color: #b94a3f;
-  background: #fbefed;
+  background: #f1f1f1;
   color: #9c3a30;
 }
 .kino-icon-button:focus-visible {
-  outline: 2px solid #426f69;
+  outline: 2px solid #24498a;
   outline-offset: 2px;
 }
 .kino-icon-button:disabled {

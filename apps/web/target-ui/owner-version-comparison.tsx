@@ -645,7 +645,7 @@ export function OwnerVersionComparisonPanel({
                   void loadMore();
                 }
               }}
-              className="min-h-11 rounded-md bg-stone-900 px-3 py-2 text-sm font-semibold text-white hover:bg-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="min-h-11 rounded-md bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               {expanded ? '收起版本比較' : '開啟版本比較'}
             </button>
@@ -700,7 +700,7 @@ export function OwnerVersionComparisonPanel({
               aria-expanded={expanded}
               aria-controls={panelId}
               onClick={() => setExpanded((value) => !value)}
-              className="min-h-11 rounded-md bg-stone-900 px-3 py-2 text-sm font-semibold text-white hover:bg-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="min-h-11 rounded-md bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               {expanded ? '收起版本比較' : '開啟版本比較'}
             </button>

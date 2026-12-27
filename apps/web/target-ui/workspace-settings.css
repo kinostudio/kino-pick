@@ -20,7 +20,7 @@
   grid-column: 1 / -1;
   margin-bottom: 2px;
   padding: 0;
-  color: #48534e;
+  color: #505050;
   font-size: 12px;
   font-weight: 700;
 }
@@ -32,7 +32,7 @@
   gap: 9px;
   min-width: 0;
   padding: 12px;
-  border: 1px solid #dedfd8;
+  border: 1px solid #dedede;
   border-radius: 9px;
   cursor: pointer;
 }
@@ -40,15 +40,15 @@
 .workspace-setting__choice:hover,
 .workspace-setting__choice.is-selected,
 .workspace-setting__switch-card.is-enabled {
-  border-color: #7fa499;
-  background: #f4f8f6;
+  border-color: #8d9dbb;
+  background: #f7f7f7;
 }
 
 .workspace-setting__radio {
   width: 18px;
   height: 18px;
   margin: 2px 0 0;
-  accent-color: #426f69;
+  accent-color: #24498a;
 }
 
 .workspace-setting__choice-copy {
@@ -60,7 +60,7 @@
 .workspace-setting__choice-title,
 .workspace-setting__switch-card,
 .workspace-setting__capacity > label {
-  color: #292c2a;
+  color: #2b2b2b;
   font-size: 13px;
   font-weight: 700;
 }
@@ -69,13 +69,13 @@
 .workspace-setting__field-note,
 .workspace-setting__details p {
   margin: 0;
-  color: #68736d;
+  color: #707070;
   font-size: 12px;
   line-height: 1.55;
 }
 
 .workspace-setting__choice-check {
-  color: #426f69;
+  color: #24498a;
 }
 
 .workspace-setting__options:disabled .workspace-setting__choice {
@@ -100,7 +100,7 @@
 .workspace-storage-usage__card {
   min-width: 0;
   padding: 16px;
-  border: 1px solid var(--studio-line, #dedfd8);
+  border: 1px solid var(--studio-line, #dedede);
   background: #fff;
 }
 .workspace-storage-usage__card h3 {
@@ -110,7 +110,7 @@
 }
 .workspace-storage-usage__card .workspace-storage-usage__amount {
   font-size: 26px;
-  color: var(--studio-teal, #426f69);
+  color: var(--studio-teal, #24498a);
 }
 .workspace-storage-usage__amount small {
   font-size: 13px;
@@ -123,34 +123,34 @@
   border: 0;
   border-radius: 999px;
   overflow: hidden;
-  background: #e6ece8;
-  accent-color: var(--studio-teal, #426f69);
+  background: #eaeaea;
+  accent-color: var(--studio-teal, #24498a);
 }
 .workspace-storage-usage progress::-webkit-progress-bar {
-  background: #e6ece8;
+  background: #eaeaea;
 }
 .workspace-storage-usage progress::-webkit-progress-value {
-  background: var(--studio-teal, #426f69);
+  background: var(--studio-teal, #24498a);
 }
 .workspace-storage-usage progress::-moz-progress-bar {
-  background: var(--studio-teal, #426f69);
+  background: var(--studio-teal, #24498a);
 }
 .workspace-storage-usage .workspace-storage-usage__note,
 .workspace-storage-usage__sync {
   font-size: 12px;
-  color: var(--studio-muted, #68736d);
+  color: var(--studio-muted, #707070);
 }
 .workspace-storage-usage__note {
   grid-column: 1 / -1;
 }
 
 .workspace-setting__current {
-  color: #59645e;
+  color: #616161;
 }
 
 .workspace-setting__details summary {
   width: fit-content;
-  color: #426f69;
+  color: #24498a;
   font-size: 12px;
   cursor: pointer;
 }
@@ -162,21 +162,21 @@
   margin: 12px 0 0;
   padding: 6px 10px;
   border-radius: 20px;
-  background: #f2f4f1;
-  color: #59645e;
+  background: #f3f3f3;
+  color: #616161;
   font-size: 12px;
   overflow-wrap: anywhere;
 }
 
 .workspace-setting__status.is-active {
-  background: #eff7f2;
-  color: #315b47;
+  background: #f5f5f5;
+  color: #345289;
 }
 
 .workspace-setting__status.is-pending,
 .workspace-setting__notice {
-  background: #fbf7ee;
-  color: #826a3f;
+  background: #f7f7f7;
+  color: #6d6d6d;
 }
 
 .workspace-setting__notice {
@@ -188,10 +188,10 @@
   min-height: 40px;
   margin-top: 8px;
   padding: 7px 11px;
-  border: 1px solid #dedfd8;
+  border: 1px solid #dedede;
   border-radius: 8px;
   background: #fff;
-  color: #315b55;
+  color: #35538b;
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -210,7 +210,7 @@
   gap: 16px;
   min-height: 52px;
   padding: 10px 12px;
-  border: 1px solid #dedfd8;
+  border: 1px solid #dedede;
   border-radius: 9px;
   cursor: pointer;
 }
@@ -223,7 +223,7 @@
   margin: 0;
   appearance: none;
   border-radius: 999px;
-  background: #cbd2cd;
+  background: #d0d0d0;
   cursor: pointer;
 }
 
@@ -239,7 +239,7 @@
 }
 
 .workspace-setting__switch:checked {
-  background: #426f69;
+  background: #24498a;
 }
 
 .workspace-setting__switch:checked::before {
@@ -247,7 +247,7 @@
 }
 
 .workspace-setting__switch:focus-visible {
-  outline: 3px solid #8cb2a5;
+  outline: 3px solid #9babc9;
   outline-offset: 3px;
 }
 
@@ -265,7 +265,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  color: #68736d;
+  color: #707070;
   font-size: 13px;
 }
 
@@ -273,7 +273,7 @@
   width: 130px;
   min-height: 40px;
   padding: 7px 10px;
-  border: 1px solid #dedfd8;
+  border: 1px solid #dedede;
   border-radius: 8px;
   font: inherit;
 }

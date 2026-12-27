@@ -1,8 +1,47 @@
 @import '../app/globals.css';
 
+/* 藍調時刻色票（docs/DESIGN_HANDBOOK.md 4.1） */
+:root {
+  --kp-base: #f3f3f3;
+  --kp-tray: #e9e9e9;
+  --kp-raised: #ffffff;
+  --kp-line: rgb(0 0 0 / 12%);
+  --kp-text-strong: #1a1b1b;
+  --kp-text: #434645;
+  --kp-muted: #626664;
+  --kp-night: #0e1a33;
+  --kp-brand: #24498a;
+  --kp-mark: #ffd65c;
+  --kp-success: #1f6f43;
+  --kp-warning: #8a5a00;
+  --kp-danger: #b3261e;
+}
+
+/* Tailwind 的暖灰改成不帶色相的灰 */
+@theme {
+  --color-brand: #24498a;
+  --color-brand-hover: #1b3a70;
+  --color-stone-50: #f7f7f7;
+  --color-stone-100: #f3f3f3;
+  --color-stone-200: #e4e4e4;
+  --color-stone-300: #d4d4d4;
+  --color-stone-400: #a1a1a1;
+  --color-stone-500: #6f6f6f;
+  --color-stone-600: #555555;
+  --color-stone-700: #434645;
+  --color-stone-800: #272727;
+  --color-stone-900: #1a1b1b;
+  --color-stone-950: #101111;
+}
+
+body {
+  background: var(--kp-base);
+  color: var(--kp-text-strong);
+}
+
 .kino-site-footer {
   padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
-  color: #68736d;
+  color: #707070;
   font-size: 12px;
   line-height: 1.6;
   text-align: center;
@@ -67,11 +106,11 @@ main > section {
 
 /* Shared presentation from the reviewed prototype; data and permissions stay in existing components. */
 .studio-shell {
-  --studio-bg: #f6f5f2;
-  --studio-ink: #292c2a;
-  --studio-muted: #7c8580;
-  --studio-line: #e6e5e0;
-  --studio-teal: #426f69;
+  --studio-bg: #f5f5f5;
+  --studio-ink: #2b2b2b;
+  --studio-muted: #838383;
+  --studio-line: #e5e5e5;
+  --studio-teal: #24498a;
   display: grid;
   grid-template-columns: 230px minmax(0, 1fr);
   min-height: 100vh;
@@ -85,8 +124,8 @@ main > section {
   height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: #202d2b;
-  color: #f2f2ed;
+  background: #2a2a2a;
+  color: #f2f2f2;
   padding: 28px 18px;
   z-index: 30;
 }
@@ -105,8 +144,8 @@ main > section {
   height: 44px;
   flex-shrink: 0;
   border-radius: 12px;
-  background: #d8c6a3;
-  color: #263330;
+  background: #c8c8c8;
+  color: #303030;
   font: bold 28px Georgia;
 }
 .studio-brand b {
@@ -116,7 +155,7 @@ main > section {
 .studio-brand small {
   display: block;
   margin-top: 5px;
-  color: #b8c5bf;
+  color: #c2c2c2;
   font-size: 10px;
   letter-spacing: 0.22em;
 }
@@ -125,7 +164,7 @@ main > section {
   align-items: center;
   gap: 10px;
   padding: 12px;
-  border: 1px solid #3b4845;
+  border: 1px solid #454545;
   border-radius: 10px;
   margin: 6px 0 32px;
   font-size: 12px;
@@ -135,8 +174,8 @@ main > section {
   place-items: center;
   width: 34px;
   height: 34px;
-  background: #d8c6a3;
-  color: #263330;
+  background: #c8c8c8;
+  color: #303030;
   border-radius: 9px;
   font-weight: bold;
 }
@@ -146,13 +185,13 @@ main > section {
 }
 .studio-workspace-label small {
   margin-top: 5px;
-  color: #aeb8b1;
+  color: #b5b5b5;
   font-size: 11px;
 }
 .studio-nav-label {
   padding: 0 12px;
   margin-bottom: 12px;
-  color: #91aaa2;
+  color: #9aa5ba;
   font-size: 10px;
   letter-spacing: 0.18em;
 }
@@ -167,17 +206,17 @@ main > section {
   border-radius: 9px;
   padding: 15px 12px;
   text-decoration: none;
-  color: #cadbd5;
+  color: #d7d7d7;
   font-size: 14px;
   border-left: 2px solid transparent;
 }
 .studio-sidebar nav a[aria-current='page'] {
-  background: #34443f;
+  background: #414141;
   color: white;
-  border-left-color: #d8c6a3;
+  border-left-color: #c8c8c8;
 }
 .studio-sidebar nav a:hover {
-  background: #30403b;
+  background: #3d3d3d;
 }
 .studio-sidebar nav a span {
   width: 18px;
@@ -187,8 +226,8 @@ main > section {
 .studio-sidebar-footer {
   margin-top: auto;
   padding: 20px 10px 0;
-  border-top: 1px solid #40504a;
-  color: #acc1b8;
+  border-top: 1px solid #4c4c4c;
+  color: #bcbcbc;
   font-size: 11px;
 }
 .studio-privacy-dot {
@@ -196,7 +235,7 @@ main > section {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #d8c6a3;
+  background: #c8c8c8;
   margin-right: 6px;
 }
 .studio-profile {
@@ -211,8 +250,8 @@ main > section {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #8caaa0;
-  color: #20312b;
+  background: #97a4bd;
+  color: #2e2e2e;
 }
 .studio-profile b,
 .studio-profile small {
@@ -254,15 +293,7 @@ main > section {
   padding: 8px 12px;
   border-radius: 7px;
   background: white;
-  color: #426f69;
-}
-.studio-private-badge {
-  border: 1px solid #e8ddc6;
-  border-radius: 22px;
-  padding: 7px 12px;
-  color: #8d7957;
-  background: #faf7ef;
-  font-size: 11px;
+  color: #24498a;
 }
 .studio-menu {
   display: none;
@@ -300,7 +331,7 @@ main > section {
 }
 .studio-shell .studio-page li {
   border-color: var(--studio-line);
-  box-shadow: 0 2px 6px #23352b03;
+  box-shadow: 0 2px 6px #31313103;
 }
 .studio-shell .studio-page h2 {
   font-size: 19px;
@@ -312,7 +343,7 @@ main > section {
 .studio-project-cover {
   height: 126px;
   border-radius: 9px;
-  background: linear-gradient(135deg, #d9dfd7, #ebe6d9);
+  background: linear-gradient(135deg, #dddddd, #e6e6e6);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -320,7 +351,7 @@ main > section {
   gap: 8px;
   margin-bottom: 22px;
   text-decoration: none;
-  color: #536c60;
+  color: #586783;
 }
 .studio-project-cover > span {
   font-size: 34px;
@@ -358,7 +389,7 @@ main > section {
 }
 .studio-shell button:focus-visible,
 .studio-shell a:focus-visible {
-  outline: 3px solid #8cb2a5;
+  outline: 3px solid #9babc9;
   outline-offset: 3px;
 }
 .studio-settings {
@@ -431,10 +462,7 @@ main > section {
     border: 0;
     background: transparent;
     font-size: 18px;
-    color: #426f69;
-  }
-  .studio-private-badge {
-    display: none;
+    color: #24498a;
   }
   .studio-shell .studio-page {
     padding: 24px 18px 40px;
@@ -518,21 +546,21 @@ main > section {
   }
 }
 .studio-shell button.bg-stone-900 {
-  background: #426f69;
+  background: #24498a;
 }
 .studio-shell button.bg-stone-900:hover:not(:disabled) {
-  background: #355b56;
+  background: #3a5485;
 }
 .studio-shell
   input:not([type='checkbox']):not([type='radio']):not([type='range']),
 .studio-shell textarea,
 .studio-shell select {
-  border-color: #dedfd8;
+  border-color: #dedede;
   border-radius: 8px;
   background: #fff;
 }
 .studio-shell button.border {
-  border-color: #dedfd8;
+  border-color: #dedede;
 }
 .studio-shell .studio-album-card > div > button {
   font-size: 12px;
@@ -578,8 +606,8 @@ main > section {
   width: 64px;
   height: 64px;
   border-radius: 16px;
-  background: #e9efec;
-  color: #426f69;
+  background: #eeeeee;
+  color: #24498a;
 }
 .studio-account-avatar svg {
   width: 40px;
@@ -598,9 +626,9 @@ main > section {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border: 1px solid #e6e5e0;
+  border: 1px solid #e5e5e5;
   border-radius: 999px;
-  color: #354640;
+  color: #424242;
   font-size: 12px;
 }
 .studio-account-linked svg {
@@ -610,7 +638,7 @@ main > section {
 .studio-account-provider-id {
   display: block;
   margin-top: 3px;
-  color: #7c8580;
+  color: #838383;
   font-size: 11px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -627,7 +655,7 @@ main > section {
 .studio-account-card {
   margin-top: 24px;
   padding: 26px;
-  border: 1px solid #e6e5e0;
+  border: 1px solid #e5e5e5;
   border-radius: 12px;
   background: white;
 }
@@ -642,7 +670,7 @@ main > section {
 .studio-account-identity small,
 .studio-account-identity p {
   font-size: 12px;
-  color: #7c8580;
+  color: #838383;
   overflow-wrap: anywhere;
 }
 .studio-account-card dl {
@@ -653,11 +681,11 @@ main > section {
   justify-content: space-between;
   gap: 20px;
   padding: 14px 0;
-  border-top: 1px solid #e6e5e0;
+  border-top: 1px solid #e5e5e5;
   font-size: 13px;
 }
 .studio-account-card dt {
-  color: #7c8580;
+  color: #838383;
 }
 .studio-account-providers {
   margin: 20px 0 0;
@@ -670,7 +698,7 @@ main > section {
   justify-content: space-between;
   gap: 20px;
   padding: 14px 0;
-  border-top: 1px solid #e6e5e0;
+  border-top: 1px solid #e5e5e5;
 }
 .studio-account-provider-name,
 .studio-account-provider-action {
@@ -694,10 +722,10 @@ main > section {
 .studio-account-provider-status,
 .studio-account-provider-hint {
   font-size: 12px;
-  color: #7c8580;
+  color: #838383;
 }
 .studio-account-provider-status.is-linked {
-  color: #426f69;
+  color: #24498a;
 }
 .studio-account-freshness,
 .studio-account-notice {
@@ -708,23 +736,23 @@ main > section {
   line-height: 1.6;
 }
 .studio-account-freshness {
-  background: #fff8e8;
+  background: #f8f8f8;
   color: #765b1a;
 }
 .studio-account-notice.is-success {
-  background: #eef5f1;
-  color: #426f69;
+  background: #edf5ef;
+  color: var(--kp-success);
 }
 .studio-account-notice.is-error {
-  background: #fff0ed;
+  background: #f3f3f3;
   color: #8a3d35;
 }
 .studio-account-button {
   min-height: 44px;
   padding: 8px 16px;
-  border: 1px solid #426f69;
+  border: 1px solid #24498a;
   border-radius: 8px;
-  background: #426f69;
+  background: #24498a;
   color: white;
   font: inherit;
   font-size: 13px;
@@ -732,10 +760,10 @@ main > section {
 }
 .studio-account-button.is-secondary {
   background: white;
-  color: #426f69;
+  color: #24498a;
 }
 .studio-account-button:hover:not(:disabled) {
-  background: #345a55;
+  background: #385384;
   color: white;
 }
 .studio-account-button:focus-visible {
@@ -749,7 +777,7 @@ main > section {
 .studio-account-note {
   font-size: 12px;
   line-height: 1.8;
-  color: #7c8580;
+  color: #838383;
   margin-top: 18px;
 }
 @media (max-width: 600px) {
@@ -777,14 +805,14 @@ main > section {
   overflow: auto;
   margin: auto;
   padding: 22px;
-  border: 1px solid #e6e5e0;
+  border: 1px solid #e5e5e5;
   border-radius: 16px;
-  background: #f6f5f2;
-  color: #292c2a;
-  box-shadow: 0 26px 80px #0c1d1647;
+  background: #f5f5f5;
+  color: #2b2b2b;
+  box-shadow: 0 26px 80px #1a1a1a47;
 }
 .studio-create-dialog::backdrop {
-  background: #12251ec2;
+  background: #212121c2;
   backdrop-filter: blur(3px);
 }
 .studio-create-dialog > header {
@@ -797,7 +825,7 @@ main > section {
   width: 40px;
   height: 40px;
   font-size: 24px;
-  border: 1px solid #dedfd8;
+  border: 1px solid #dedede;
   border-radius: 8px;
   background: white;
 }
@@ -808,14 +836,14 @@ main > section {
   padding: 12px 0;
 }
 .studio-create-dialog button.bg-stone-900 {
-  background: #426f69;
+  background: #24498a;
 }
 .studio-create-dialog input {
-  border-color: #dedfd8;
+  border-color: #dedede;
   border-radius: 8px;
 }
 .studio-create-dialog:focus-visible {
-  outline: 3px solid #8cb2a5;
+  outline: 3px solid #9babc9;
   outline-offset: 2px;
 }
 .studio-profile-logo {
@@ -856,5 +884,5 @@ main > section {
 }
 .studio-shell input[type='range'],
 .guest-studio input[type='range'] {
-  accent-color: #426f69;
+  accent-color: #24498a;
 }

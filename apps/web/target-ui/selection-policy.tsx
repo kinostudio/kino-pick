@@ -721,7 +721,7 @@ export function AlbumSelectionPolicy({ albumId }: { albumId: string }) {
           <div className="flex flex-wrap items-center gap-3 border-t border-stone-200 pt-4">
             <button
               type="button"
-              className="min-h-11 rounded bg-stone-900 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-11 rounded bg-brand px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
               disabled={saveDisabled}
               onClick={openConfirm}
             >
@@ -775,7 +775,7 @@ export function AlbumSelectionPolicy({ albumId }: { albumId: string }) {
               </button>
               <button
                 type="button"
-                className="min-h-11 rounded bg-stone-900 px-4 py-2 text-sm font-medium text-white"
+                className="min-h-11 rounded bg-brand px-4 py-2 text-sm font-medium text-white"
                 onClick={confirmChange}
               >
                 確認套用政策

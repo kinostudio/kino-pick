@@ -18,6 +18,7 @@ import {
 import { ownerAnnotationAuthoringCapabilitiesSchema } from '../../../packages/contracts/src/owner-annotation-authoring.ts';
 import { ownerAnnotationProcessingCapabilitiesSchema } from '../../../packages/contracts/src/annotation-processing.ts';
 import { ANNOTATION_COORDINATE_SCALE } from '../../../packages/contracts/src/annotation-geometry';
+import type { OwnerMarkerAnnotations } from './lightbox-comment-markers';
 import {
   getOwnerAnnotationJournalSnapshot,
   readOwnerAnnotationJournal,
@@ -161,6 +162,8 @@ type Props = {
   onPendingChange?: (pending: boolean) => void;
   onUnsavedChange?: (pending: boolean) => void;
   onUnauthorized?: (status: 401 | 403) => void;
+  onMarkerSnapshot?:
+    ((value: OwnerMarkerAnnotations | null) => void) | undefined;
 };
 export function OwnerAnnotationsPanel({
   albumId,
@@ -174,6 +177,7 @@ export function OwnerAnnotationsPanel({
   onPendingChange,
   onUnsavedChange,
   onUnauthorized,
+  onMarkerSnapshot,
 }: Props) {
   const [phase, setPhase] = useState<
     'loading' | 'disabled' | 'ready' | 'error'
@@ -240,6 +244,32 @@ export function OwnerAnnotationsPanel({
   const lastActor = useRef<string | null>(null);
   const onPendingChangeRef = useRef(onPendingChange);
   const onUnauthorizedRef = useRef(onUnauthorized);
+  useEffect(() => {
+    if (!onMarkerSnapshot) return;
+    onMarkerSnapshot(
+      phase === 'ready' &&
+        panelVisible &&
+        actor &&
+        inviteId &&
+        versionId &&
+        !readLoading &&
+        !error
+        ? { actorId: actor, inviteId, photoId, versionId, items }
+        : null,
+    );
+    return () => onMarkerSnapshot(null);
+  }, [
+    onMarkerSnapshot,
+    phase,
+    panelVisible,
+    actor,
+    inviteId,
+    photoId,
+    versionId,
+    items,
+    readLoading,
+    error,
+  ]);
   const valid = useCallback(
     (owner: string, gen: number) =>
       mounted.current &&

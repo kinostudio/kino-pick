@@ -89,7 +89,7 @@ try {
     ),
   );
   console.log(
-    'passed: native Owner workspace/project/album flow, sliding tabs, URL/back/reload, 375px and reduced-motion',
+    'passed: native Owner workspace/project/album flow, album switcher, URL/back/reload, 375px and reduced-motion',
   );
 } finally {
   await mf.dispose();

@@ -128,7 +128,7 @@ async function ensureFeedbackBrowserPhotos(db, albumId) {
     )
     .bind(albumId)
     .first();
-  const extraCount = Math.max(0, 25 - countRow.n);
+  const extraCount = Math.max(0, 49 - countRow.n);
   const statements = [];
   for (let index = 0; index < extraCount; index += 1) {
     const photoId = randomUUID();
@@ -193,7 +193,7 @@ async function ensureFeedbackBrowserPhotos(db, albumId) {
     );
   }
   if (statements.length > 0) await db.batch(statements);
-  return Math.max(25, countRow.n);
+  return Number(countRow.n) + extraCount;
 }
 
 function createFeedbackBrowser({
@@ -206,6 +206,7 @@ function createFeedbackBrowser({
   cookieValue,
   cookieSecure,
   dropFirstRatingResponse = false,
+  failThirdGalleryPage = false,
 }) {
   return (async () => {
     const context = await browser.newContext({
@@ -231,6 +232,7 @@ function createFeedbackBrowser({
       ratingMutations: [],
       favoriteMutations: [],
       galleryPageSizes: [],
+      galleryPhotoIds: [],
       guestId: null,
       droppedRatingResponse: false,
     };
@@ -242,6 +244,20 @@ function createFeedbackBrowser({
       const incoming = route.request();
       const url = new URL(incoming.url());
       const method = incoming.method();
+      if (
+        failThirdGalleryPage &&
+        method === 'GET' &&
+        url.pathname === '/api/guest/albums/' + albumId + '/photos' &&
+        observations.galleryPageSizes.length === 2
+      ) {
+        failThirdGalleryPage = false;
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: { code: 'SERVICE_UNAVAILABLE' } }),
+        });
+        return;
+      }
       const headers = await incoming.allHeaders();
       headers['cf-connecting-ip'] = address;
       const init = { method, headers, redirect: 'manual' };
@@ -282,6 +298,9 @@ function createFeedbackBrowser({
         const pageData = readJsonBody();
         if (pageData?.photos) {
           observations.galleryPageSizes.push(pageData.photos.length);
+          observations.galleryPhotoIds.push(
+            ...pageData.photos.map((photo) => photo.id),
+          );
         }
       }
       if (
@@ -382,12 +401,24 @@ function createFeedbackBrowser({
   })();
 }
 
-function assertInitialReads(observations, { canRate, canFavorite }) {
-  assert.equal(observations.capabilitiesReads, 1);
+function assertInitialReads(
+  observations,
+  { canRate, canFavorite, readsPerLoad },
+) {
+  // React may commit more than one gallery page together. Every actual
+  // hydration still checks capabilities and access, with no duplicate photo reads.
+  const hydrations = observations.capabilitiesReads;
+  assert.ok(
+    hydrations >= (canRate && canFavorite ? 2 : 1) &&
+      hydrations <= readsPerLoad,
+  );
   // Feedback, downloads, expiry and background activity independently verify access.
-  assert.equal(observations.accessReads, 4);
-  assert.equal(observations.ratingBatches.length, canRate ? 1 : 0);
-  assert.equal(observations.favoriteBatches.length, canFavorite ? 1 : 0);
+  assert.equal(observations.accessReads, 3 + hydrations);
+  assert.equal(observations.ratingBatches.length, canRate ? readsPerLoad : 0);
+  assert.equal(
+    observations.favoriteBatches.length,
+    canFavorite ? readsPerLoad : 0,
+  );
   for (const batch of observations.ratingBatches) {
     assert.ok(batch.length >= 1 && batch.length <= 24);
     assert.equal(new Set(batch).size, batch.length);
@@ -395,6 +426,22 @@ function assertInitialReads(observations, { canRate, canFavorite }) {
   for (const batch of observations.favoriteBatches) {
     assert.ok(batch.length >= 1 && batch.length <= 24);
     assert.equal(new Set(batch).size, batch.length);
+  }
+  for (const [enabled, batches] of [
+    [canRate, observations.ratingBatches],
+    [canFavorite, observations.favoriteBatches],
+  ]) {
+    const ids = batches.flat();
+    assert.deepEqual(
+      new Set(ids),
+      enabled ? new Set(observations.galleryPhotoIds) : new Set(),
+      'Every displayed photo is hydrated when permitted',
+    );
+    assert.equal(
+      new Set(ids).size,
+      ids.length,
+      'Loaded photos are not read again on append',
+    );
   }
 }
 
@@ -448,6 +495,7 @@ async function runRightsScenario({
     cookieValue: guest.cookieValue,
     cookieSecure: guest.secure,
     dropFirstRatingResponse,
+    failThirdGalleryPage: canRate && canFavorite,
   });
 
   try {
@@ -460,8 +508,48 @@ async function runRightsScenario({
     const photoList = browserState.page.getByRole('list', {
       name: '相簿照片列表',
     });
-    await expect(photoList.locator('li')).toHaveCount(24);
-    assertInitialReads(browserState.observations, { canRate, canFavorite });
+    if (canRate && canFavorite) {
+      await expect(
+        browserState.page.getByText(/還有照片沒載入完/),
+      ).toBeVisible();
+      await expect(photoList.locator('li')).toHaveCount(48);
+      const secondPageCard = photoList.locator('li').nth(24);
+      await secondPageCard.hover();
+      await expect(
+        secondPageCard.getByRole('radio', { name: '4 星' }),
+      ).toBeEnabled();
+      await expect(
+        secondPageCard.getByRole('button', { name: '加入收藏' }),
+      ).toBeEnabled();
+      await browserState.page
+        .getByRole('alert')
+        .getByRole('button', { name: '重試', exact: true })
+        .click();
+      await browserState.page.waitForLoadState('networkidle');
+    }
+    await expect(photoList.locator('li')).toHaveCount(photoCount);
+    const readsPerLoad = Math.ceil(photoCount / 24);
+    // Page DOM commits before its asynchronous feedback hydration. Wait for
+    // the full authorized ID coverage rather than the previous page's idle state.
+    await expect
+      .poll(() => browserState.observations.ratingBatches.flat().length)
+      .toBe(canRate ? photoCount : 0);
+    await expect
+      .poll(() => browserState.observations.favoriteBatches.flat().length)
+      .toBe(canFavorite ? photoCount : 0);
+    const lastCard = photoList.locator('li').last();
+    await lastCard.hover();
+    if (canRate)
+      await expect(lastCard.getByRole('radio', { name: '4 星' })).toBeEnabled();
+    if (canFavorite)
+      await expect(
+        lastCard.getByRole('button', { name: '加入收藏' }),
+      ).toBeEnabled();
+    assertInitialReads(browserState.observations, {
+      canRate,
+      canFavorite,
+      readsPerLoad,
+    });
     assert.equal(browserState.observations.galleryPageSizes[0], 24);
     await expect(
       browserState.page.getByText(
@@ -543,59 +631,28 @@ async function runRightsScenario({
         .first();
       assert.equal(afterEvents.n, beforeEvents.n + 1);
 
-      const delayedRating = browserState.delayNextRatingResponse();
       const fourStars = firstCard.getByRole('radio', { name: '4 星' });
       await fourStars.click();
-      await delayedRating.responseReady;
-      const batchesBeforeDelayedNextPage =
-        browserState.observations.ratingBatches.length;
-      await browserState.page
-        .getByRole('button', { name: '載入下一頁照片' })
-        .click();
-      await expect(
-        browserState.page.getByText(/張照片 · 第 2 頁/),
-      ).toBeVisible();
-      await expect
-        .poll(() => browserState.observations.ratingBatches.length)
-        .toBe(batchesBeforeDelayedNextPage + 1);
-
-      const batchesBeforeReturnToDelayedPage =
-        browserState.observations.ratingBatches.length;
-      browserState.serveStaleNextRatingBatch();
-      await browserState.page
-        .getByRole('button', { name: '上一頁照片' })
-        .click();
-      await expect(
-        browserState.page.getByText('24 張照片 · 第 1 頁'),
-      ).toBeVisible();
-      await expect
-        .poll(() => browserState.observations.ratingBatches.length)
-        .toBe(batchesBeforeReturnToDelayedPage + 1);
-      await expect
-        .poll(() => browserState.observations.staleRatingBatches)
-        .toBe(1);
-      const returnedFirstCard = browserState.page
-        .getByRole('list', { name: '相簿照片列表' })
-        .locator('li')
-        .first();
-      await returnedFirstCard.hover();
-      const returnedFourStars = returnedFirstCard.getByRole('radio', {
-        name: '4 星',
-      });
-      await expect(returnedFourStars).not.toBeChecked();
-      await expect(returnedFourStars).toBeDisabled();
-
-      delayedRating.release();
-      await expect(returnedFourStars).toBeChecked();
-      await expect(returnedFourStars).toBeEnabled();
+      await expect(fourStars).toBeChecked();
 
       await firstCard.getByRole('button', { name: /檢視大圖/ }).click();
       const dialog = browserState.page.getByRole('dialog').last();
-      const feedbackTool = dialog
-        .locator('details.kino-lightbox-tool')
-        .filter({ hasText: '評星與收藏' });
-      await expect(feedbackTool).toHaveCount(1);
-      await feedbackTool.locator('summary').click();
+      const photoUrl = browserState.page.url();
+      assert.equal(new URL(photoUrl).searchParams.get('photoId'), row.id);
+      await browserState.page.goBack();
+      await expect(dialog).toHaveCount(0);
+      assert.equal(
+        new URL(browserState.page.url()).searchParams.get('photoId'),
+        null,
+      );
+      await browserState.page.goForward();
+      await expect(browserState.page).toHaveURL(photoUrl);
+      await expect(dialog).toBeVisible();
+      await expect(
+        dialog.getByRole('button', { name: '關閉預覽' }),
+      ).toBeFocused();
+      const feedbackTool = dialog.getByRole('group', { name: '訪客回饋' });
+      await expect(feedbackTool).toBeVisible();
       await expect(
         dialog.getByRole('radiogroup', { name: '評分' }).getByRole('radio', {
           name: '4 星',
@@ -610,12 +667,33 @@ async function runRightsScenario({
           .getByRole('radiogroup', { name: '評分' })
           .getByRole('radio', { name: '5 星' }),
       ).toBeChecked();
-      await dialog.getByRole('button', { name: '清除評分' }).click();
+      await expect(
+        dialog.getByRole('button', { name: '清除評分' }),
+      ).toHaveCount(0);
+      await expect(feedbackTool).toHaveAttribute('aria-busy', 'false');
+      await dialog
+        .getByRole('radiogroup', { name: '評分' })
+        .getByRole('radio', { name: '5 星' })
+        .click();
       await expect(
         dialog
           .getByRole('radiogroup', { name: '評分' })
           .getByRole('radio', { name: '5 星' }),
       ).not.toBeChecked();
+      await expect(feedbackTool).toHaveAttribute('aria-busy', 'false');
+      const lightboxFiveStars = feedbackTool.getByRole('radio', {
+        name: '5 星',
+      });
+      await lightboxFiveStars.focus();
+      await lightboxFiveStars.press('Space');
+      await expect(lightboxFiveStars).toBeChecked();
+      await expect(feedbackTool).toHaveAttribute('aria-busy', 'false');
+      await lightboxFiveStars.press('Space');
+      await expect(lightboxFiveStars).not.toBeChecked();
+      await expect(feedbackTool).toHaveAttribute('aria-busy', 'false');
+      await expect(dialog.getByRole('button', { name: '加入收藏' })).toHaveText(
+        '',
+      );
       await dialog.getByRole('button', { name: '加入收藏' }).click();
       await expect(
         dialog.getByRole('button', { name: '移除收藏' }),
@@ -670,10 +748,14 @@ async function runRightsScenario({
     await expect(
       browserState.page.getByRole('heading', { name: /Kino Pick.*相簿/ }),
     ).toBeVisible();
-    const reloadedFirstCard = browserState.page
-      .getByRole('list', { name: '相簿照片列表' })
-      .locator('li')
-      .first();
+    await expect(photoList.locator('li')).toHaveCount(photoCount);
+    await expect
+      .poll(() => browserState.observations.ratingBatches.length)
+      .toBe(countsBeforeReload.rating + (canRate ? readsPerLoad : 0));
+    await expect
+      .poll(() => browserState.observations.favoriteBatches.length)
+      .toBe(countsBeforeReload.favorite + (canFavorite ? readsPerLoad : 0));
+    const reloadedFirstCard = photoList.locator('li').first();
     await reloadedFirstCard.hover();
     if (canRate) {
       if (canFavorite) {
@@ -687,7 +769,7 @@ async function runRightsScenario({
       }
       assert.equal(
         browserState.observations.ratingBatches.length,
-        countsBeforeReload.rating + 1,
+        countsBeforeReload.rating + readsPerLoad,
       );
     }
     if (canFavorite) {
@@ -702,76 +784,10 @@ async function runRightsScenario({
       }
       assert.equal(
         browserState.observations.favoriteBatches.length,
-        countsBeforeReload.favorite + 1,
+        countsBeforeReload.favorite + readsPerLoad,
       );
     }
 
-    const countsBeforeNextPage = {
-      rating: browserState.observations.ratingBatches.length,
-      favorite: browserState.observations.favoriteBatches.length,
-    };
-    await browserState.page
-      .getByRole('button', { name: '載入下一頁照片' })
-      .click();
-    const secondPageSize = Math.min(24, photoCount - 24);
-    await expect(
-      browserState.page.getByText(secondPageSize + ' 張照片 · 第 2 頁'),
-    ).toBeVisible();
-    await expect(
-      browserState.page
-        .getByRole('list', { name: '相簿照片列表' })
-        .locator('li'),
-    ).toHaveCount(secondPageSize);
-    if (canRate) {
-      await expect
-        .poll(() => browserState.observations.ratingBatches.length)
-        .toBe(countsBeforeNextPage.rating + 1);
-      assert.equal(
-        browserState.observations.ratingBatches.at(-1)?.length,
-        secondPageSize,
-      );
-    }
-    if (canFavorite) {
-      await expect
-        .poll(() => browserState.observations.favoriteBatches.length)
-        .toBe(countsBeforeNextPage.favorite + 1);
-      assert.equal(
-        browserState.observations.favoriteBatches.at(-1)?.length,
-        secondPageSize,
-      );
-    }
-
-    const countsBeforePreviousPage = {
-      rating: browserState.observations.ratingBatches.length,
-      favorite: browserState.observations.favoriteBatches.length,
-    };
-    await browserState.page.getByRole('button', { name: '上一頁照片' }).click();
-    await expect(
-      browserState.page.getByText('24 張照片 · 第 1 頁'),
-    ).toBeVisible();
-    if (canRate) {
-      await expect
-        .poll(() => browserState.observations.ratingBatches.length)
-        .toBe(countsBeforePreviousPage.rating + 1);
-    }
-    if (canFavorite) {
-      await expect
-        .poll(() => browserState.observations.favoriteBatches.length)
-        .toBe(countsBeforePreviousPage.favorite + 1);
-    }
-    if (canRate && canFavorite) {
-      const firstCardAfterPaging = browserState.page
-        .getByRole('list', { name: '相簿照片列表' })
-        .locator('li')
-        .first();
-      await firstCardAfterPaging.hover();
-      await expect(
-        firstCardAfterPaging.getByRole('radio', { name: '2 星' }),
-      ).toBeChecked();
-      await expect(
-        firstCardAfterPaging.getByRole('button', { name: '移除收藏' }),
-      ).toHaveAttribute('aria-pressed', 'true');
-    }
     await assertNoMobileOverflow(browserState.page);
   } finally {
     await browserState.context.close();
@@ -863,7 +879,17 @@ export async function runGuestFeedbackBrowserChecks({
       await expect(
         disabledState.page.getByRole('heading', { name: /Kino Pick.*相簿/ }),
       ).toBeVisible();
-      assert.equal(disabledState.observations.capabilitiesReads, 1);
+      await expect(
+        disabledState.page
+          .getByRole('list', { name: '相簿照片列表' })
+          .locator('li'),
+      ).toHaveCount(photoCount);
+      // 分頁時仍驗證能力，停用時不讀評分或收藏。
+      assert.ok(
+        disabledState.observations.capabilitiesReads >= 1 &&
+          disabledState.observations.capabilitiesReads <=
+            Math.ceil(photoCount / 24),
+      );
       assert.equal(disabledState.observations.ratingBatches.length, 0);
       assert.equal(disabledState.observations.favoriteBatches.length, 0);
       const firstCard = disabledState.page

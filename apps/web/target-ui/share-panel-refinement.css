@@ -28,15 +28,15 @@
   padding: 0.65rem 0.7rem;
 }
 .share-invite-mode-grid label:has(input:checked) {
-  border-color: #638d77;
-  background: #edf5ef;
-  box-shadow: inset 0 0 0 1px rgb(76 120 102 / 24%);
+  border-color: #7085ab;
+  background: #f3f3f3;
+  box-shadow: inset 0 0 0 1px rgb(82 111 165 / 24%);
 }
 .share-invite-permission-subset,
 .share-invite-advanced {
   border-radius: 10px;
   padding: 0.75rem !important;
-  background: #f7f9f6;
+  background: #f8f8f8;
 }
 .share-invite-permission-subset li > label,
 .share-invite-advanced li > label {
@@ -48,9 +48,9 @@
 }
 .share-invite-permission-subset li > label:has(input:checked),
 .share-invite-advanced li > label:has(input:checked) {
-  border-color: #c6d8ca;
-  background: #edf5ef;
-  box-shadow: inset 0 0 0 1px rgb(76 120 102 / 12%);
+  border-color: #d3d3d3;
+  background: #f3f3f3;
+  box-shadow: inset 0 0 0 1px rgb(82 111 165 / 12%);
 }
 .share-invite-expiry-grid {
   gap: 1rem;
@@ -73,7 +73,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 0.35rem 0.75rem;
-  border-top: 1px solid #e9e1d2;
+  border-top: 1px solid #e2e2e2;
   padding-top: 0.8rem;
 }
 .share-invite-secret li > :is(p, a) {
@@ -89,11 +89,11 @@
   width: 100%;
   min-height: 2.6rem;
   justify-content: center;
-  border: 1px solid #d8e2d9;
+  border: 1px solid #dfdfdf;
   border-radius: 8px;
   padding: 0.4rem 0.7rem;
   background: #fff;
-  color: #345b4b;
+  color: #385385;
 }
 .share-invite-secret li > details > summary {
   display: inline-flex;

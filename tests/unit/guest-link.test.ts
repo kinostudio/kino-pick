@@ -48,6 +48,12 @@ describe('password-inclusive share fragments', () => {
     expect(() => appendGuestLinkPassword(base + '&other=1', '12345')).toThrow();
     expect(() =>
       appendGuestLinkPassword(
+        base.replace(/albums\/[^/]+/, 'albums/a1'),
+        '12345',
+      ),
+    ).toThrow();
+    expect(() =>
+      appendGuestLinkPassword(
         base.replace('/enter#', '/enter?password=00007#'),
         '12345',
       ),

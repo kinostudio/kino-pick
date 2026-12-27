@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { z } from 'zod';
 import { photoDisplayName } from './photo-filename';
+import type { OwnerMarkerComments } from './lightbox-comment-markers';
 import { guestCommentBodySchema } from '../../../packages/contracts/src/guest-comments';
 import {
   invitePageSchema,
@@ -379,6 +380,7 @@ export type OwnerCommentsPanelProps = {
   currentVersionId: string;
   filename: string;
   onPendingChange?: (pending: boolean) => void;
+  onMarkerSnapshot?: ((value: OwnerMarkerComments | null) => void) | undefined;
 };
 
 export function OwnerCommentsPanel({
@@ -388,6 +390,7 @@ export function OwnerCommentsPanel({
   currentVersionId,
   filename,
   onPendingChange,
+  onMarkerSnapshot,
 }: OwnerCommentsPanelProps) {
   const [feature, setFeature] = useState<
     'loading' | 'disabled' | 'enabled' | 'error'
@@ -440,6 +443,41 @@ export function OwnerCommentsPanel({
   const threadItemsRef = useRef(threadItems);
   const inviteRef = useRef(selectedInviteId);
   const versionRef = useRef(selectedVersionId);
+
+  useEffect(() => {
+    if (!onMarkerSnapshot) return;
+    onMarkerSnapshot(
+      feature === 'enabled' &&
+        visible &&
+        owner &&
+        selectedInviteId &&
+        selectedVersionId &&
+        !threadLoading &&
+        !threadError &&
+        !threadNeedsReload
+        ? {
+            actorId: owner.actor.id,
+            inviteId: selectedInviteId,
+            photoId,
+            versionId: selectedVersionId,
+            items: threadItems,
+          }
+        : null,
+    );
+    return () => onMarkerSnapshot(null);
+  }, [
+    onMarkerSnapshot,
+    feature,
+    visible,
+    owner,
+    selectedInviteId,
+    photoId,
+    selectedVersionId,
+    threadItems,
+    threadLoading,
+    threadError,
+    threadNeedsReload,
+  ]);
 
   useEffect(() => {
     onPendingChangeRef.current = onPendingChange;
@@ -961,6 +999,7 @@ export function OwnerCommentsPanel({
   };
 
   const chooseVersion = (versionId: string) => {
+    if (versionId === versionRef.current) return;
     uiGeneration.current += 1;
     threadSequence.current += 1;
     setSelectedVersionId(versionId);
@@ -2161,6 +2200,8 @@ export function OwnerCommentsPanel({
                 return (
                   <li
                     key={item.commentId}
+                    data-testid={'owner-comment-item-' + item.commentId}
+                    tabIndex={-1}
                     className="min-w-0 rounded-lg border border-stone-300 bg-white p-3"
                   >
                     <article
@@ -2337,7 +2378,7 @@ export function OwnerCommentsPanel({
                           <button
                             type="submit"
                             disabled={writesLocked || !editorBody.trim()}
-                            className="min-h-11 rounded-md border border-stone-800 bg-stone-800 px-3 py-2 text-sm font-semibold text-white hover:bg-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="min-h-11 rounded-md border border-stone-800 bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {editor?.kind === 'reply' ? '送出回覆' : '儲存回覆'}
                           </button>

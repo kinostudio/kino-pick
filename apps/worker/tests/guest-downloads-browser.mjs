@@ -101,6 +101,11 @@ export async function guestDownloadsBrowserCheck({
       { waitUntil: 'networkidle' },
     );
 
+    // 可瀏覽照片的訪客要先打開下載區；僅下載的頁面直接顯示。
+    const downloadToggle = page.locator(
+      'button.guest-hero-button[aria-label="下載"]',
+    );
+    if (await downloadToggle.count()) await downloadToggle.click();
     const panel = page.getByTestId('guest-downloads-panel');
     await expect(panel).toBeVisible();
     const photo = page.getByTestId('guest-download-photo').first();

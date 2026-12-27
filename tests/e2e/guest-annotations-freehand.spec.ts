@@ -696,9 +696,13 @@ test('Guest lightbox keeps keyboard freehand on the selected main photo', async 
     exact: true,
   });
   await expect(title).toBeVisible();
+  const feedbackTab = dialog
+    .getByRole('group', { name: '照片操作' })
+    .getByRole('button', { name: '留言', exact: true });
+  if ((await feedbackTab.getAttribute('aria-pressed')) !== 'true')
+    await feedbackTab.click();
   const feedback = dialog.locator('summary').filter({ hasText: '留言與註記' });
-  if ((await feedback.locator('..').getAttribute('open')) === null)
-    await feedback.click();
+  await expect(feedback.locator('..')).toHaveAttribute('open', '');
   await dialog.locator('summary').filter({ hasText: '圈選或手繪' }).click();
   await page.getByTestId('annotation-tool-freehand').click();
   await expect(page.getByTestId('annotation-zoom')).toBeEnabled();

@@ -1561,7 +1561,7 @@ export function GuestVersionApprovalsPanel({
     return (
       <section
         data-testid="version-approvals-guest"
-        className="min-w-0 rounded-lg border border-white/15 bg-stone-900 p-4 text-white"
+        className="min-w-0 rounded-lg border border-white/15 bg-brand p-4 text-white"
         aria-labelledby={headingId}
       >
         <h3 id={headingId} className="text-base font-semibold">
@@ -1586,7 +1586,7 @@ export function GuestVersionApprovalsPanel({
   return (
     <section
       data-testid="version-approvals-guest"
-      className="min-w-0 space-y-3 rounded-lg border border-white/15 bg-stone-900 p-4 text-white"
+      className="min-w-0 space-y-3 rounded-lg border border-white/15 bg-brand p-4 text-white"
       aria-labelledby={headingId}
     >
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">

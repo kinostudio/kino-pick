@@ -215,6 +215,23 @@ async function projectAndAlbumNames(db, albumId) {
   };
 }
 
+function versionCard(panel, versionNo) {
+  const heading = panel.getByRole('button', {
+    name: new RegExp(`^V${versionNo}(?:\\s|$)`),
+  });
+  return heading.locator('..');
+}
+
+async function openVersionCard(panel, versionNo) {
+  const card = versionCard(panel, versionNo);
+  await expect(card).toHaveCount(1);
+  const heading = card.locator('.kino-version-card-heading');
+  if ((await heading.getAttribute('aria-expanded')) !== 'true')
+    await heading.click();
+  await expect(heading).toHaveAttribute('aria-expanded', 'true');
+  return card;
+}
+
 async function openPhoto({
   page,
   base,
@@ -263,8 +280,8 @@ async function openPhoto({
     }),
   ).toHaveText(photoDisplayName(filename));
   await dialog
-    .locator('summary')
-    .filter({ hasText: /^版本$/u })
+    .getByRole('group', { name: '照片操作' })
+    .getByRole('button', { name: '版本', exact: true })
     .click();
   await expect(
     dialog.getByRole('button', { name: '關閉', exact: true }),
@@ -414,7 +431,7 @@ export async function runPhotoVersionHeadsBrowserChecks({
       const dialog = page.getByRole('dialog');
       const panel = page.locator('section[aria-label="照片版本管理"]');
       await expect(
-        panel.getByRole('heading', { name: '版本紀錄' }),
+        panel.getByRole('heading', { name: '所有版本' }),
       ).toBeVisible();
       await expect
         .poll(() => observations.versionReads.length)
@@ -466,12 +483,8 @@ export async function runPhotoVersionHeadsBrowserChecks({
       await expect
         .poll(() => observations.versionReads.length)
         .toBeGreaterThan(1);
-      await expect(
-        panel.getByRole('heading', { name: '第 1 版', exact: true }),
-      ).toBeVisible();
-      await expect(
-        panel.getByRole('heading', { name: '第 2 版', exact: true }),
-      ).toBeVisible();
+      await expect(versionCard(panel, 1)).toBeVisible();
+      await expect(versionCard(panel, 2)).toBeVisible();
       const secondVersionRead = observations.versionReads.find(
         (entry) =>
           entry.status === 200 &&
@@ -508,19 +521,13 @@ export async function runPhotoVersionHeadsBrowserChecks({
         assert.ok(item?.previewUrl);
       }
 
-      const version1Heading = panel.getByRole('heading', {
-        name: '第 1 版',
-        exact: true,
-      });
-      const version1Card = version1Heading.locator('xpath=../../../..');
-      await expect(version1Card.locator('img')).toBeVisible();
-      const version2Heading = panel.getByRole('heading', {
-        name: '第 2 版',
-        exact: true,
-      });
-      const version2Card = version2Heading.locator('xpath=../../../..');
+      const version1Card = await openVersionCard(panel, 1);
       await expect(
-        version2Card.getByText('目前使用', { exact: true }),
+        version1Card.getByRole('img', { name: '第 1 版預覽' }),
+      ).toBeVisible();
+      const version2Card = versionCard(panel, 2);
+      await expect(
+        version2Card.getByText('目前版本', { exact: true }),
       ).toBeVisible();
       await expect(
         panel.getByRole('button', { name: /上傳|比較/ }),
@@ -581,6 +588,8 @@ export async function runPhotoVersionHeadsBrowserChecks({
           const selectedBounds = selected?.getBoundingClientRect();
           return {
             noOverlap: stageBounds.bottom <= railBounds.top + 1,
+            railInDialog:
+              railBounds.bottom <= dialog.getBoundingClientRect().bottom + 1,
             rail: {
               top: railBounds.top,
               bottom: railBounds.bottom,
@@ -628,65 +637,86 @@ export async function runPhotoVersionHeadsBrowserChecks({
           label + ' keeps selection visible',
         );
       };
-      const assertFoldedRail = (folded, fullHeight, label) => {
-        assert.ok(
-          folded.rail.height / fullHeight > 0.3 &&
-            folded.rail.height / fullHeight < 0.37,
-          label + ' folded rail height is about one third of the full rail',
-        );
-        assertRailLayout(folded, label);
-        assert.equal(folded.selectedBorder, 'rgb(226, 161, 74)');
-      };
-
-      const initialNarrowRail = await inspectRail();
-      assertRailLayout(initialNarrowRail, 'The initial 375px filmstrip');
-      await page.setViewportSize({ width: 1280, height: 812 });
-      await expect
-        .poll(async () => (await inspectRail()).thumbnailsFit)
-        .toBe(true);
-      await dialog.locator('.kino-photo-detail-header').hover();
-      await expect(thumbnailRail).toHaveCSS('opacity', '0.62');
-      const foldedRail = await inspectRail();
-      assertRailLayout(foldedRail, 'The 1280px folded filmstrip');
-      assert.equal(foldedRail.selectedBorder, 'rgb(226, 161, 74)');
-      await thumbnailRail.hover({ position: { x: 20, y: 2 } });
-      await expect(thumbnailRail).toHaveCSS('opacity', '1');
-      const expandedRail = await inspectRail();
-      assertRailLayout(expandedRail, 'The 1280px expanded filmstrip');
-      assert.ok(expandedRail.rail.height > foldedRail.rail.height * 2.8);
-      assert.ok(expandedRail.stage.height < foldedRail.stage.height - 1);
-      assert.ok(
-        expandedRail.thumbnailCount >= initialNarrowRail.thumbnailCount,
-      );
-      await expect(tools).toBeVisible();
+      // The approved filmstrip is responsive and explicit. Pointer motion may
+      // highlight thumbnails but must never resize the photo or the rail.
+      const railToggle = dialog.locator('.kino-filmstrip-toggle');
+      const detailsClose = dialog.getByRole('button', {
+        name: '收起詳細',
+        exact: true,
+      });
+      if (await detailsClose.isVisible()) await detailsClose.click();
       await page.setViewportSize({ width: 375, height: 812 });
+      await expect(railToggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(thumbnailRail).toBeHidden();
+      await page.setViewportSize({ width: 1280, height: 812 });
+      await expect(railToggle).toHaveAttribute('aria-expanded', 'true');
+      await expect(thumbnailRail).toBeVisible();
       await expect
         .poll(async () => (await inspectRail()).thumbnailsFit)
         .toBe(true);
-      await thumbnailRail.hover({ position: { x: 20, y: 2 } });
-      await expect(thumbnailRail).toHaveCSS('opacity', '1');
-      const expandedNarrowRail = await inspectRail();
-      assertRailLayout(expandedNarrowRail, 'The 375px expanded filmstrip');
+      const desktopRail = await inspectRail();
+      assertRailLayout(desktopRail, 'desktop default filmstrip');
+      assert.equal(desktopRail.selectedBorder, 'rgb(255, 214, 92)');
+      await thumbnailRail.hover({ position: { x: 20, y: 10 } });
       await dialog.locator('.kino-photo-detail-header').hover();
-      await expect(thumbnailRail).toHaveCSS('opacity', '0.62');
-      const foldedNarrowRail = await inspectRail();
-      assertFoldedRail(
-        foldedNarrowRail,
-        expandedNarrowRail.rail.height,
-        'The 375px filmstrip',
+      const afterHover = await inspectRail();
+      assert.equal(afterHover.rail.height, desktopRail.rail.height);
+      assert.equal(afterHover.stage.height, desktopRail.stage.height);
+      await railToggle.click();
+      await expect(thumbnailRail).toBeHidden();
+      const visibleFocusables = dialog.locator(
+        'button:not([disabled]):visible, a[href]:visible, input:not([disabled]):visible, select:not([disabled]):visible, textarea:not([disabled]):visible, [tabindex="0"]:visible',
+      );
+      const firstFocusable = visibleFocusables.first();
+      const lastFocusable = visibleFocusables.last();
+      await lastFocusable.focus();
+      await page.keyboard.press('Tab');
+      await expect(firstFocusable).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(lastFocusable).toBeFocused();
+      const collapsedStage = await dialog
+        .locator('.kino-photo-detail-stage')
+        .boundingBox();
+      assert.ok(
+        collapsedStage.height > desktopRail.stage.height,
+        'Explicit collapse gives the main image more space',
+      );
+      await railToggle.click();
+      await expect(thumbnailRail).toBeVisible();
+      await page.setViewportSize({ width: 375, height: 812 });
+      await expect(railToggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(thumbnailRail).toBeHidden();
+      const mobileCollapsedStage = await dialog
+        .locator('.kino-photo-detail-stage')
+        .boundingBox();
+      await railToggle.click();
+      await expect(thumbnailRail).toBeVisible();
+      await expect
+        .poll(async () => {
+          const layout = await inspectRail();
+          return (
+            layout.thumbnailsFit &&
+            layout.railInDialog &&
+            layout.stage.height < mobileCollapsedStage.height
+          );
+        })
+        .toBe(true);
+      const expandedNarrowRail = await inspectRail();
+      assertRailLayout(expandedNarrowRail, 'mobile expanded filmstrip');
+      assert.ok(
+        expandedNarrowRail.rail.height >= 44,
+        'The phone shows full reachable thumbnails, not a clipped strip',
       );
       const selectedThumbnail = thumbnailRail.locator(
         'button[aria-current="true"]',
       );
-      await selectedThumbnail.click({ position: { x: 20, y: 2 } });
+      await selectedThumbnail.click();
       await dialog.locator('.kino-photo-detail-header').hover();
-      await expect(thumbnailRail).toHaveCSS('opacity', '0.62');
-      await expect(thumbnailRail).toHaveCSS('outline-style', 'none');
+      await expect(thumbnailRail).toBeVisible();
       const clickThenLeave = await inspectRail();
-      assertFoldedRail(
-        clickThenLeave,
-        expandedNarrowRail.rail.height,
-        'A pointer-focused thumbnail folds after the pointer leaves',
+      assert.equal(
+        clickThenLeave.stage.height,
+        expandedNarrowRail.stage.height,
       );
       await page.keyboard.press('Shift+Tab');
       await page.keyboard.press('Tab');
@@ -694,13 +724,20 @@ export async function runPhotoVersionHeadsBrowserChecks({
       await expect(thumbnailRail.locator('button:focus-visible')).toHaveCount(
         1,
       );
-      await expect(thumbnailRail).toHaveCSS('outline-style', 'solid');
+      assertRailLayout(await inspectRail(), 'keyboard-focused filmstrip');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       await expect(thumbnailRail).toHaveCSS('opacity', '1');
-      const keyboardFocusedRail = await inspectRail();
-      assertRailLayout(keyboardFocusedRail, 'The keyboard-focused filmstrip');
-      assert.ok(
-        keyboardFocusedRail.stage.height < clickThenLeave.stage.height - 1,
+      assert.equal(
+        await thumbnailRail.evaluate(
+          (element) => getComputedStyle(element).transitionDuration,
+        ),
+        '0s',
       );
+      await dialog
+        .getByRole('group', { name: '照片操作' })
+        .getByRole('button', { name: '版本', exact: true })
+        .click();
+      await expect(tools).toBeVisible();
       assert.equal(await closeButton.isEnabled(), true);
       const navigationBefore = [
         await previousButton.isEnabled(),
@@ -711,6 +748,7 @@ export async function runPhotoVersionHeadsBrowserChecks({
         'The ready neighbor makes at least one navigation direction available before the switch',
       );
 
+      await openVersionCard(panel, 1);
       const setVersion1 = version1Card.getByRole('button', {
         name: '設為目前版本',
       });
@@ -874,22 +912,34 @@ export async function runPhotoVersionHeadsBrowserChecks({
         })
         .click();
       const conflictDialog = page.getByRole('dialog');
-      await conflictDialog
-        .locator('summary')
-        .filter({ hasText: /^版本$/u })
-        .click();
+      if (
+        (await conflictDialog.getAttribute('data-lightbox-panel')) !==
+        'versions'
+      ) {
+        const detailTabs = conflictDialog.getByRole('group', {
+          name: '照片詳細分類',
+        });
+        const controls = (await detailTabs.isVisible())
+          ? detailTabs
+          : conflictDialog.getByRole('group', { name: '照片操作' });
+        await controls
+          .getByRole('button', { name: '版本', exact: true })
+          .click();
+      }
+      await expect(conflictDialog).toHaveAttribute(
+        'data-lightbox-panel',
+        'versions',
+      );
       const conflictPanel = page.locator('section[aria-label="照片版本管理"]');
       await expect(
-        conflictPanel.getByRole('heading', { name: '版本紀錄' }),
+        conflictPanel.getByRole('heading', { name: '所有版本' }),
       ).toBeVisible();
       const versionReadsBeforeConflict = observations.versionReads.length;
       await conflictPanel.getByRole('button', { name: '載入更多版本' }).click();
       await expect
         .poll(() => observations.versionReads.length)
         .toBeGreaterThan(versionReadsBeforeConflict);
-      const conflictV1Card = conflictPanel
-        .getByRole('heading', { name: '第 1 版', exact: true })
-        .locator('xpath=../../../..');
+      const conflictV1Card = await openVersionCard(conflictPanel, 1);
       await expect(
         conflictV1Card.getByRole('button', { name: '設為目前版本' }),
       ).toBeEnabled();

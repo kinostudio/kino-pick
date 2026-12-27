@@ -11,6 +11,7 @@ import {
   type PhotoVersionItem,
 } from '../../../packages/contracts/src/photo-versions';
 import { VersionUploadPanel } from './version-upload';
+import './photo-versions.css';
 
 const versionUploadContextSchema = z
   .object({
@@ -186,6 +187,7 @@ function addUnresolvedBeforeUnload() {
 
 export type PhotoVersionsPanelProps = {
   photoId: string;
+  onPreviewVersion?: (version: PhotoVersionItem) => void;
   onCurrentChanged?: () => void;
   onPendingChange?: (pending: boolean) => void;
   uploadContext?: PhotoVersionUploadContext;
@@ -193,6 +195,7 @@ export type PhotoVersionsPanelProps = {
 
 export function PhotoVersionsPanel({
   photoId,
+  onPreviewVersion,
   onCurrentChanged,
   onPendingChange,
   uploadContext,
@@ -205,6 +208,10 @@ export function PhotoVersionsPanel({
   const [notice, setNotice] = useState('');
   const [reconciling, setReconciling] = useState(false);
   const [uploadPending, setUploadPending] = useState(false);
+  const [expandedVersion, setExpandedVersion] = useState<{
+    photoId: string;
+    versionId: string;
+  } | null>(null);
 
   const readSequenceRef = useRef(0);
   const readAbortRef = useRef<AbortController | null>(null);
@@ -751,14 +758,11 @@ export function PhotoVersionsPanel({
   return (
     <section
       aria-label="照片版本管理"
-      className="min-w-0 rounded-xl bg-stone-50 p-3 text-stone-900 shadow-sm sm:p-4"
+      className="kino-version-panel min-w-0 rounded-xl bg-stone-50 p-3 text-stone-900 shadow-sm sm:p-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold">版本紀錄</h2>
-          <p className="mt-1 text-sm text-stone-600">
-            檢視此照片的版本，並選擇要使用的目前版本。
-          </p>
+          <h2 className="text-base font-semibold">所有版本</h2>
         </div>
         {activeRead?.status === 'ready' && (
           <span className="shrink-0 rounded-full bg-stone-200 px-2.5 py-1 text-xs font-medium text-stone-800">
@@ -784,7 +788,7 @@ export function PhotoVersionsPanel({
             <button
               type="button"
               onClick={retryIntent}
-              className="mt-3 min-h-11 w-full rounded-md bg-amber-900 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 sm:w-auto"
+              className="mt-3 min-h-11 w-full rounded-md bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 sm:w-auto"
             >
               重試同一操作
             </button>
@@ -840,15 +844,12 @@ export function PhotoVersionsPanel({
 
       {activeRead?.status === 'ready' && (
         <>
-          <p className="mt-3 text-sm text-stone-700">
-            目前使用的版本會在已載入的項目中標示；較舊版本可載入查看。
-          </p>
           {activeRead.versions.length === 0 ? (
             <p className="mt-3 rounded-lg bg-stone-100 p-3 text-sm text-stone-700">
               目前沒有可顯示的版本紀錄。
             </p>
           ) : (
-            <ol className="kino-version-list mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+            <ol className="kino-version-list mt-3 min-w-0">
               {activeRead.versions.map((version) => {
                 const isCurrent =
                   version.id === activeRead.page.current.versionId;
@@ -856,6 +857,10 @@ export function PhotoVersionsPanel({
                   !busy &&
                   isSwitchable(version, activeRead.page.current.versionId);
                 const isConfirming = confirmVersionId === version.id;
+                const isExpanded =
+                  expandedVersion?.photoId === photoId
+                    ? expandedVersion.versionId === version.id
+                    : isCurrent;
                 const previewUrl =
                   version.processing === 'succeeded'
                     ? version.previewUrl
@@ -863,103 +868,105 @@ export function PhotoVersionsPanel({
                 return (
                   <li
                     key={version.id}
-                    className={`min-w-0 rounded-lg border bg-white p-3 ${
-                      isCurrent
-                        ? 'border-emerald-700 ring-1 ring-emerald-700/20'
-                        : 'border-stone-300'
-                    }`}
+                    className={`kino-version-card min-w-0 ${isExpanded ? 'is-expanded' : ''}`}
                   >
-                    <div className="flex min-w-0 gap-3">
-                      <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md bg-stone-100 sm:h-24 sm:w-24">
-                        {previewUrl ? (
-                          <img
-                            src={previewUrl}
-                            alt={`第 ${version.versionNo} 版預覽`}
-                            loading="lazy"
-                            decoding="async"
-                            className="h-full w-full object-contain"
-                          />
-                        ) : (
-                          <span className="px-2 text-center text-xs text-stone-500">
-                            預覽尚未就緒
-                          </span>
+                    <button
+                      type="button"
+                      className="kino-version-card-heading"
+                      aria-expanded={isExpanded}
+                      onClick={() => {
+                        setExpandedVersion({ photoId, versionId: version.id });
+                        onPreviewVersion?.(version);
+                      }}
+                    >
+                      <span>
+                        <strong>V{version.versionNo}</strong>
+                        {isCurrent && (
+                          <span className="kino-version-current">目前版本</span>
                         )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-semibold">
-                            第 {version.versionNo} 版
-                          </h3>
-                          {isCurrent && (
-                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-950">
-                              目前使用
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-1 text-sm text-stone-700">
-                          {processingLabel(version.processing)}
-                        </p>
-                        <p className="mt-1 break-words text-xs text-stone-600">
-                          {formatCreatedAt(version.createdAt)}
-                        </p>
-                        <p className="mt-1 break-all text-xs text-stone-600">
-                          {version.width !== null && version.height !== null
-                            ? `${version.width} × ${version.height}`
-                            : '尺寸資料未提供'}
-                        </p>
-                      </div>
-                    </div>
-
-                    {isCurrent ? (
-                      <p className="mt-3 text-sm font-medium text-emerald-900">
-                        這是目前使用的版本。
-                      </p>
-                    ) : (
-                      <div className="mt-3">
-                        {!isSwitchable(
-                          version,
-                          activeRead.page.current.versionId,
-                        ) && (
-                          <p className="mb-2 text-xs text-stone-600">
-                            版本處理完成且預覽可用後，才能設為目前版本。
-                          </p>
-                        )}
-                        {isConfirming ? (
-                          <div className="rounded-md border border-amber-300 bg-amber-50 p-3">
-                            <p className="text-sm font-medium text-amber-950">
-                              確定將目前版本切換為第 {version.versionNo} 版？
-                            </p>
-                            <p className="mt-1 text-xs text-amber-900">
-                              這會更新照片目前使用的版本。
-                            </p>
-                            <div className="mt-3 flex flex-col gap-2 min-[420px]:flex-row">
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={confirmSwitch}
-                                className="min-h-11 flex-1 rounded-md bg-stone-900 px-3 py-2 text-sm font-semibold text-white hover:bg-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                確認切換
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => setConfirmVersionId(null)}
-                                className="min-h-11 flex-1 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                返回
-                              </button>
-                            </div>
+                      </span>
+                      <time>{formatCreatedAt(version.createdAt)}</time>
+                    </button>
+                    {isExpanded && (
+                      <div className="kino-version-card-body">
+                        <div className="flex min-w-0 gap-3">
+                          <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md bg-stone-100 sm:h-24 sm:w-24">
+                            {previewUrl ? (
+                              <img
+                                src={previewUrl}
+                                alt={`第 ${version.versionNo} 版預覽`}
+                                loading="lazy"
+                                decoding="async"
+                                className="h-full w-full object-contain"
+                              />
+                            ) : (
+                              <span className="px-2 text-center text-xs text-stone-500">
+                                預覽尚未就緒
+                              </span>
+                            )}
                           </div>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={!canSwitch}
-                            onClick={() => setConfirmVersionId(version.id)}
-                            className="min-h-11 w-full rounded-md border border-stone-500 px-3 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            設為目前版本
-                          </button>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2"></div>
+                            <p className="mt-1 text-sm text-stone-700">
+                              {processingLabel(version.processing)}
+                            </p>
+                            <p className="mt-1 break-all text-xs text-stone-600">
+                              {version.width !== null && version.height !== null
+                                ? `${version.width} × ${version.height}`
+                                : '尺寸資料未提供'}
+                            </p>
+                          </div>
+                        </div>
+
+                        {!isCurrent && (
+                          <div className="mt-3">
+                            {!isSwitchable(
+                              version,
+                              activeRead.page.current.versionId,
+                            ) && (
+                              <p className="mb-2 text-xs text-stone-600">
+                                版本處理完成且預覽可用後，才能設為目前版本。
+                              </p>
+                            )}
+                            {isConfirming ? (
+                              <div className="rounded-md border border-amber-300 bg-amber-50 p-3">
+                                <p className="text-sm font-medium text-amber-950">
+                                  確定將目前版本切換為第 {version.versionNo}{' '}
+                                  版？
+                                </p>
+                                <p className="mt-1 text-xs text-amber-900">
+                                  這會更新照片目前使用的版本。
+                                </p>
+                                <div className="mt-3 flex flex-col gap-2 min-[420px]:flex-row">
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={confirmSwitch}
+                                    className="min-h-11 flex-1 rounded-md bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    確認切換
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => setConfirmVersionId(null)}
+                                    className="min-h-11 flex-1 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    返回
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!canSwitch}
+                                onClick={() => setConfirmVersionId(version.id)}
+                                className="min-h-11 w-full rounded-md border border-stone-500 px-3 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                設為目前版本
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                     )}

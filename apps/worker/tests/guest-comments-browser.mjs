@@ -62,6 +62,12 @@ function guestSessionHash(secret) {
     .digest('hex');
 }
 
+async function openGuestMenu(page) {
+  const toggle = page.getByRole('button', { name: '更多功能', exact: true });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true')
+    await toggle.click();
+}
+
 async function createGuestBrowser({ browser, worker, base, albumId, secret }) {
   const cookieName = guestCookieName(base);
   const secure = new URL(base).protocol === 'https:';
@@ -302,6 +308,8 @@ async function openGuestGallery(page, base, albumId) {
   await expect(
     page.getByRole('heading', { name: /^Kino Pick (?:線上挑片|相簿)$/u }),
   ).toBeVisible();
+  // 批次留言收在「更多功能」裡。
+  await openGuestMenu(page);
   const batchDisclosure = page.locator(
     'details.guest-batch-comment-disclosure',
   );
@@ -311,15 +319,26 @@ async function openGuestGallery(page, base, albumId) {
 }
 
 async function openCommentPanel(page, filename, recovery = false) {
-  const photoButton = targetPhotoButton(page, filename);
-  await expect(photoButton).toBeVisible();
-  await photoButton.click();
   const dialog = page.locator('[role="dialog"][aria-modal="true"]');
+  if (new URL(page.url()).searchParams.has('photoId')) {
+    // A recovered deep link reopens the same photo after access is revalidated.
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAccessibleName(filename);
+  } else {
+    const photoButton = targetPhotoButton(page, filename);
+    await expect(photoButton).toBeVisible();
+    await photoButton.click();
+  }
   await expect(dialog).toHaveCount(1);
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('h2').first()).toHaveText(
     photoDisplayName(filename),
   );
+  const versionsTab = page
+    .getByRole('group', { name: '照片操作' })
+    .getByRole('button', { name: '版本', exact: true });
+  if ((await versionsTab.getAttribute('aria-pressed')) !== 'true')
+    await versionsTab.click();
   const compareButton = page.getByTestId('guest-compare-open');
   await expect(compareButton).toBeVisible();
   await compareButton.click();

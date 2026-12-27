@@ -48,6 +48,8 @@ export async function checkOAuthLoginUI(mf, origin) {
     await page.goto('http://127.0.0.1:' + address.port, {
       waitUntil: 'domcontentloaded',
     });
+    await page.getByRole('link', { name: '攝影師登入', exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
     await expect(
       page.getByText('正在載入可用的登入方式…', { exact: true }),
     ).toBeVisible();
@@ -69,6 +71,10 @@ export async function checkOAuthLoginUI(mf, origin) {
     await failedPage.goto('http://127.0.0.1:' + address.port, {
       waitUntil: 'domcontentloaded',
     });
+    await failedPage
+      .getByRole('link', { name: '攝影師登入', exact: true })
+      .click();
+    await expect(failedPage).toHaveURL(/\/dashboard$/);
     await expect(
       failedPage.getByText('目前無法確認可用的登入方式，請稍後重新整理。', {
         exact: true,

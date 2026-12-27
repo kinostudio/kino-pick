@@ -1956,17 +1956,23 @@ export async function runMatchingRulesChecks({
       },
     );
 
-    await check(
-      'guarded 1,001-row synthetic immutable metadata history stays complete through selected-profile API indexing without a candidate-array cap',
-      async () => {
-        const beforeVersions = await count(
-          'SELECT count(*) AS n FROM photo_versions WHERE photo_id=?',
-          real.family.photoId,
-        );
-        const syntheticHashes = new Set();
-        let tailVersion;
-        for (let start = 0; start < SYNTHETIC_HISTORY_COUNT; start += 24) {
-          const end = Math.min(SYNTHETIC_HISTORY_COUNT, start + 24);
+    const beforeVersions = await count(
+      'SELECT count(*) AS n FROM photo_versions WHERE photo_id=?',
+      real.family.photoId,
+    );
+    const syntheticHashes = new Set();
+    let tailVersion;
+    // Bound each fixture step separately so Windows D1 setup leaves time for the API assertions.
+    const fixtureStepSize = 251;
+    for (
+      let start = 0;
+      start < SYNTHETIC_HISTORY_COUNT;
+      start += fixtureStepSize
+    ) {
+      const end = Math.min(SYNTHETIC_HISTORY_COUNT, start + fixtureStepSize);
+      await check(
+        'prepare guarded matching history versions ' + (start + 1) + '–' + end,
+        async () => {
           for (let index = start; index < end; index++) {
             const hash = sha256('matching-rules-synthetic-history-' + index);
             syntheticHashes.add(hash);
@@ -1981,7 +1987,13 @@ export async function runMatchingRulesChecks({
               height: 32,
             });
           }
-        }
+        },
+      );
+    }
+
+    await check(
+      'guarded 1,001-row synthetic immutable metadata history stays complete through selected-profile API indexing without a candidate-array cap',
+      async () => {
         // This guarded helper writes the real D1 authorization/completion path but no R2 object.
         assert.equal(syntheticHashes.size, SYNTHETIC_HISTORY_COUNT);
         assert.equal(

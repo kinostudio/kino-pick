@@ -46,21 +46,18 @@ const apiErrorSchema = z.object({
 
 const sectionContent: Record<
   StudioWorkspaceSection,
-  { label: string; eyebrow: string; description: string }
+  { label: string; description: string }
 > = {
   settings: {
     label: '照片處理設定',
-    eyebrow: 'WORKSPACE / PROCESSING',
     description: '選擇縮圖處理方式，管理照片可用空間。',
   },
   history: {
-    label: '活動歷程',
-    eyebrow: 'WORKSPACE / ACTIVITY',
+    label: '活動紀錄',
     description: '依工作空間檢視管理者與訪客留下的實際操作紀錄。',
   },
   invites: {
     label: '分享連結',
-    eyebrow: 'WORKSPACE / SHARE LINKS',
     description: '所有專案的客戶分享連結：確認到期、使用次數，必要時撤銷。',
   },
 };
@@ -313,7 +310,6 @@ export function StudioWorkspacePage({
 
       <header className="studio-pages__header">
         <div className="studio-pages__heading">
-          <p className="studio-pages__eyebrow">{content.eyebrow}</p>
           <h1>{content.label}</h1>
           <p>{content.description}</p>
         </div>

@@ -893,7 +893,7 @@ function CommentOperationNotice({
                   type="button"
                   data-testid={testIdPrefix + '-abandon-confirm'}
                   onClick={onAbandon}
-                  className="rounded bg-amber-900 px-3 py-1.5 text-xs font-medium text-white"
+                  className="rounded bg-brand px-3 py-1.5 text-xs font-medium text-white"
                 >
                   確認放棄原操作
                 </button>
@@ -980,6 +980,7 @@ export function GuestCommentsPanel({
   filename = '這張照片',
   versionNo,
   onUnauthorized,
+  onMarkerSnapshot,
 }: {
   albumId: string;
   photoId: string;
@@ -987,6 +988,16 @@ export function GuestCommentsPanel({
   filename?: string;
   versionNo?: number;
   onUnauthorized?: (() => void) | undefined;
+  onMarkerSnapshot?:
+    | ((
+        value: {
+          guestId: string;
+          photoId: string;
+          versionId: string;
+          items: GuestCommentItem[];
+        } | null,
+      ) => void)
+    | undefined;
 }) {
   const versionLabel =
     versionNo === undefined ? '目前顯示版本' : `版本 ${versionNo}`;
@@ -1026,6 +1037,22 @@ export function GuestCommentsPanel({
     snapshot.key === contextKey
       ? snapshot
       : emptyPanel(contextKey, 0, 'loading');
+  useEffect(() => {
+    if (!onMarkerSnapshot) return;
+    onMarkerSnapshot(
+      snapshot.key === contextKey &&
+        snapshot.status === 'ready' &&
+        snapshot.guestId
+        ? {
+            guestId: snapshot.guestId,
+            photoId,
+            versionId,
+            items: snapshot.items,
+          }
+        : null,
+    );
+    return () => onMarkerSnapshot(null);
+  }, [onMarkerSnapshot, snapshot, contextKey, photoId, versionId]);
   const operation = useAlbumOperation(albumId, current.guestId);
   const operationKey = current.guestId
     ? storeKey(albumId, current.guestId)
@@ -1828,7 +1855,7 @@ export function GuestCommentsPanel({
           disabled={
             preparing || (metadata.bodySha256 !== null && !recoveryBody)
           }
-          className="mt-2 rounded bg-amber-900 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+          className="mt-2 rounded bg-brand px-3 py-1.5 text-sm text-white disabled:opacity-50"
         >
           使用原留言操作重試
         </button>
@@ -1925,6 +1952,7 @@ export function GuestCommentsPanel({
                   <li
                     key={item.commentId}
                     data-testid={'comment-item-' + item.commentId}
+                    tabIndex={-1}
                     className="min-w-0 rounded-lg border border-stone-200 bg-white p-3"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -2008,7 +2036,7 @@ export function GuestCommentsPanel({
                               !guestCommentBodySchema.safeParse(editing.body)
                                 .success
                             }
-                            className="rounded bg-stone-900 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+                            className="rounded bg-brand px-3 py-1.5 text-sm text-white disabled:opacity-50"
                           >
                             儲存編輯
                           </button>
@@ -2179,7 +2207,7 @@ export function GuestCommentsPanel({
                         locked ||
                         !guestCommentBodySchema.safeParse(resumedBody).success
                       }
-                      className="rounded bg-stone-900 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+                      className="rounded bg-brand px-3 py-1.5 text-sm text-white disabled:opacity-50"
                     >
                       送出留言
                     </button>
@@ -2225,14 +2253,13 @@ function emptyBatch(
   return { key, generation, status, guestId: null };
 }
 
-function uniqueFirst24(photos: GuestBatchCommentPhoto[]) {
+function uniquePhotos(photos: GuestBatchCommentPhoto[]) {
   const ids = new Set<string>();
   const result: GuestBatchCommentPhoto[] = [];
   for (const photo of photos) {
     if (ids.has(photo.id)) continue;
     ids.add(photo.id);
     result.push(photo);
-    if (result.length === 24) break;
   }
   return result;
 }
@@ -2246,7 +2273,7 @@ export function GuestBatchCommentComposer({
   photos: GuestBatchCommentPhoto[];
   onUnauthorized?: (() => void) | undefined;
 }) {
-  const visiblePhotos = uniqueFirst24(photos);
+  const visiblePhotos = uniquePhotos(photos);
   const displayKey = JSON.stringify([
     albumId,
     visiblePhotos.map((photo) => [photo.id, photo.versionId, photo.filename]),
@@ -2256,7 +2283,6 @@ export function GuestBatchCommentComposer({
       key={displayKey}
       albumId={albumId}
       photos={visiblePhotos}
-      truncated={photos.length > visiblePhotos.length}
       onUnauthorized={onUnauthorized}
     />
   );
@@ -2265,12 +2291,10 @@ export function GuestBatchCommentComposer({
 function BatchCommentComposerView({
   albumId,
   photos,
-  truncated,
   onUnauthorized,
 }: {
   albumId: string;
   photos: GuestBatchCommentPhoto[];
-  truncated: boolean;
   onUnauthorized?: (() => void) | undefined;
 }) {
   const contextKey = JSON.stringify([albumId]);
@@ -2894,7 +2918,7 @@ function BatchCommentComposerView({
               data-testid="batch-comment-recovery-retry"
               onClick={() => void recoverOriginal()}
               disabled={!matching || !recoveryBody || preparing}
-              className="mt-2 rounded bg-amber-900 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+              className="mt-2 rounded bg-brand px-3 py-1.5 text-sm text-white disabled:opacity-50"
             >
               使用原留言操作重試
             </button>
@@ -2940,11 +2964,6 @@ function BatchCommentComposerView({
             已選 {selectedTargets.length} / 24
           </span>
         </div>
-        {truncated && (
-          <p className="mt-2 text-xs text-stone-500">
-            清單最多顯示 24 張照片；請在目前畫面分批留言。
-          </p>
-        )}
         {operation && (
           <CommentOperationNotice
             key={
@@ -3070,7 +3089,7 @@ function BatchCommentComposerView({
                         selectedTargets.length === 0 ||
                         !guestCommentBodySchema.safeParse(resumedBody).success
                       }
-                      className="mt-2 rounded bg-stone-900 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+                      className="mt-2 rounded bg-brand px-3 py-1.5 text-sm text-white disabled:opacity-50"
                     >
                       檢查目標並繼續
                     </button>
@@ -3099,7 +3118,7 @@ function BatchCommentComposerView({
                           locked ||
                           !guestCommentBodySchema.safeParse(resumedBody).success
                         }
-                        className="rounded bg-amber-900 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+                        className="rounded bg-brand px-3 py-1.5 text-sm text-white disabled:opacity-50"
                       >
                         確認送出留言
                       </button>

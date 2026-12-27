@@ -9,6 +9,11 @@ function ownerCookieHeader(ownerCookie) {
   return 'kino-owner.session_token=' + (match?.[1] ?? ownerCookie);
 }
 
+async function openGuestMenu(page) {
+  const more = page.getByRole('button', { name: '更多功能' });
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+}
+
 export async function ownerFetch({
   worker,
   base,
@@ -519,7 +524,9 @@ async function runGuestScenario({
       assert.equal(read.selectionPolicy.mode, 'private');
     }
     assert.equal(session.observations.galleryPageSizes[0], 3);
-    await expect(bottomBar.getByText(/已選取\s*0\s*張照片/)).toBeVisible();
+    await expect(
+      bottomBar.getByText(/已選\s*0(\s*\/\s*\d+)?\s*張/),
+    ).toBeVisible();
     await expect(submit).toBeDisabled();
     const selectionErrorCopy = session.page.getByText(
       /選片狀態無法同步|無法儲存選片|結果尚未確認/,
@@ -527,10 +534,12 @@ async function runGuestScenario({
     await expect(selectionErrorCopy).toHaveCount(0);
 
     if (batchOnly) {
-      await session.page
-        .getByRole('button', { name: '選取目前顯示頁面' })
-        .click();
-      await expect(bottomBar.getByText(/已選取\s*2\s*張照片/)).toBeVisible();
+      // 次要功能收在「更多功能」裡。
+      await openGuestMenu(session.page);
+      await session.page.getByRole('button', { name: '選取全部照片' }).click();
+      await expect(
+        bottomBar.getByText(/已選\s*2(\s*\/\s*\d+)?\s*張/),
+      ).toBeVisible();
       await expect(submit).toBeEnabled();
       await expect(checkboxes.nth(0)).toBeChecked();
       await expect(checkboxes.nth(1)).toBeChecked();
@@ -592,12 +601,16 @@ async function runGuestScenario({
 
       await first.click();
       await expect(first).toBeChecked();
-      await expect(bottomBar.getByText(/已選取\s*1\s*張照片/)).toBeVisible();
+      await expect(
+        bottomBar.getByText(/已選\s*1(\s*\/\s*\d+)?\s*張/),
+      ).toBeVisible();
       await expect(submit).toBeDisabled();
 
       await second.click();
       await expect(second).toBeChecked();
-      await expect(bottomBar.getByText(/已選取\s*2\s*張照片/)).toBeVisible();
+      await expect(
+        bottomBar.getByText(/已選\s*2(\s*\/\s*\d+)?\s*張/),
+      ).toBeVisible();
       await expect(submit).toBeEnabled();
       await expect(first).toBeEnabled();
       await expect(third).not.toBeChecked();
@@ -606,12 +619,16 @@ async function runGuestScenario({
       // At the cap, a selection remains removable and releases a slot.
       await first.click();
       await expect(first).not.toBeChecked();
-      await expect(bottomBar.getByText(/已選取\s*1\s*張照片/)).toBeVisible();
+      await expect(
+        bottomBar.getByText(/已選\s*1(\s*\/\s*\d+)?\s*張/),
+      ).toBeVisible();
       await expect(third).toBeEnabled();
 
       await third.click();
       await expect(third).toBeChecked();
-      await expect(bottomBar.getByText(/已選取\s*2\s*張照片/)).toBeVisible();
+      await expect(
+        bottomBar.getByText(/已選\s*2(\s*\/\s*\d+)?\s*張/),
+      ).toBeVisible();
       await expect(submit).toBeEnabled();
       await expect(first).not.toBeChecked();
       await expect(first).toBeDisabled();

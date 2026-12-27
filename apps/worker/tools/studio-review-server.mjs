@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { makeSignature } from 'better-auth/crypto';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import sharp from 'sharp';
+import { guestPermissionNames } from '../../../packages/contracts/src/guest-access.ts';
 import { applyMigration } from '../tests/apply-migration.mjs';
 import { D1ImageProcessingRepository } from '../src/processing-jobs.ts';
 import { R2ProcessingObjectStore } from '../../../packages/image-processing/src/r2-processing-store.ts';
@@ -28,6 +29,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'),
 const signature = await makeSignature(token, secret),
   cookie =
     'kino-owner.session_token=' + encodeURIComponent(token + '.' + signature);
+const reviewAlbum = process.env.KINO_REVIEW_ALBUM_SUMMARY === '1';
+const prototypeImages = process.env.KINO_REVIEW_PROTOTYPE_IMAGES === '1';
 const flags = Object.fromEntries(
   [
     'PHOTOGRAPHER_RECOMMENDATIONS',
@@ -51,6 +54,7 @@ const flags = Object.fromEntries(
     'OWNER_HISTORY',
     'HUMAN_VIEW_TRACKING',
     'PHOTO_VERSIONS',
+    ...(reviewAlbum ? ['VERSION_APPROVALS', 'APPROVED_DELIVERIES'] : []),
     'PROJECT_VERSIONING_CONFIGURATION',
   ].map((x) => [x + '_ENABLED', 'true']),
 );
@@ -111,7 +115,7 @@ try {
   const files = (await readdir(join(root, 'migrations')))
     .filter((x) => /^\d{4}_.+\.sql$/.test(x))
     .sort();
-  assert.equal(files.length, 73);
+  assert.equal(files.length, 76);
   for (const file of files) {
     phase = 'migration-' + file.slice(0, 4);
     await applyMigration(
@@ -191,7 +195,8 @@ try {
   const jobs = new D1ImageProcessingRepository(db),
     objects = new R2ProcessingObjectStore(storage),
     processor = new LocalSharpImageProcessor();
-  for (let i = 0; i < 8; i++) {
+  const photoTotal = reviewAlbum ? 28 : 8;
+  for (let i = 0; i < photoTotal; i++) {
     phase = 'photo-' + (i + 1);
     const colors = [
       '#426f69',
@@ -203,13 +208,22 @@ try {
       '#597d7e',
       '#987d8d',
     ];
-    const bytes = await sharp(
-      Buffer.from(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200"><rect width="1600" height="1200" fill="' +
-          colors[i] +
-          '"/><circle cx="1100" cy="320" r="180" fill="#e9d7ab"/><path d="M0 800 Q400 300 850 850 T1600 700 V1200 H0" fill="#223e39"/><path d="M0 1000 Q500 700 900 1100 T1600 850 V1200 H0" fill="#acc2ac"/></svg>',
-      ),
-    )
+    const imageSource = prototypeImages
+      ? await readFile(
+          resolve(
+            root,
+            '../../.local/prototype-fixture',
+            `photo-${String(photoTotal - 1 - i).padStart(2, '0')}.jpg`,
+          ),
+        )
+      : Buffer.from(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200"><rect width="1600" height="1200" fill="' +
+            colors[i % colors.length] +
+            '"/><circle cx="' +
+            (1100 + (reviewAlbum ? i : 0)) +
+            '" cy="320" r="180" fill="#e9d7ab"/><path d="M0 800 Q400 300 850 850 T1600 700 V1200 H0" fill="#223e39"/><path d="M0 1000 Q500 700 900 1100 T1600 850 V1200 H0" fill="#acc2ac"/></svg>',
+        );
+    const bytes = await sharp(imageSource)
       .withXmp(
         '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="3" xmp:Label="Red"/></rdf:RDF></x:xmpmeta>',
       )
@@ -329,13 +343,146 @@ try {
     ).status,
     'succeeded',
   );
+  let albumSummaryFixture;
+  if (reviewAlbum) {
+    phase = 'album-summary-fixture';
+    const { album: emptyAlbum } = await api(
+      '/api/v1/projects/' + project.id + '/albums',
+      {
+        name: '空白相簿・驗收',
+        requestId: randomUUID(),
+      },
+    );
+    const [picked, commented, delivered] = (
+      await db
+        .prepare(
+          'SELECT p.id,h.version_id,h.revision FROM photos p JOIN photo_version_heads h ON h.photo_id=p.id AND h.workspace_id=p.workspace_id WHERE p.album_id=? ORDER BY p.created_at,p.id LIMIT 3',
+        )
+        .bind(album.id)
+        .all()
+    ).results;
+    const allowed = new Set([
+      'can_view',
+      'can_select',
+      'can_submit',
+      'can_comment',
+      'can_download_original',
+    ]);
+    const invite = await api('/api/v1/projects/' + project.id + '/invites', {
+      requestId: randomUUID(),
+      albumIds: [album.id],
+      accessMode: 'link_only',
+      permissions: Object.fromEntries(
+        guestPermissionNames.map((name) => [name, allowed.has(name)]),
+      ),
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      maxUses: null,
+    });
+    let guestCookie;
+    async function guest(path, body, method = 'POST') {
+      const response = await seed.fetch(
+        new Request(origin + path, {
+          method,
+          headers: {
+            Origin: origin,
+            'CF-Connecting-IP': '198.51.100.29',
+            'Content-Type': 'application/json',
+            ...(guestCookie ? { Cookie: guestCookie } : {}),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(path + ' ' + response.status + ' ' + data.error?.code);
+      return { response, data };
+    }
+    const exchange = await guest('/api/guest/exchange', {
+      requestId: randomUUID(),
+      token: invite.token,
+      displayName: '合成訪客',
+    });
+    guestCookie = exchange.response.headers.get('set-cookie')?.split(';')[0];
+    assert.match(guestCookie, /^kino_guest=[a-f0-9]{64}$/);
+    const guestAlbum = '/api/guest/albums/' + album.id;
+    const {
+      data: { access },
+    } = await guest(guestAlbum + '/access', undefined, 'GET');
+    await guest(
+      guestAlbum + '/photos/' + picked.id + '/selection',
+      {
+        requestId: randomUUID(),
+        selected: true,
+        versionId: picked.version_id,
+      },
+      'PUT',
+    );
+    await guest(guestAlbum + '/selection/submit', {
+      requestId: randomUUID(),
+      expectedRoundNo: 1,
+      expectedRevision: 1,
+    });
+    for (const body of ['請稍微調亮。', '這張構圖很好。']) {
+      await guest(guestAlbum + '/comments/commands', {
+        requestId: randomUUID(),
+        expectedGuestId: access.guestId,
+        operation: 'create',
+        targets: [{ photoId: commented.id, versionId: commented.version_id }],
+        body,
+      });
+    }
+    const approvalSuffix = '/photos/' + delivered.id + '/version-approvals';
+    const ownerApproval = '/api/v1/albums/' + album.id + approvalSuffix;
+    const inviteIds = [invite.invite.inviteId];
+    const approval = await api(ownerApproval, {
+      requestId: randomUUID(),
+      expectedOwnerId: owner,
+      expectedHead: {
+        versionId: delivered.version_id,
+        revision: delivered.revision,
+      },
+      inviteIds,
+      confirm: true,
+    });
+    await guest(
+      guestAlbum + approvalSuffix + '/' + approval.request.id + '/confirm',
+      {
+        requestId: randomUUID(),
+        expectedGuestId: access.guestId,
+        confirm: true,
+      },
+    );
+    const { delivery } = await api(
+      ownerApproval + '/' + approval.request.id + '/delivery',
+      {
+        requestId: randomUUID(),
+        expectedOwnerId: owner,
+        inviteIds,
+        confirm: true,
+      },
+    );
+    albumSummaryFixture = {
+      emptyAlbumId: emptyAlbum.id,
+      pickedPhotoId: picked.id,
+      commentedPhotoId: commented.id,
+      deliveredPhotoId: delivered.id,
+      deliveryId: delivery.id,
+    };
+  }
   phase = 'seed-verification';
   const counts = await db
     .prepare(
       "SELECT (SELECT count(*) FROM photos) photos,(SELECT count(*) FROM photo_assets) assets,(SELECT count(*) FROM image_processing_jobs WHERE status='succeeded') succeeded",
     )
     .first();
-  assert.deepEqual({ ...counts }, { photos: 8, assets: 27, succeeded: 9 });
+  assert.deepEqual(
+    { ...counts },
+    {
+      photos: photoTotal,
+      assets: (photoTotal + 1) * 3,
+      succeeded: photoTotal + 1,
+    },
+  );
   await writeFile(
     process.env.KINO_STUDIO_REVIEW_PROOF ??
       join(root, '.local/studio-review-seed-proof.json'),
@@ -512,6 +659,7 @@ try {
         workspaceId: workspace.id,
         projectId: project.id,
         albumId: album.id,
+        ...(albumSummaryFixture ? { albumSummaryFixture } : {}),
         ...counts,
       }),
     ),

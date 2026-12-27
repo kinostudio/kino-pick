@@ -1,4 +1,5 @@
 import { productionRuntimeAllowed } from './production-runtime';
+import { readOwnerAlbumReviewSummary } from './owner-album-review-summary';
 import { verifyProductionGatewayRequest } from './production-gateway';
 import { stagingGuestAllowedPermissionNames } from './staging-guest-permissions';
 import { readPhotographerRecommendationBadges } from './photographer-recommendations';
@@ -78,6 +79,7 @@ import {
 } from './manual-album-deletion';
 import { D1UploadBatches, settleExpiredUploadBatches } from './upload-batches';
 import { D1GalleryRepository } from './gallery';
+import { readGuestAlbumHeading } from './guest-heading';
 import { D1GuestGalleryRepository } from './guest-gallery';
 import { D1GuestSelectionRepository } from './guest-selection';
 import { D1GuestSelectionReader } from './guest-selection-read';
@@ -315,6 +317,24 @@ app.get('/api/guest/albums/:albumId/access', async (c) => {
       'can_view',
     );
     return c.json({ access });
+  } catch (error) {
+    if (error instanceof GuestAccessDenied)
+      return c.json({ error: { code: 'GUEST_ACCESS_REQUIRED' } }, 401);
+    if (error instanceof z.ZodError)
+      return c.json({ error: { code: 'INVALID_INPUT' } }, 400);
+    throw error;
+  }
+});
+app.get('/api/guest/albums/:albumId/heading', async (c) => {
+  try {
+    const config = configuration(c.env);
+    const secret = readGuestSessionSecret(
+      c.req.header('Cookie'),
+      config.origin.startsWith('https:'),
+    );
+    return c.json(
+      await readGuestAlbumHeading(c.env.DB, secret, c.req.param('albumId')),
+    );
   } catch (error) {
     if (error instanceof GuestAccessDenied)
       return c.json({ error: { code: 'GUEST_ACCESS_REQUIRED' } }, 401);
@@ -1936,6 +1956,23 @@ app.get('/api/v1/albums/:albumId/photos', async (c) => {
         c.get('ownerId'),
         c.get('sessionId'),
       ).list(c.req.param('albumId'), query.cursor),
+    );
+  } catch (error) {
+    return contentError(c, error);
+  }
+});
+app.get('/api/v1/albums/:albumId/review-summary', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  try {
+    const { cursor } = listQuery(c.req.url, false);
+    return c.json(
+      await readOwnerAlbumReviewSummary(
+        c.env.DB,
+        c.get('ownerId'),
+        c.get('sessionId'),
+        c.req.param('albumId'),
+        cursor,
+      ),
     );
   } catch (error) {
     return contentError(c, error);

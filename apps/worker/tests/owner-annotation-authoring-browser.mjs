@@ -231,11 +231,15 @@ async function openOwnerPhoto({
   const titleId = await title.getAttribute('id');
   assert.ok(titleId);
   await expect(dialog).toHaveAttribute('aria-labelledby', titleId);
+  const feedbackTab = dialog
+    .getByRole('group', { name: '照片操作' })
+    .getByRole('button', { name: '留言', exact: true });
+  if ((await feedbackTab.getAttribute('aria-pressed')) !== 'true')
+    await feedbackTab.click();
   const feedbackSummary = dialog
     .locator('summary')
     .filter({ hasText: '留言與註記' });
-  if ((await feedbackSummary.locator('..').getAttribute('open')) === null)
-    await feedbackSummary.click();
+  await expect(feedbackSummary.locator('..')).toHaveAttribute('open', '');
   const annotationsSummary = dialog
     .locator('summary')
     .filter({ hasText: '圈選或手繪' });

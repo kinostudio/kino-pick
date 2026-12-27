@@ -15,8 +15,8 @@
   max-height: none;
   overflow: hidden;
   border-radius: 0;
-  background: #121414;
-  color: #f2f2ef;
+  background: #141414;
+  color: #f2f2f2;
 }
 .kino-photo-detail-overlay
   .kino-photo-detail-dialog:has(
@@ -55,7 +55,7 @@
     12px/1.5 Arial,
     'Noto Sans TC',
     sans-serif;
-  color: #aab0ad;
+  color: #afafaf;
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -80,7 +80,7 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: #eceeeb;
+  color: #ededed;
   font-size: 13px;
   white-space: nowrap;
 }
@@ -89,20 +89,16 @@
 }
 .kino-photo-detail-overlay .kino-photo-detail-tools-toggle:hover,
 .kino-photo-detail-overlay .kino-photo-detail-close:hover {
-  background: #252b28;
+  background: #2a2a2a;
 }
 .kino-photo-detail-overlay .kino-photo-detail-tools {
-  display: block;
   max-height: none;
   min-height: 0;
   padding: 0 8px 12px;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: #46504b transparent;
-  color: #d7dcda;
-}
-.kino-photo-detail-overlay .kino-photo-detail-tools[hidden] {
-  display: none;
+  scrollbar-color: #4e4e4e transparent;
+  color: #dbdbdb;
 }
 .kino-photo-detail-overlay .kino-photo-detail-panels {
   display: contents;
@@ -111,9 +107,9 @@
 .kino-photo-detail-overlay .kino-photo-detail-pending {
   margin-block: 8px;
   padding: 8px 10px;
-  border-color: #66513b;
-  background: #2a231b;
-  color: #f1d6ae;
+  border-color: #555555;
+  background: #242424;
+  color: #dadada;
   overflow-wrap: anywhere;
 }
 .kino-photo-detail-overlay .kino-lightbox-tool {
@@ -149,7 +145,7 @@
   cursor: pointer;
   list-style: none;
   font-size: 13px;
-  color: #b5bcb8;
+  color: #bababa;
 }
 .kino-photo-detail-overlay
   .kino-lightbox-tool
@@ -162,7 +158,7 @@
 .kino-photo-detail-overlay .kino-lightbox-tool > summary:hover,
 .kino-photo-detail-overlay .kino-lightbox-tool[open] > summary {
   color: #fff;
-  background: #252b28;
+  background: #2a2a2a;
 }
 .kino-photo-detail-overlay .kino-lightbox-tool > :not(summary) {
   margin: 8px 4px 16px;
@@ -172,7 +168,7 @@
   :is(section, form, dl, [role='group'], .rounded, .rounded-lg, .rounded-xl) {
   background: transparent;
   color: inherit;
-  border-color: #3b423e;
+  border-color: #404040;
   box-shadow: none;
 }
 .kino-photo-detail-overlay
@@ -183,20 +179,20 @@
 .kino-photo-detail-overlay
   .kino-photo-detail-tools
   :is(input:not([type='checkbox']):not([type='color']), textarea, select) {
-  background: #202522;
-  color: #f2f2ef;
-  border-color: #49534d;
+  background: #242424;
+  color: #f2f2f2;
+  border-color: #515151;
   max-width: 100%;
 }
 .kino-photo-detail-overlay .kino-photo-detail-tools button {
-  color: #e2e8e3;
-  border-color: #46524b;
+  color: #e6e6e6;
+  border-color: #4f4f4f;
   background: transparent;
 }
 .kino-photo-detail-overlay
   .kino-photo-detail-tools
   button:hover:not(:disabled) {
-  background: #303c34;
+  background: #393939;
 }
 .kino-photo-detail-overlay
   .kino-photo-detail-tools
@@ -228,8 +224,8 @@
 .kino-photo-detail-overlay
   .kino-photo-detail-tools
   :is(.bg-white, .bg-stone-50, .bg-stone-100) {
-  background-color: #202522;
-  color: #e2e8e3;
+  background-color: #242424;
+  color: #e6e6e6;
 }
 .kino-photo-detail-overlay .kino-photo-detail-facts {
   gap: 4px;
@@ -237,10 +233,10 @@
 .kino-photo-detail-overlay .kino-photo-detail-facts > div {
   gap: 8px;
   padding-top: 6px;
-  border-color: #303733;
+  border-color: #353535;
 }
 .kino-photo-detail-overlay .kino-photo-detail-stage {
-  background: #121414;
+  background: #141414;
   min-height: 0;
   height: 100%;
 }
@@ -254,7 +250,7 @@
 }
 .kino-photo-detail-overlay .kino-photo-detail-step {
   pointer-events: auto;
-  color: #a4aaa6;
+  color: #a8a8a8;
   background: transparent;
   border: 0;
   width: 44px;
@@ -264,7 +260,7 @@
 .kino-photo-detail-overlay .kino-photo-detail-step:focus-visible {
   color: white;
   opacity: 1;
-  background: #252b28;
+  background: #2a2a2a;
 }
 .kino-photo-detail-overlay .kino-photo-detail-step:disabled {
   visibility: hidden;
@@ -275,14 +271,11 @@
   display: none;
 }
 .kino-photo-detail-overlay .kino-photo-detail-thumbnails {
-  --filmstrip-thumb-size: clamp(40px, 4vw, 64px);
-  background: #121414;
+  --filmstrip-thumb-size: clamp(44px, 3.5vw, 52px);
+  grid-area: thumbnails;
+  background: #171818;
 }
 @media (hover: hover) and (pointer: fine) {
-  .kino-photo-detail-overlay
-    .kino-photo-detail-thumbnails:not(:hover):not(:focus-within) {
-    mask-image: linear-gradient(to bottom, #000, transparent);
-  }
   .kino-photo-detail-dialog:not(
       :has(
         .kino-photo-detail-header:hover,
@@ -339,8 +332,8 @@
   justify-content: center;
   border: 0;
   border-radius: 6px;
-  background: #1d2320;
-  color: #f2f2ef;
+  background: #222222;
+  color: #f2f2f2;
 }
 .kino-photo-download-options {
   position: absolute;
@@ -349,9 +342,9 @@
   display: grid;
   width: max-content;
   padding: 3px;
-  border: 1px solid #46504b;
+  border: 1px solid #4e4e4e;
   border-radius: 7px;
-  background: #1d2320;
+  background: #222222;
 }
 .kino-photo-download-options a {
   justify-content: flex-start;
@@ -360,7 +353,7 @@
 }
 .kino-photo-download-options a:hover,
 .kino-photo-download-options a:focus-visible {
-  background: #394540;
+  background: #424242;
 }
 .kino-photo-zoom-controls {
   position: absolute;
@@ -583,11 +576,11 @@
 }
 
 .kino-photo-detail-overlay .kino-photo-detail-tools .bg-stone-200 {
-  background: #39423d;
-  color: #eef3ef;
+  background: #404040;
+  color: #f2f2f2;
 }
 .kino-photo-detail-overlay .kino-photo-detail-tools .bg-amber-100 {
-  background: #443522;
+  background: #383838;
   color: #ffe2af;
 }
 .kino-photo-detail-tools :is(.kino-feedback-selectors, .kino-canvas-controls) {
@@ -610,5 +603,773 @@
   }
   .kino-photo-detail-overlay .kino-photo-detail-tools {
     overflow-x: clip;
+  }
+}
+
+/* The photo occupies the centre; controls stay in stable rows below it. */
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison):not(
+    :has([data-owner-version-comparison-expanded])
+  ) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 56px minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'header tools'
+    'stage tools'
+    'thumbnails tools'
+    'actions tools';
+  transition: none;
+}
+
+.kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-detail-header {
+  grid-area: header;
+  position: relative;
+  z-index: 6;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px 0 20px;
+  overflow: visible;
+}
+
+/* The controls are portalled into the header; stage positioning must not
+   override their position in that different containing block. */
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox
+  .kino-photo-detail-header
+  .kino-photo-zoom-controls,
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox
+  .kino-photo-detail-header
+  .kino-photo-download {
+  position: relative;
+  inset: auto;
+  transform: none;
+  opacity: 1;
+  background: transparent;
+}
+.guest-studio
+  .kino-redesign-lightbox
+  .kino-photo-detail-header
+  .guest-photo-detail-actions
+  :is(
+    .kino-lightbox-info,
+    .kino-photo-download > button,
+    .kino-photo-zoom-controls button
+  ) {
+  border: 0;
+  background: transparent;
+  color: #f1f1f0;
+}
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox
+  .kino-photo-detail-navigation
+  > .kino-photo-detail-index {
+  display: none;
+}
+@media (max-width: 720px) {
+  .kino-photo-detail-overlay
+    .kino-redesign-lightbox
+    .kino-photo-detail-header
+    .kino-photo-zoom-controls {
+    position: absolute;
+    inset: 60px 8px auto auto;
+    background: #171818d9;
+  }
+}
+
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox
+  .kino-photo-detail-header
+  > .min-w-0 {
+  visibility: visible;
+}
+
+.kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-detail-title {
+  color: #f1f1f0;
+  font:
+    500 14px/1.4 Arial,
+    'Noto Sans TC',
+    sans-serif;
+}
+
+.kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-detail-index {
+  display: inline;
+  margin-left: 8px;
+}
+
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox
+  .kino-photo-detail-header-actions,
+.kino-photo-detail-overlay .kino-redesign-lightbox .guest-photo-detail-actions {
+  flex-direction: row;
+  width: auto;
+  align-items: center;
+}
+
+.kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-detail-close {
+  min-width: 44px;
+  justify-content: center;
+  color: #f1f1f0;
+}
+
+.kino-lightbox-zoom-toolbar {
+  display: contents;
+}
+.kino-photo-detail-header .kino-photo-zoom-controls,
+.kino-photo-detail-header .kino-photo-download {
+  position: static;
+  transform: none;
+  opacity: 1;
+  background: none;
+}
+.kino-photo-detail-header .kino-photo-zoom-controls button,
+.kino-photo-detail-header .kino-photo-download > button,
+.kino-lightbox-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #f1f1f0;
+}
+.kino-photo-detail-header .kino-photo-download {
+  position: relative;
+}
+.kino-photo-detail-header
+  :is(
+    .kino-lightbox-info,
+    .kino-photo-download > button,
+    .kino-photo-zoom-controls button
+  ):hover {
+  background: #ffffff1a;
+}
+.kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-detail-step {
+  width: 52px;
+  height: 56px;
+  border-radius: 10px;
+  background: #0007;
+  color: #fff;
+  opacity: 1;
+}
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox
+  .kino-photo-detail-step:hover {
+  background: #000b;
+}
+
+.kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-detail-stage {
+  grid-area: stage;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: #171818;
+}
+
+@media (min-width: 721px) {
+  .kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-zoom-controls {
+    inset: 4px 8px auto auto;
+    transform: none;
+    opacity: 1;
+  }
+  .kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-download {
+    inset: 52px 8px auto auto;
+  }
+}
+
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox
+  .kino-photo-detail-navigation {
+  grid-area: stage;
+  width: 100%;
+}
+
+.kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-detail-tools {
+  grid-area: tools;
+  width: min(372px, 42vw);
+  padding: 12px;
+  background: #232424;
+  border-left: 1px solid #ffffff24;
+}
+
+.kino-lightbox-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 0 8px;
+}
+.kino-photo-detail-overlay .kino-photo-detail-tools .kino-lightbox-panel-tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  border-radius: 10px;
+  background: #171818;
+}
+.kino-lightbox-panel-tabs button,
+.kino-lightbox-panel-close {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #f1f1f0;
+}
+.kino-lightbox-panel-tabs button {
+  flex: 1;
+}
+.kino-lightbox-panel-tabs button[aria-pressed='true'] {
+  background: #3a3c3c;
+}
+.kino-lightbox-panel-tabs button:hover,
+.kino-lightbox-panel-close:hover {
+  background: #ffffff1a;
+}
+
+.kino-redesign-lightbox[data-lightbox-panel='info']
+  .kino-photo-detail-tools
+  [data-lightbox-panel='comments'],
+.kino-redesign-lightbox[data-lightbox-panel='info']
+  .kino-photo-detail-tools
+  [data-lightbox-panel='versions'],
+.kino-redesign-lightbox[data-lightbox-panel='comments']
+  .kino-photo-detail-tools
+  [data-lightbox-panel='info'],
+.kino-redesign-lightbox[data-lightbox-panel='comments']
+  .kino-photo-detail-tools
+  [data-lightbox-panel='versions'],
+.kino-redesign-lightbox[data-lightbox-panel='versions']
+  .kino-photo-detail-tools
+  [data-lightbox-panel='info'],
+.kino-redesign-lightbox[data-lightbox-panel='versions']
+  .kino-photo-detail-tools
+  [data-lightbox-panel='comments'],
+.kino-redesign-lightbox:not([data-lightbox-panel='info'])
+  .kino-photo-detail-tools
+  .gallery-photo-pin-button-detail,
+.kino-redesign-lightbox:not([data-lightbox-panel='info'])
+  .guest-photo-tools
+  > .guest-photographer-badge {
+  display: none !important;
+}
+
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox
+  .kino-lightbox-tool
+  > summary
+  > span {
+  display: inline;
+  width: auto;
+}
+
+.kino-lightbox-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 8px 12px max(12px, env(safe-area-inset-bottom));
+}
+
+.kino-guest-feedback-row,
+.kino-guest-action-row {
+  display: contents;
+}
+
+.kino-lightbox-actions > button,
+.kino-lightbox-actions > label,
+.kino-guest-action-row > button,
+.kino-guest-action-row > label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0 12px;
+  background: transparent;
+  color: #f1f1f0;
+  cursor: pointer;
+}
+
+.kino-lightbox-actions > button[aria-pressed='true'],
+.kino-guest-action-row > button[aria-pressed='true'] {
+  background: #ffffff24;
+}
+
+.kino-photo-detail-overlay .kino-lightbox-actions .guest-photo-selection {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 132px;
+  min-height: 48px;
+  background: #f1f1f0;
+  color: #1a1b1b;
+  font-weight: 600;
+}
+.guest-studio
+  .kino-redesign-lightbox
+  .kino-lightbox-actions
+  .guest-photo-selection {
+  border-radius: 10px;
+}
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox
+  .kino-lightbox-actions
+  .guest-photo-selection
+  > span {
+  display: inline;
+}
+.guest-studio
+  .kino-redesign-lightbox
+  .kino-lightbox-actions
+  .guest-photo-selection[data-selected='true'] {
+  background: #ffd65c;
+  color: #1a1b1b;
+}
+.kino-lightbox-actions .guest-photo-selection .guest-photo-selection-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.kino-lightbox-actions
+  .guest-photo-selection:has(.guest-photo-selection-input:focus-visible) {
+  outline: 2px solid #9dbcf0;
+  outline-offset: 2px;
+}
+.guest-studio
+  .kino-redesign-lightbox
+  .kino-lightbox-actions
+  .guest-photo-selection:has(.guest-photo-selection-input:disabled) {
+  background: #ffffff1f;
+  color: #f1f1f0;
+  cursor: not-allowed;
+}
+
+@media (max-width: 720px) {
+  .guest-photo-detail-dialog .kino-lightbox-actions {
+    gap: 4px 6px;
+  }
+  .kino-guest-feedback-row,
+  .kino-guest-action-row {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 2px 6px;
+  }
+  .kino-photo-detail-header .kino-photo-zoom-controls {
+    position: absolute;
+    z-index: 2;
+    top: 60px;
+    right: 8px;
+    border-radius: 10px;
+    background: #171818d9;
+  }
+  .kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-detail-step {
+    width: 44px;
+    height: 52px;
+    background: #0005;
+  }
+  .kino-photo-detail-overlay
+    .kino-redesign-lightbox
+    .kino-photo-detail-navigation {
+    padding-inline: 4px;
+  }
+  .kino-lightbox-action-label {
+    display: none;
+  }
+  .kino-photo-detail-overlay
+    .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison):not(
+      :has([data-owner-version-comparison-expanded])
+    ) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 56px minmax(0, 1fr) auto;
+    grid-template-areas: 'header' 'stage' 'actions';
+  }
+
+  .kino-photo-detail-overlay
+    .kino-redesign-lightbox
+    .kino-photo-detail-thumbnails {
+    display: none;
+  }
+
+  /* Keep the image and the controls in separate rows. An absolute drawer
+     over the photo intercepts touch drawing and hides part of the image. */
+  .kino-photo-detail-overlay
+    .kino-redesign-lightbox[data-lightbox-panel]:not(
+      [data-lightbox-panel='closed']
+    ):not(.guest-photo-detail-dialog--comparison):not(
+      :has([data-owner-version-comparison-expanded])
+    ) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 56px minmax(160px, 1fr) minmax(0, 48dvh);
+    grid-template-areas: 'header' 'stage' 'tools';
+  }
+  .kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-detail-tools {
+    position: static;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    overflow: auto;
+    border: 0;
+    border-radius: 16px 16px 0 0;
+  }
+  .kino-photo-detail-overlay
+    .kino-redesign-lightbox[data-lightbox-panel]:not(
+      [data-lightbox-panel='closed']
+    )
+    :is(
+      .kino-lightbox-actions,
+      .kino-photo-detail-navigation,
+      .kino-photo-detail-thumbnails
+    ) {
+    display: none;
+  }
+}
+
+/* Keep the selected panel readable and offer filmstrip access on touch screens. */
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox
+  .kino-lightbox-tool
+  > summary
+  > span {
+  display: inline !important;
+  width: auto !important;
+  overflow: visible !important;
+}
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox
+  .kino-photo-detail-header
+  > .min-w-0 {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+.kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-detail-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-detail-index {
+  flex: none;
+  white-space: nowrap;
+}
+.kino-lightbox-actions > .gallery-photo-pin-button-detail {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: #f1f1f0;
+}
+.kino-lightbox-actions > .gallery-photo-pin-button-detail:hover,
+.kino-lightbox-actions > .gallery-photo-pin-button-detail:focus-visible {
+  background: #ffffff1a;
+}
+.kino-photographer-toolbar,
+.kino-photographer-actions {
+  display: contents;
+}
+.kino-photographer-actions .photographer-stars,
+.kino-photographer-actions .photographer-colors {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.kino-photographer-actions button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  min-width: 32px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #eee;
+  cursor: pointer;
+}
+.kino-photographer-actions .photographer-stars button {
+  width: 30px;
+  min-width: 30px;
+  color: #8b8f8d;
+}
+.kino-photographer-actions .photographer-stars svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kino-photographer-actions .photographer-stars svg.is-lit {
+  fill: #ffd65c;
+  stroke: #ffd65c;
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+  .guest-photo-detail-dialog
+    .kino-lightbox-actions
+    [role='radiogroup'][aria-label='評分']
+    > label {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+  .guest-photo-detail-dialog
+    .kino-lightbox-actions
+    [role='group'][aria-label='訪客回饋']
+    button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Keep the compact guest rating, favorite and primary action on the same
+   row where the phone viewport has room, as in the approved prototype. */
+@media (min-width: 360px) and (max-width: 720px) {
+  .guest-photo-detail-dialog .kino-guest-feedback-row,
+  .guest-photo-detail-dialog .kino-guest-action-row {
+    display: contents;
+  }
+  .guest-photo-detail-dialog
+    .kino-lightbox-actions
+    [role='radiogroup'][aria-label='評分']
+    > label {
+    width: 30px;
+    min-width: 30px;
+  }
+}
+.kino-photographer-actions .photographer-colors button,
+.kino-photographer-actions .photographer-colors button[aria-pressed='true'] {
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.kino-photographer-actions .photographer-dot {
+  width: 18px;
+  height: 18px;
+  box-shadow: 0 0 0 1px #0004;
+}
+.kino-photographer-actions
+  .photographer-colors
+  button[aria-pressed='true']
+  .photographer-dot {
+  box-shadow:
+    0 0 0 2px #171818,
+    0 0 0 4px #fff;
+}
+.kino-photographer-actions .photographer-dot.red {
+  background: #d9463b;
+}
+.kino-photographer-actions .photographer-dot.yellow {
+  background: #e9b92f;
+}
+.kino-photographer-actions .photographer-dot.green {
+  background: #3f9b5c;
+}
+.kino-photographer-actions .photographer-dot.blue {
+  background: #3c78d0;
+}
+.kino-photographer-actions .photographer-dot.purple {
+  background: #8a5bc2;
+}
+.kino-photographer-actions
+  :is(.photographer-stars, .photographer-colors)
+  button:focus-visible {
+  outline: 2px solid #9dbcf0;
+  outline-offset: -2px;
+}
+.kino-photographer-actions .kino-lightbox-recommend {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  min-width: 132px;
+  min-height: 48px;
+  padding: 0 10px;
+  background: #f1f1f0;
+  color: #1a1b1b;
+  font-weight: 600;
+}
+.kino-photographer-actions .kino-lightbox-recommend[aria-pressed='true'] {
+  background: #ffd65c;
+  color: #1a1b1b;
+}
+/* On wide touch devices ten full targets fit without overlapping. */
+@media (min-width: 721px) and (pointer: coarse) {
+  .kino-photographer-actions .photographer-stars button,
+  .kino-photographer-actions .photographer-colors button {
+    box-sizing: border-box;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    border-radius: 0;
+  }
+}
+/* On narrow screens the requested single row requires narrower targets.
+   Keep separate, non-overlapping buttons and scale only their artwork. */
+@media (max-width: 720px) {
+  .kino-lightbox-actions {
+    --kino-compact-hit: min(44px, calc((100vw - 36px) / 10));
+  }
+  .kino-photographer-actions .photographer-stars,
+  .kino-photographer-actions .photographer-colors {
+    flex: 0 0 auto;
+  }
+  .kino-photographer-actions .photographer-stars button,
+  .kino-photographer-actions .photographer-colors button {
+    box-sizing: border-box;
+    width: var(--kino-compact-hit);
+    min-width: var(--kino-compact-hit);
+    height: 44px;
+    min-height: 44px;
+    border-radius: 0;
+  }
+  .kino-photographer-actions .photographer-stars svg {
+    width: clamp(18px, 5.5vw, 22px);
+    height: clamp(18px, 5.5vw, 22px);
+  }
+  .kino-photographer-actions .photographer-dot {
+    width: clamp(15px, 4.5vw, 18px);
+    height: clamp(15px, 4.5vw, 18px);
+  }
+}
+/* Both layouts expose one explicit toggle. */
+.kino-lightbox-actions .kino-filmstrip-toggle {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+}
+@media (max-width: 720px) {
+  .kino-lightbox-actions > .gallery-photo-pin-button-detail span {
+    display: none;
+  }
+  .kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-zoom-controls {
+    inset: 4px 8px auto auto;
+    transform: none;
+    opacity: 1;
+  }
+  .kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-download {
+    top: 52px;
+  }
+  .kino-photo-detail-overlay
+    .kino-redesign-lightbox[data-filmstrip-open='true'][data-lightbox-panel='closed']:not(
+      .guest-photo-detail-dialog--comparison
+    ):not(:has([data-owner-version-comparison-expanded])) {
+    grid-template-rows: 56px minmax(0, 1fr) auto auto;
+    grid-template-areas: 'header' 'stage' 'thumbnails' 'actions';
+  }
+  .kino-photo-detail-overlay
+    .kino-redesign-lightbox[data-filmstrip-open='true'][data-lightbox-panel='closed']
+    .kino-photo-detail-thumbnails {
+    display: flex;
+    position: static;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+  .kino-photographer-actions .photographer-colors {
+    flex-wrap: nowrap;
+  }
+  .kino-photographer-actions .kino-lightbox-recommend {
+    white-space: nowrap;
+  }
+  .kino-lightbox-actions {
+    gap: 0 3px;
+  }
+  .kino-lightbox-actions > button,
+  .kino-lightbox-actions > label {
+    padding-inline: 7px;
+  }
+}
+
+/* A fixed-height rail never changes size on pointer movement. */
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox[data-filmstrip-open='false']
+  .kino-photo-detail-thumbnails {
+  display: none;
+}
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox[data-filmstrip-open='true']
+  .kino-photo-detail-thumbnails {
+  display: flex;
+  align-items: center;
+}
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox
+  .kino-photo-detail-thumbnails
+  button[aria-current='true'] {
+  border-color: var(--kp-mark);
+}
+
+@media (max-width: 720px) {
+  .kino-photo-detail-overlay
+    .kino-redesign-lightbox[data-lightbox-panel]:not(
+      [data-lightbox-panel='closed']
+    )
+    .kino-photo-detail-thumbnails {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  /* Keep the Owner's bottom controls in fixed slots while ratings load. */
+  .kino-redesign-lightbox:not(
+      .guest-photo-detail-dialog
+    )[data-lightbox-panel='closed']
+    .kino-lightbox-actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .kino-lightbox-actions > .kino-photographer-toolbar {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0 3px;
+  }
+  .kino-lightbox-actions > .gallery-photo-pin-button-detail {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .kino-lightbox-actions > button[aria-label='留言'] {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .kino-lightbox-actions > button[aria-label='版本'] {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .kino-lightbox-actions > .kino-filmstrip-toggle {
+    grid-column: 4;
+    grid-row: 2;
   }
 }

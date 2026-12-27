@@ -582,3 +582,15 @@ it('limits supplemental Guest capability routes to reads and blocks adjacent wri
     ).toBe(false);
   }
 });
+
+it('allows only reading the Guest album heading, for the scoped album', () => {
+  const path = '/api/guest/albums/' + STAGING_GUEST_SCOPE.albumId + '/heading';
+  expect(stagingCollaborationGuestRequestAllowed('GET', path)).toBe(true);
+  expect(stagingCollaborationGuestRequestAllowed('POST', path)).toBe(false);
+  expect(
+    stagingCollaborationGuestRequestAllowed(
+      'GET',
+      path.replace(STAGING_GUEST_SCOPE.albumId, crypto.randomUUID()),
+    ),
+  ).toBe(false);
+});

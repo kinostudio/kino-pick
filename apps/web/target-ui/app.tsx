@@ -32,11 +32,12 @@ import { AlbumUpload } from './album-upload';
 import { UploadWindow, type UploadProgress } from './upload-window';
 import { AlbumGallery } from './album-gallery';
 import { AlbumSubmissions } from './owner-submissions';
+import { useAlbumReviewSummary } from './album-review-summary';
 import { ProjectInvites } from './project-invites';
 import type { InviteShareRequest } from './invite-create';
 import { GuestAlbumPage } from './guest-selection';
 import { GuestEntryPage, type GuestEntryCredential } from './guest-entry';
-import { StudioShell } from './studio-shell';
+import { StudioAlbumHeaderSlot, StudioShell } from './studio-shell';
 import { KinoLogo } from './kino-logo';
 import { StudioAccountPage } from './studio-account';
 import { StudioCreateDialog } from './studio-create-dialog';
@@ -51,6 +52,7 @@ import './album-workspace.css';
 import './lightbox-workspace.css';
 import './dashboard-home.css';
 import './content-card.css';
+import { HomePage } from './home-page';
 
 type LoadState<T> =
   | { status: 'loading' }
@@ -371,7 +373,6 @@ function ProjectsPage({ workspaceId }: { workspaceId: string }) {
       </nav>
       <header className="mt-8 flex flex-wrap items-end justify-between gap-5">
         <div>
-          <p className="studio-eyebrow">WORKSPACE / PROJECTS</p>
           <h1 className="mt-2 break-words text-3xl font-semibold">
             {workspace.name}
           </h1>
@@ -557,6 +558,7 @@ function ProjectPage({
     '/api/v1/projects/' + encodeURIComponent(projectId) + '/albums',
     albumsResponse,
   );
+  const albumSwitcher = useRef<HTMLDetailsElement>(null);
   const [shareRequest, setShareRequest] = useState<InviteShareRequest | null>(
     null,
   );
@@ -622,43 +624,49 @@ function ProjectPage({
         (selectedAlbum ? ' studio-album-workspace' : '')
       }
     >
-      <nav aria-label="階層導覽" className="text-sm text-stone-600">
-        <a href={'/dashboard/workspaces/' + workspace.id} className="underline">
-          {workspace.name} 專案
-        </a>
-      </nav>
-      <header className="mt-8 flex flex-wrap items-end justify-between gap-5">
-        <div>
-          <p className="studio-eyebrow">
-            {selectedAlbum ? project.name : '專案相簿'}
-          </p>
-          <h1 className="mt-2 break-words text-3xl font-semibold">
-            {selectedAlbum?.name ?? project.name}
-          </h1>
-          {!selectedAlbum && (
-            <p className="mt-4 text-stone-600">
-              點選相簿封面查看照片，或分享給客戶開始挑片。
-            </p>
-          )}
-        </div>
-        {!selectedAlbum && project.status !== 'archived' && (
-          <div className="kino-content-card-create">
-            <StudioCreateDialog
-              kind="album"
-              parentId={project.id}
-              onCreated={(albumId) => {
-                // Straight to uploading, unless another upload is running.
-                if (uploadAlbum && uploadProgress?.active) return;
-                setDirectProgress(null);
-                setVersionProgress(null);
-                setUploadAlbumId(albumId);
-                setUploadExpanded(true);
-              }}
-            />
-          </div>
-        )}
-      </header>
-      <section aria-labelledby="albums-title" className="mt-10">
+      {!selectedAlbum && (
+        <>
+          <nav aria-label="階層導覽" className="text-sm text-stone-600">
+            <a
+              href={'/dashboard/workspaces/' + workspace.id}
+              className="underline"
+            >
+              {workspace.name} 專案
+            </a>
+          </nav>
+          <header className="mt-8 flex flex-wrap items-end justify-between gap-5">
+            <div>
+              <p className="studio-eyebrow">專案相簿</p>
+              <h1 className="mt-2 break-words text-3xl font-semibold">
+                {project.name}
+              </h1>
+              <p className="mt-4 text-stone-600">
+                點選相簿封面查看照片，或分享給客戶開始挑片。
+              </p>
+            </div>
+            {project.status !== 'archived' && (
+              <div className="kino-content-card-create">
+                <StudioCreateDialog
+                  kind="album"
+                  parentId={project.id}
+                  onCreated={(albumId) => {
+                    // Straight to uploading, unless another upload is running.
+                    if (uploadAlbum && uploadProgress?.active) return;
+                    setDirectProgress(null);
+                    setVersionProgress(null);
+                    setUploadAlbumId(albumId);
+                    setUploadExpanded(true);
+                  }}
+                />
+              </div>
+            )}
+          </header>
+        </>
+      )}
+      <section
+        aria-labelledby="albums-title"
+        className={selectedAlbum ? 'owner-album-section' : 'mt-10'}
+      >
         <h2
           id="albums-title"
           className={selectedAlbum ? 'sr-only' : 'text-xl font-semibold'}
@@ -673,19 +681,12 @@ function ProjectPage({
           </p>
         ) : (
           <>
-            {selectedAlbum && (
-              <AlbumTabs
-                albums={albums}
-                selectedAlbumId={selectedAlbumId}
-                onSelect={navigateAlbum}
-              />
-            )}
             <ul
               className={
-                'mt-6 grid gap-4 ' +
+                'grid gap-4 ' +
                 (selectedAlbumId
                   ? 'studio-album-selected'
-                  : 'studio-content-card-grid')
+                  : 'mt-6 studio-content-card-grid')
               }
             >
               {albums
@@ -697,6 +698,45 @@ function ProjectPage({
                     key={album.id}
                     album={album}
                     focused={Boolean(selectedAlbum)}
+                    navigation={
+                      selectedAlbum && (
+                        <nav
+                          className="owner-album-crumb"
+                          aria-label="階層導覽"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => navigateAlbum(null)}
+                          >
+                            {project.name}
+                          </button>
+                          <span aria-hidden="true">›</span>
+                          <details
+                            ref={albumSwitcher}
+                            className="owner-album-switcher"
+                          >
+                            <summary aria-label="切換相簿">
+                              <span>{album.name}</span>
+                              <StudioIcon name="chevronDown" />
+                            </summary>
+                            <AlbumTabs
+                              albums={albums}
+                              selectedAlbumId={selectedAlbumId}
+                              onSelect={(id) => {
+                                if (albumSwitcher.current) {
+                                  albumSwitcher.current.open = false;
+                                  albumSwitcher.current
+                                    .querySelector('summary')
+                                    ?.focus();
+                                }
+                                navigateAlbum(id);
+                              }}
+                            />
+                          </details>
+                          <h1 className="sr-only">{album.name}</h1>
+                        </nav>
+                      )
+                    }
                     uploadDisabled={Boolean(
                       uploadAlbum && uploadAlbum.id !== album.id,
                     )}
@@ -718,7 +758,7 @@ function ProjectPage({
           </>
         )}
       </section>
-      {nextCursor && (
+      {nextCursor && !selectedAlbum && (
         <nav aria-label="相簿分頁" className="mt-6">
           <a
             className="underline"
@@ -827,6 +867,7 @@ function ProjectPage({
 function AlbumCard({
   album,
   focused = false,
+  navigation,
   uploadDisabled,
   onUpload,
   editable,
@@ -836,6 +877,7 @@ function AlbumCard({
 }: {
   album: Album;
   focused?: boolean;
+  navigation?: React.ReactNode;
   uploadDisabled: boolean;
   onUpload: () => void;
   editable: boolean;
@@ -854,6 +896,25 @@ function AlbumCard({
     const params = new URLSearchParams(window.location.search);
     return params.get('albumId') === album.id;
   });
+  const [hasGalleryPhotos, setHasGalleryPhotos] = useState<boolean | null>(
+    null,
+  );
+  const reviewSummary = useAlbumReviewSummary(
+    album.id,
+    focused && galleryOpened,
+  );
+  const hasPhotos =
+    hasGalleryPhotos ?? (photoCount === null ? null : photoCount > 0);
+  const primaryAction =
+    !focused || !hasPhotos
+      ? null
+      : reviewSummary.data?.hasSubmission
+        ? 'review'
+        : editable && album.state === 'draft' && !uploadDisabled
+          ? 'upload'
+          : shareEnabled && album.state === 'active' && reviewSummary.data
+            ? 'share'
+            : null;
   const [submissionsOpened, setSubmissionsOpened] = useState(false);
   const [policyOpened, setPolicyOpened] = useState(false);
   useEffect(() => {
@@ -864,6 +925,47 @@ function AlbumCard({
     window.addEventListener('popstate', syncGalleryRoute);
     return () => window.removeEventListener('popstate', syncGalleryRoute);
   }, [album.id]);
+  const settings = editable && (
+    <details className="studio-album-settings">
+      <summary
+        title={compact ? '相簿設定' : undefined}
+        className={compact ? 'kino-icon-button' : undefined}
+      >
+        <StudioIcon name="settings" />
+        <span className={compact ? 'sr-only' : undefined}>相簿設定</span>
+      </summary>
+      <div className="mt-3 flex flex-wrap gap-3">
+        {editable && album.state === 'draft' && (
+          <AlbumActivation album={album} editable={editable} />
+        )}
+        {!['deleting', 'deleted'].includes(album.state) && (
+          <ProjectCoverControl projectId={album.projectId} albumId={album.id} />
+        )}
+        {editable &&
+          !['archived', 'deleting', 'deleted'].includes(album.state) && (
+            <RenameContentForm
+              kind="album"
+              id={album.id}
+              name={album.name}
+              revision={album.revision}
+            />
+          )}
+        {editable && !['deleting', 'deleted'].includes(album.state) && (
+          <AlbumProtectionForm album={album} />
+        )}
+        {editable && ['draft', 'archived'].includes(album.state) && (
+          <ArchiveContentForm
+            kind="album"
+            id={album.id}
+            name={album.name}
+            revision={album.revision}
+            archived={album.state === 'archived'}
+          />
+        )}
+        {album.state !== 'deleted' && <DeleteAlbumForm albumId={album.id} />}
+      </div>
+    </details>
+  );
   return (
     <li
       data-testid={'album-card-' + album.id}
@@ -920,120 +1022,135 @@ function AlbumCard({
       ) : null}
       <div
         className={
-          compact ? 'kino-content-card__actions' : 'mt-4 flex flex-wrap gap-3'
+          compact ? 'kino-content-card__actions' : 'owner-album-topline'
         }
       >
-        <Button
-          type="button"
-          variant="outline"
-          data-testid={'invite-from-album-' + album.id}
-          aria-label={'分享相簿 ' + album.name}
-          disabled={!shareEnabled || album.state !== 'active'}
-          title={
-            !shareEnabled || album.state !== 'active'
-              ? '僅可分享未封存專案中的使用中相簿'
-              : undefined
-          }
-          onClick={() => onShareAlbum(album)}
-          className={compact ? 'kino-icon-button' : undefined}
-        >
-          <StudioIcon name="share" />
-          {compact ? null : ' 分享相簿'}
-        </Button>
-        {!['deleting', 'deleted'].includes(album.state) && (
+        {focused && <StudioAlbumHeaderSlot name="menu" />}
+        {navigation}
+        {focused && <StudioAlbumHeaderSlot name="notifications" />}
+        <div className={compact ? 'contents' : 'owner-album-actions'}>
           <Button
             type="button"
-            variant="outline"
-            onClick={() => {
-              setPolicyOpened(true);
-              setSubmissionsOpened((value) => !value);
-            }}
-            aria-label={'審查挑片 ' + album.name}
-            aria-expanded={submissionsOpened}
-            title={compact ? '查看客戶挑片' : undefined}
-            className={compact ? 'kino-icon-button' : undefined}
-          >
-            <StudioIcon name="check" />
-            {compact
-              ? null
-              : submissionsOpened
-                ? ' 收起挑片結果'
-                : ' 查看客戶挑片'}
-          </Button>
-        )}
-        {editable && ['draft', 'active'].includes(album.state) && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onUpload}
-            disabled={uploadDisabled}
-            aria-label={'上傳照片 ' + album.name}
-            title={
-              uploadDisabled
-                ? '請先關閉目前的上傳視窗'
-                : compact
-                  ? '上傳照片'
-                  : undefined
+            variant={primaryAction === 'share' ? 'default' : 'outline'}
+            data-primary-action={
+              primaryAction === 'share' ? 'share' : undefined
             }
+            data-testid={'invite-from-album-' + album.id}
+            aria-label={'分享相簿 ' + album.name}
+            disabled={!shareEnabled || album.state !== 'active'}
+            title={
+              !shareEnabled || album.state !== 'active'
+                ? '僅可分享未封存專案中的使用中相簿'
+                : undefined
+            }
+            onClick={() => onShareAlbum(album)}
             className={compact ? 'kino-icon-button' : undefined}
           >
-            <StudioIcon name="upload" />
-            {compact ? null : ' 上傳照片'}
+            <StudioIcon name="share" />
+            {!compact && <span>分享相簿</span>}
           </Button>
-        )}
-        {editable && (
-          <details className="studio-album-settings">
-            <summary
-              title={compact ? '相簿設定' : undefined}
+          {!['deleting', 'deleted'].includes(album.state) && (
+            <Button
+              type="button"
+              variant={primaryAction === 'review' ? 'default' : 'outline'}
+              data-primary-action={
+                primaryAction === 'review' ? 'review' : undefined
+              }
+              onClick={() => {
+                setPolicyOpened(true);
+                setSubmissionsOpened((value) => !value);
+              }}
+              aria-label={'審查挑片 ' + album.name}
+              aria-expanded={submissionsOpened}
+              title={compact ? '查看客戶挑片' : undefined}
               className={compact ? 'kino-icon-button' : undefined}
             >
-              <StudioIcon name="settings" />
-              <span className={compact ? 'sr-only' : undefined}>相簿設定</span>
-            </summary>
-            <div className="mt-3 flex flex-wrap gap-3">
-              {editable && album.state === 'draft' && (
-                <AlbumActivation album={album} editable={editable} />
+              <StudioIcon name="check" />
+              {!compact && (
+                <span>{submissionsOpened ? '收起挑片' : '查看挑片'}</span>
               )}
-              {!['deleting', 'deleted'].includes(album.state) && (
-                <ProjectCoverControl
-                  projectId={album.projectId}
-                  albumId={album.id}
-                />
-              )}
-              {editable &&
-                !['archived', 'deleting', 'deleted'].includes(album.state) && (
-                  <RenameContentForm
-                    kind="album"
-                    id={album.id}
-                    name={album.name}
-                    revision={album.revision}
-                  />
-                )}
-              {editable && !['deleting', 'deleted'].includes(album.state) && (
-                <AlbumProtectionForm album={album} />
-              )}
-              {editable && ['draft', 'archived'].includes(album.state) && (
-                <ArchiveContentForm
-                  kind="album"
-                  id={album.id}
-                  name={album.name}
-                  revision={album.revision}
-                  archived={album.state === 'archived'}
-                />
-              )}
-              {album.state !== 'deleted' && (
-                <DeleteAlbumForm albumId={album.id} />
-              )}
-            </div>
-          </details>
-        )}
+            </Button>
+          )}
+          {editable && ['draft', 'active'].includes(album.state) && (
+            <Button
+              type="button"
+              variant={primaryAction === 'upload' ? 'default' : 'outline'}
+              data-primary-action={
+                primaryAction === 'upload' ? 'upload' : undefined
+              }
+              onClick={onUpload}
+              disabled={uploadDisabled}
+              aria-label={'上傳照片 ' + album.name}
+              title={
+                uploadDisabled
+                  ? '請先關閉目前的上傳視窗'
+                  : compact
+                    ? '上傳照片'
+                    : undefined
+              }
+              className={compact ? 'kino-icon-button' : undefined}
+            >
+              <StudioIcon name="upload" />
+              {!compact && <span>上傳照片</span>}
+            </Button>
+          )}
+        </div>
+        {compact && settings}
       </div>
-      {galleryOpened && <OwnerClientActivity albumId={album.id} />}
+      {focused && submissionsOpened && (
+        <AlbumSubmissions albumId={album.id} albumName={album.name} />
+      )}
       {galleryOpened && (
         <AlbumGallery
           key={album.id}
           albumId={album.id}
           albumName={album.name}
+          photoCount={photoCount}
+          onPhotoPresenceChange={setHasGalleryPhotos}
+          submissionNotice={
+            focused &&
+            reviewSummary.data?.hasSubmission && (
+              <div className="owner-album-submission-banner">
+                <span>客戶已送出挑片</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPolicyOpened(true);
+                    setSubmissionsOpened(true);
+                  }}
+                >
+                  查看與匯出
+                </button>
+              </div>
+            )
+          }
+          reviewSummary={reviewSummary.data}
+          reviewSummaryFailed={reviewSummary.failed}
+          refreshReviewSummary={reviewSummary.reload}
+          onUpload={
+            editable &&
+            ['draft', 'active'].includes(album.state) &&
+            !uploadDisabled
+              ? onUpload
+              : undefined
+          }
+          utilities={
+            <>
+              {focused && primaryAction === 'review' && (
+                <button
+                  type="button"
+                  className="owner-album-share-in-more"
+                  disabled={!shareEnabled || album.state !== 'active'}
+                  onClick={() => onShareAlbum(album)}
+                >
+                  <StudioIcon name="share" />
+                  分享相簿
+                </button>
+              )}
+              <OwnerClientActivity albumId={album.id} />
+              {settings}
+            </>
+          }
           {...(editable && ['draft', 'active'].includes(album.state)
             ? {
                 uploadContext: {
@@ -1058,7 +1175,7 @@ function AlbumCard({
           />
         </section>
       )}
-      {submissionsOpened && (
+      {!focused && submissionsOpened && (
         <AlbumSubmissions albumId={album.id} albumName={album.name} />
       )}
     </li>
@@ -1227,7 +1344,13 @@ function OwnerApp() {
     }
   }
   if (me.status === 'loading') return <PageLoading />;
-  if (me.status === 'error' && me.statusCode === 401) return <LoginPanel />;
+  if (me.status === 'error' && me.statusCode === 401) {
+    // 登入過期要回原頁，不能丟到首頁；其他沒登入的網址顯示首頁。
+    const path = window.location.pathname;
+    if (path === '/dashboard' || path.startsWith('/dashboard/'))
+      return <LoginPanel />;
+    return <HomePage notFound={path !== '/'} />;
+  }
   if (me.status === 'error') return <LoadError code={me.code} />;
   return (
     <OwnerWorkspaceShell

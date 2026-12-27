@@ -1281,7 +1281,7 @@ export function ProjectMatchingRulesConfiguration({
             <button
               ref={saveButtonRef}
               type="button"
-              className="min-h-11 max-w-full rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-11 max-w-full rounded-md bg-brand px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
               disabled={!changed || controlsDisabled}
               onClick={openConfirmation}
               data-testid="matching-rules-save"
@@ -1337,7 +1337,7 @@ export function ProjectMatchingRulesConfiguration({
                 type="button"
                 disabled={busy || disabled}
                 onClick={confirmChange}
-                className="min-h-11 max-w-full rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-11 max-w-full rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
                 data-testid="matching-rules-confirm"
               >
                 {busy ? '正在保存…' : '確認並套用'}

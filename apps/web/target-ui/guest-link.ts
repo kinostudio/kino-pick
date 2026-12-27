@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { guestLoginPasswordSchema } from '../../../packages/contracts/src/guest-access';
 
 export type GuestEntryCredential = {
@@ -23,6 +24,11 @@ export function parseGuestEntryFragment(
   }
 }
 
+export function isGuestEntryPath(pathname: string): boolean {
+  const albumId = /^\/guest\/albums\/([^/]+)\/enter$/.exec(pathname)?.[1];
+  return z.uuid().safeParse(albumId).success;
+}
+
 export function appendGuestLinkPassword(url: string, password: string): string {
   const parsed = new URL(url);
   if (
@@ -30,7 +36,7 @@ export function appendGuestLinkPassword(url: string, password: string): string {
     parsed.username ||
     parsed.password ||
     parsed.search ||
-    !/^\/guest\/albums\/[^/]+\/enter$/.test(parsed.pathname) ||
+    !isGuestEntryPath(parsed.pathname) ||
     !/^#token=[a-f0-9]{64}$/.test(parsed.hash)
   )
     throw new Error('INVALID_SHARE_LINK');

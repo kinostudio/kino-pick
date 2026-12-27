@@ -1089,10 +1089,6 @@ export function VersionUploadPanel({
       <h2 id={titleId} className="text-base font-semibold">
         建立照片版本
       </h2>
-      <p className="mt-1 break-all text-sm text-stone-700">
-        目前版本見證：修訂 {current.revision} · {current.versionId}
-      </p>
-
       {capability.status === 'loading' && (
         <p className="mt-3 text-sm text-stone-600" role="status">
           正在確認版本上傳功能…
@@ -1300,7 +1296,7 @@ export function VersionUploadPanel({
                   !confirmReplace)
               }
               onClick={() => void runUpload()}
-              className="min-h-11 min-w-0 rounded-md bg-amber-900 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-11 min-w-0 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {activeItem ? '接續同一版本工作' : '建立版本工作並上傳'}
             </button>

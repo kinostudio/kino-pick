@@ -10,17 +10,17 @@
   gap: 6px;
   min-height: 38px;
   padding: 0 12px;
-  border: 1px solid #d8dbd3;
+  border: 1px solid #dadada;
   border-radius: 9px;
   background: #fff;
-  color: #2f4a44;
+  color: #334566;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
 .kino-zip-bar__button:hover:not(:disabled) {
-  border-color: #426f69;
-  background: #edf3ef;
+  border-color: #24498a;
+  background: #f1f1f1;
 }
 .kino-zip-bar__button:disabled {
   cursor: not-allowed;
@@ -30,7 +30,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #56625d;
+  color: #5f5f5f;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -50,14 +50,14 @@
   place-items: center;
   min-width: 40px;
   min-height: 40px;
-  border: 1px solid #d6d3d1;
+  border: 1px solid #d3d3d3;
   border-radius: 6px;
   background: #fff;
   cursor: pointer;
 }
 .kino-pick-toggle[aria-pressed='true'] {
-  border-color: #426f69;
-  background: #426f69;
+  border-color: #24498a;
+  background: #24498a;
   color: #fff;
 }
 .gallery-photo-card:has(> .kino-pick-check) {
@@ -92,12 +92,12 @@
   pointer-events: none;
 }
 .kino-pick-check[data-selected='true'] {
-  background: #426f69;
+  background: #24498a;
 }
 .kino-pick-check[data-selected='true'] svg {
   opacity: 1;
 }
 .kino-pick-check:focus-within {
-  outline: 2px solid #1f2a26;
+  outline: 2px solid #282828;
   outline-offset: 2px;
 }

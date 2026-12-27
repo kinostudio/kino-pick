@@ -1,3 +1,7 @@
+## 2026-12-21 全站改版本機進行中
+
+見 `docs/REDESIGN_HANDOFF.md`。已本機提交、未推送、未部署；`pnpm test:cloudflare` 374 項通過（攝影師端有一項偶發超時，原因未定）。
+
 ## 2026-12-16 D1 讀取量：0074 補索引與開放預留表（未套用正式庫）
 
 2026-12-16 正式庫單日讀 17M／寫 136k 列，超過 Free 上限後 D1 拒絕查詢、登入 500。正式 Query insights 前幾名：INSERT upload_requests 5.14M（約 5.7k/次）、INSERT photographer_recommendation_commands 4.55M（約 9.4k/次）、圖庫分頁 2.84M、容量視圖 2.01M、upload_workflow_requests 0.82M、resolution SELECT 0.77M。
