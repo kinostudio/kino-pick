@@ -1,6 +1,7 @@
 'use client';
 
 import { StudioIcon } from './studio-icons';
+import './guest-feedback-compact.css';
 
 import { fetchGuestMetadataRead } from './guest-metadata-read';
 
@@ -232,6 +233,7 @@ type RightRead<T> = {
 };
 
 type LoadedFeedback = {
+  guestId: string | null;
   status: 'ready';
   enabled: boolean;
   canRate: boolean;
@@ -242,7 +244,11 @@ type LoadedFeedback = {
   favorites: ReadonlyMap<string, GuestFavoriteState>;
 };
 
-async function loadFeedback(albumId: string, photoIds: string[]) {
+async function loadFeedback(
+  albumId: string,
+  photoIds: string[],
+  previous?: Promise<LoadedFeedback>,
+) {
   const capabilities = await requestJson(
     '/api/guest/feedback/capabilities',
     guestFeedbackCapabilitiesSchema,
@@ -250,6 +256,7 @@ async function loadFeedback(albumId: string, photoIds: string[]) {
   if (!capabilities.enabled) {
     return {
       status: 'ready',
+      guestId: null,
       enabled: false,
       canRate: false,
       canFavorite: false,
@@ -272,10 +279,25 @@ async function loadFeedback(albumId: string, photoIds: string[]) {
   const canFavorite =
     access.permissions.can_view && access.permissions.can_favorite;
 
+  const prior = await previous?.catch(() => null);
+  const priorRating =
+    prior?.guestId === access.guestId && prior.ratingStatus === 'ready'
+      ? prior.ratings
+      : new Map<string, GuestRatingState>();
+  const priorFavorite =
+    prior?.guestId === access.guestId && prior.favoriteStatus === 'ready'
+      ? prior.favorites
+      : new Map<string, GuestFavoriteState>();
   const ratingRead: Promise<RightRead<GuestRatingState>> =
     canRate && photoIds.length > 0
-      ? readRatingStates(albumId, photoIds)
-          .then((value) => ({ status: 'ready' as const, value }))
+      ? readRatingStates(
+          albumId,
+          photoIds.filter((id) => !priorRating.has(id)),
+        )
+          .then((value) => ({
+            status: 'ready' as const,
+            value: new Map([...priorRating, ...value]),
+          }))
           .catch(() => ({
             status: 'error' as const,
             value: new Map<string, GuestRatingState>(),
@@ -287,8 +309,14 @@ async function loadFeedback(albumId: string, photoIds: string[]) {
 
   const favoriteRead: Promise<RightRead<GuestFavoriteState>> =
     canFavorite && photoIds.length > 0
-      ? readFavoriteStates(albumId, photoIds)
-          .then((value) => ({ status: 'ready' as const, value }))
+      ? readFavoriteStates(
+          albumId,
+          photoIds.filter((id) => !priorFavorite.has(id)),
+        )
+          .then((value) => ({
+            status: 'ready' as const,
+            value: new Map([...priorFavorite, ...value]),
+          }))
           .catch(() => ({
             status: 'error' as const,
             value: new Map<string, GuestFavoriteState>(),
@@ -301,6 +329,7 @@ async function loadFeedback(albumId: string, photoIds: string[]) {
   const [ratings, favorites] = await Promise.all([ratingRead, favoriteRead]);
   return {
     status: 'ready',
+    guestId: access.guestId,
     enabled: true,
     canRate,
     canFavorite,
@@ -365,6 +394,10 @@ export function GuestFeedbackProvider({
     ReadonlyMap<string, OperationState>
   >(() => new Map());
   const hydrationRequestsRef = useRef(new Map<string, HydrationRequest>());
+  const lastHydrationRef = useRef<{
+    key: string;
+    request: HydrationRequest;
+  } | null>(null);
   const reconciliationSequenceRef = useRef(0);
   const reconciledStatesRef = useRef(
     new Map<string, ReconciledFeedbackState>(),
@@ -384,9 +417,36 @@ export function GuestFeedbackProvider({
 
     let hydrationRequest = hydrationRequestsRef.current.get(generationKey);
     if (!hydrationRequest) {
+      const last = lastHydrationRef.current;
+      const [currentAlbum, currentPhotos] = JSON.parse(generationKey) as [
+        string,
+        [string, string][],
+      ];
+      const [priorAlbum, priorPhotos] = last
+        ? (JSON.parse(last.key) as [string, [string, string][]])
+        : ['', []];
+      const append =
+        last &&
+        priorAlbum === currentAlbum &&
+        priorPhotos.length < currentPhotos.length &&
+        priorPhotos.every(
+          ([id, version], index) =>
+            id === currentPhotos[index]?.[0] &&
+            version === currentPhotos[index]?.[1],
+        );
       hydrationRequest = {
-        promise: loadFeedback(albumId, pagePhotoIdsFromKey(generationKey)),
-        reconciliationSequence: reconciliationSequenceRef.current,
+        promise: loadFeedback(
+          albumId,
+          pagePhotoIdsFromKey(generationKey),
+          append ? last.request.promise : undefined,
+        ),
+        reconciliationSequence: append
+          ? last.request.reconciliationSequence
+          : reconciliationSequenceRef.current,
+      };
+      lastHydrationRef.current = {
+        key: generationKey,
+        request: hydrationRequest,
       };
       hydrationRequestsRef.current.set(generationKey, hydrationRequest);
       const requestForCleanup = hydrationRequest;
@@ -953,7 +1013,8 @@ function RatingControls({
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1">
       <fieldset
-        disabled={locked}
+        disabled={!compact && locked}
+        aria-disabled={locked}
         className="min-w-0 border-0 p-0"
         aria-label="照片評分"
       >
@@ -972,8 +1033,31 @@ function RatingControls({
                 name={groupId}
                 value={stars}
                 aria-label={stars + ' 星'}
+                aria-disabled={locked}
                 checked={value.stars === stars}
-                onChange={() => context.setRating(photo, stars)}
+                onKeyDown={(event) => {
+                  if (locked && event.key.startsWith('Arrow')) {
+                    event.preventDefault();
+                    return;
+                  }
+                  if (compact && (event.key === ' ' || event.key === 'Enter')) {
+                    if (locked || value.stars === stars) {
+                      event.preventDefault();
+                      if (!locked) context.setRating(photo, null);
+                    }
+                  }
+                }}
+                onClick={(event) => {
+                  if (locked) {
+                    event.preventDefault();
+                    return;
+                  }
+                  if (compact && value.stars === stars)
+                    context.setRating(photo, null);
+                }}
+                onChange={() => {
+                  if (!locked) context.setRating(photo, stars);
+                }}
                 className="peer absolute inset-0 z-10 m-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
               />
               <span
@@ -1000,15 +1084,17 @@ function RatingControls({
           ))}
         </div>
       </fieldset>
-      <button
-        type="button"
-        disabled={locked || value.stars === null}
-        onClick={() => context.setRating(photo, null)}
-        aria-label="清除評分"
-        className="rounded border border-stone-300 px-1.5 py-1 text-xs text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        清除
-      </button>
+      {!compact && (
+        <button
+          type="button"
+          disabled={locked || value.stars === null}
+          onClick={() => context.setRating(photo, null)}
+          aria-label="清除評分"
+          className="rounded border border-stone-300 px-1.5 py-1 text-xs text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          清除
+        </button>
+      )}
       {operation?.phase === 'uncertain' && (
         <button
           type="button"
@@ -1091,9 +1177,11 @@ function FavoriteControls({
         type="button"
         aria-pressed={value.favored}
         aria-label={label}
+        title={compact ? label : undefined}
         disabled={locked}
         onClick={() => context.setFavorite(photo, !value.favored)}
         className={
+          (compact ? 'kino-guest-favorite-compact ' : '') +
           'inline-flex items-center justify-center gap-1 rounded border px-2 py-1 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:cursor-not-allowed disabled:opacity-50 ' +
           (value.favored
             ? 'border-rose-300 bg-rose-50 text-rose-800'
@@ -1107,7 +1195,7 @@ function FavoriteControls({
           height={20}
           fill={value.favored ? 'currentColor' : 'none'}
         />
-        <span>{label}</span>
+        {!compact && <span>{label}</span>}
       </button>
       {operation?.phase === 'uncertain' && (
         <button

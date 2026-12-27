@@ -280,11 +280,22 @@ async function openGuestPhoto(page, base, fixture) {
   await openAnnotationTools(dialog);
 }
 
+async function openLightboxPanel(dialog, name) {
+  const panelTabs = dialog.getByRole('group', { name: '照片詳細分類' });
+  const controls = (await panelTabs.isVisible())
+    ? panelTabs
+    : dialog.getByRole('group', { name: '照片操作' });
+  const tab = controls.getByRole('button', { name, exact: true });
+  if ((await tab.getAttribute('aria-pressed')) !== 'true') await tab.click();
+}
+
 async function openAnnotationTools(dialog) {
+  await openLightboxPanel(dialog, '留言');
   const feedback = dialog.locator('summary').filter({ hasText: '留言與註記' });
-  if ((await feedback.locator('..').getAttribute('open')) === null)
-    await feedback.click();
-  await dialog.locator('summary').filter({ hasText: '圈選或手繪' }).click();
+  await expect(feedback.locator('..')).toHaveAttribute('open', '');
+  const drawing = dialog.locator('summary').filter({ hasText: '圈選或手繪' });
+  if ((await drawing.locator('..').getAttribute('open')) === null)
+    await drawing.click();
 }
 
 function activeCanvasFor(panel) {
@@ -679,6 +690,15 @@ async function assertStorageBlocksReplacement({
     await expect(panel).toBeVisible();
     await expect(panel.getByRole('alert')).toContainText('標註復原記錄');
     await expect(panel.getByTestId('annotation-tool-point')).toBeDisabled();
+    const dialog = state.page.getByRole('dialog');
+    await expect(
+      dialog.getByRole('button', { name: '收起詳細', exact: true }),
+    ).toBeDisabled();
+    await expect(
+      dialog
+        .getByRole('group', { name: '照片詳細分類' })
+        .getByRole('button', { name: '版本', exact: true }),
+    ).toBeDisabled();
     assert.equal(
       state.observations.requests.some(
         (record) =>
@@ -845,6 +865,10 @@ async function waitForTargetedOwnRead(
 }
 
 async function openComparisonAfter(page, fixture, versionId, state) {
+  await openLightboxPanel(
+    page.locator('[role="dialog"][aria-modal="true"]'),
+    '版本',
+  );
   await page.getByTestId('guest-compare-open').click();
   const comparison = page.getByTestId('guest-version-comparison');
   await expect(comparison).toBeVisible();
@@ -1084,6 +1108,8 @@ export async function runGuestAnnotationsBrowserChecks({
         const selectedBounds = selected?.getBoundingClientRect();
         return {
           noOverlap: stageBounds.bottom <= railBounds.top + 1,
+          railInDialog:
+            railBounds.bottom <= dialog.getBoundingClientRect().bottom + 1,
           rail: {
             top: railBounds.top,
             bottom: railBounds.bottom,
@@ -1139,152 +1165,112 @@ export async function runGuestAnnotationsBrowserChecks({
         label + ' keeps selection visible',
       );
     };
-    const assertFoldedRail = (folded, fullHeight, label) => {
-      assert.ok(
-        folded.rail.height / fullHeight > 0.3 &&
-          folded.rail.height / fullHeight < 0.37,
-        label + ' folded rail height is about one third of the full rail',
-      );
-      assertRailLayout(folded, label);
-      assert.equal(folded.selectedBorder, 'rgb(226, 161, 74)');
-    };
-
+    // The approved filmstrip is responsive and explicit. Pointer motion may
+    // highlight thumbnails but must never resize the photo or the rail.
+    const railToggle = dialog.locator('.kino-filmstrip-toggle');
+    const detailsClose = dialog.getByRole('button', {
+      name: '收起詳細',
+      exact: true,
+    });
+    if (await detailsClose.isVisible()) await detailsClose.click();
     await page.setViewportSize({ width: 375, height: 812 });
-    await expect
-      .poll(async () => (await inspectRail()).thumbnailsFit)
-      .toBe(true);
-    const initialNarrowRail = await inspectRail();
-    assertRailLayout(initialNarrowRail, 'The Guest 375px filmstrip');
+    await expect(railToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(thumbnailRail).toBeHidden();
     await page.setViewportSize({ width: 1280, height: 812 });
+    await expect(railToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(thumbnailRail).toBeVisible();
     await expect
       .poll(async () => (await inspectRail()).thumbnailsFit)
       .toBe(true);
+    const desktopRail = await inspectRail();
+    assertRailLayout(desktopRail, 'desktop default filmstrip');
+    assert.equal(desktopRail.selectedBorder, 'rgb(255, 214, 92)');
+    await thumbnailRail.hover({ position: { x: 20, y: 10 } });
     await dialog.locator('.kino-photo-detail-header').hover();
-    await expect(thumbnailRail).toHaveCSS('opacity', '0.62');
-    const foldedRail = await inspectRail();
-    assertRailLayout(foldedRail, 'The Guest 1280px folded filmstrip');
-    assert.equal(foldedRail.selectedBorder, 'rgb(226, 161, 74)');
-    await thumbnailRail.hover({ position: { x: 20, y: 2 } });
-    await expect(thumbnailRail).toHaveCSS('opacity', '1');
-    const expandedRail = await inspectRail();
-    assertRailLayout(expandedRail, 'The Guest 1280px expanded filmstrip');
-    assert.ok(expandedRail.rail.height > foldedRail.rail.height * 2.8);
-    assert.ok(expandedRail.stage.height < foldedRail.stage.height - 1);
-    assert.ok(expandedRail.thumbnailCount >= initialNarrowRail.thumbnailCount);
-
+    const afterHover = await inspectRail();
+    assert.equal(afterHover.rail.height, desktopRail.rail.height);
+    assert.equal(afterHover.stage.height, desktopRail.stage.height);
+    await railToggle.click();
+    await expect(thumbnailRail).toBeHidden();
+    const collapsedStage = await dialog
+      .locator('.kino-photo-detail-stage')
+      .boundingBox();
+    assert.ok(
+      collapsedStage.height > desktopRail.stage.height,
+      'Explicit collapse gives the main image more space',
+    );
+    await railToggle.click();
+    await expect(thumbnailRail).toBeVisible();
     await page.setViewportSize({ width: 375, height: 812 });
+    await expect(railToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(thumbnailRail).toBeHidden();
+    const mobileCollapsedStage = await dialog
+      .locator('.kino-photo-detail-stage')
+      .boundingBox();
+    await railToggle.click();
+    await expect(thumbnailRail).toBeVisible();
     await expect
-      .poll(async () => (await inspectRail()).thumbnailsFit)
+      .poll(async () => {
+        const layout = await inspectRail();
+        return (
+          layout.thumbnailsFit &&
+          layout.railInDialog &&
+          layout.stage.height < mobileCollapsedStage.height
+        );
+      })
       .toBe(true);
-    // Resize must settle from a known pointer position before testing hover.
-    await dialog.locator('.kino-photo-detail-header').hover();
-    await expect(thumbnailRail).toHaveCSS('opacity', '0.62');
+    // The action toolbar can reflow while fonts and permission-driven controls settle.
+    // Measure the stable expanded geometry before testing pointer/keyboard invariance.
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    let previousExpandedGeometry = '';
+    let stableExpandedSamples = 0;
     await expect
-      .poll(() =>
-        thumbnailRail.evaluate((rail) => {
-          const button = rail.querySelector('button');
-          const style = getComputedStyle(rail);
-          const fullHeight =
-            button.getBoundingClientRect().height +
-            parseFloat(style.paddingTop) +
-            parseFloat(style.paddingBottom);
-          return (
-            Math.abs(rail.getBoundingClientRect().height - fullHeight / 3) < 0.5
-          );
-        }),
+      .poll(
+        async () => {
+          const layout = await inspectRail();
+          const geometry = JSON.stringify([layout.stage, layout.rail]);
+          stableExpandedSamples =
+            geometry === previousExpandedGeometry
+              ? stableExpandedSamples + 1
+              : 0;
+          previousExpandedGeometry = geometry;
+          return stableExpandedSamples;
+        },
+        { intervals: [100, 150, 250] },
       )
-      .toBe(true);
-    await thumbnailRail
-      .locator('button')
-      .first()
-      .hover({ position: { x: 20, y: 4 } });
-    await expect(thumbnailRail).toHaveCSS('opacity', '1');
+      .toBeGreaterThanOrEqual(2);
     const expandedNarrowRail = await inspectRail();
-    assertRailLayout(expandedNarrowRail, 'The Guest 375px expanded filmstrip');
-    await dialog.locator('.kino-photo-detail-header').hover();
-    await expect(thumbnailRail).toHaveCSS('opacity', '0.62');
-    const foldedNarrowRail = await inspectRail();
-    assertFoldedRail(
-      foldedNarrowRail,
-      expandedNarrowRail.rail.height,
-      'The Guest 375px filmstrip',
+    assertRailLayout(expandedNarrowRail, 'mobile expanded filmstrip');
+    assert.ok(
+      expandedNarrowRail.rail.height >= 44,
+      'The phone shows full reachable thumbnails, not a clipped strip',
     );
     const selectedThumbnail = thumbnailRail.locator(
       'button[aria-current="true"]',
     );
-    await selectedThumbnail.click({ position: { x: 20, y: 2 } });
+    await selectedThumbnail.click();
     await dialog.locator('.kino-photo-detail-header').hover();
-    await expect(thumbnailRail).toHaveCSS('opacity', '0.62');
-    await expect(thumbnailRail).toHaveCSS('outline-style', 'none');
+    await expect(thumbnailRail).toBeVisible();
     const clickThenLeave = await inspectRail();
-    assertFoldedRail(
-      clickThenLeave,
-      expandedNarrowRail.rail.height,
-      'A pointer-focused Guest thumbnail folds after the pointer leaves',
-    );
+    assert.equal(clickThenLeave.stage.height, expandedNarrowRail.stage.height);
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
     await expect(selectedThumbnail).toBeFocused();
     await expect(thumbnailRail.locator('button:focus-visible')).toHaveCount(1);
-    await expect(thumbnailRail).toHaveCSS('outline-style', 'solid');
-    await expect(thumbnailRail).toHaveCSS('opacity', '1');
-    // The Guest mobile grid reserves a 160px stage floor at this viewport.
-    await expect
-      .poll(async () => {
-        const layout = await inspectRail();
-        const railGrowth = layout.rail.height - clickThenLeave.rail.height;
-        const predictedStageHeight = Math.max(
-          layout.minimumStageHeight,
-          clickThenLeave.stage.height - railGrowth,
-        );
-        return Math.abs(layout.stage.height - predictedStageHeight) <= 2;
-      })
-      .toBe(true);
-    const keyboardFocusedRail = await inspectRail();
-    assertRailLayout(
-      keyboardFocusedRail,
-      'The Guest keyboard-focused filmstrip',
-    );
-    assert.equal(
-      keyboardFocusedRail.minimumStageHeight,
-      160,
-      'The Guest narrow photo stage has its declared 160px minimum',
-    );
-    const railGrowth =
-      keyboardFocusedRail.rail.height - clickThenLeave.rail.height;
-    const predictedStageHeight = Math.max(
-      keyboardFocusedRail.minimumStageHeight,
-      clickThenLeave.stage.height - railGrowth,
-    );
-    assert.ok(
-      Math.abs(keyboardFocusedRail.stage.height - predictedStageHeight) <= 2,
-      'The Guest stage shrinks with the rail until its explicit 160px mobile minimum',
-    );
-    assert.ok(
-      keyboardFocusedRail.thumbnailCount <= expandedRail.thumbnailCount,
-    );
+    assertRailLayout(await inspectRail(), 'keyboard-focused filmstrip');
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await dialog.locator('.kino-photo-detail-header').hover();
-    await selectedThumbnail.evaluate((button) => button.blur());
-    await expect(thumbnailRail).toHaveCSS('opacity', '0.62');
-    const reducedMotionRail = await inspectRail();
-    assertFoldedRail(
-      reducedMotionRail,
-      expandedNarrowRail.rail.height,
-      'The Guest reduced-motion filmstrip',
-    );
+    await expect(thumbnailRail).toHaveCSS('opacity', '1');
     assert.equal(
       await thumbnailRail.evaluate(
         (element) => getComputedStyle(element).transitionDuration,
       ),
       '0s',
     );
-    await thumbnailRail.hover({ position: { x: 20, y: 2 } });
-    await expect(thumbnailRail).toHaveCSS('opacity', '1');
-    assertRailLayout(await inspectRail(), 'The Guest reduced-motion hover');
+    await openAnnotationTools(dialog);
     const currentPanel = page.getByTestId('guest-annotations-panel');
     await expect(currentPanel).toBeVisible();
     await expect(activeCanvasFor(currentPanel)).toBeVisible();
+    await detailsClose.click();
     const originalLabel = await selectedThumbnail.getAttribute('aria-label');
     await thumbnailRail
       .locator('button:not([aria-current="true"])')

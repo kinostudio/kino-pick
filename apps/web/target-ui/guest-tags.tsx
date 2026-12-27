@@ -194,10 +194,6 @@ function pageIdentityFromKey(key: string) {
   return JSON.parse(key) as [string, boolean, string[]];
 }
 
-function photoIdsFromKey(key: string) {
-  return pageIdentityFromKey(key)[2];
-}
-
 function chunks<T>(items: T[], size: number): T[][] {
   const result: T[][] = [];
   for (let index = 0; index < items.length; index += size) {
@@ -302,6 +298,7 @@ async function loadTags(
   albumId: string,
   canTag: boolean,
   photoIds: string[],
+  previous?: Promise<LoadedTags>,
 ): Promise<LoadedTags> {
   const capabilities = await requestJson(
     '/api/guest/tags/capabilities',
@@ -338,7 +335,15 @@ async function loadTags(
     };
   }
 
-  const page = await loadPhotoTags(albumId, photoIds);
+  const prior = await previous?.catch(() => null);
+  const priorTags =
+    prior?.guestId === access.guestId
+      ? prior.tags
+      : new Map<string, readonly GuestTag[]>();
+  const page = await loadPhotoTags(
+    albumId,
+    photoIds.filter((id) => !priorTags.has(id)),
+  );
   if (page.guestId && page.guestId !== access.guestId) {
     return {
       status: 'ready',
@@ -353,9 +358,9 @@ async function loadTags(
     status: 'ready',
     enabled: true,
     canTag: true,
-    guestId: page.guestId,
+    guestId: page.guestId ?? (priorTags.size ? access.guestId : null),
     failedPhotoIds: page.failedPhotoIds,
-    tags: page.tags,
+    tags: new Map([...priorTags, ...page.tags]),
   };
 }
 
@@ -412,6 +417,10 @@ export function GuestTagsProvider({
     ReadonlyMap<string, OperationState>
   >(() => new Map());
   const hydrationRequestsRef = useRef(new Map<string, HydrationRequest>());
+  const lastHydrationRef = useRef<{
+    key: string;
+    request: HydrationRequest;
+  } | null>(null);
   const reconciledStatesRef = useRef(new Map<string, ReconciledTagState>());
   const reconciliationSequenceRef = useRef(0);
   const generationSequenceRef = useRef(0);
@@ -430,9 +439,32 @@ export function GuestTagsProvider({
 
     let hydrationRequest = hydrationRequestsRef.current.get(generationKey);
     if (!hydrationRequest) {
+      const last = lastHydrationRef.current;
+      const [currentAlbum, currentCanTag, currentIds] =
+        pageIdentityFromKey(generationKey);
+      const [priorAlbum, priorCanTag, priorIds] = last
+        ? pageIdentityFromKey(last.key)
+        : ['', false, []];
+      const append =
+        last &&
+        priorAlbum === currentAlbum &&
+        priorCanTag === currentCanTag &&
+        priorIds.length < currentIds.length &&
+        priorIds.every((id, index) => id === currentIds[index]);
       hydrationRequest = {
-        promise: loadTags(albumId, canTag, photoIdsFromKey(generationKey)),
-        reconciliationSequence: reconciliationSequenceRef.current,
+        promise: loadTags(
+          albumId,
+          canTag,
+          currentIds,
+          append ? last.request.promise : undefined,
+        ),
+        reconciliationSequence: append
+          ? last.request.reconciliationSequence
+          : reconciliationSequenceRef.current,
+      };
+      lastHydrationRef.current = {
+        key: generationKey,
+        request: hydrationRequest,
       };
       hydrationRequestsRef.current.set(generationKey, hydrationRequest);
       const requestForCleanup = hydrationRequest;

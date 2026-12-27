@@ -25,6 +25,7 @@ import {
   type GuestSharedAnnotationItem,
 } from '../../../packages/contracts/src/annotation-threads.ts';
 import type { AnnotationGeometry } from '../../../packages/contracts/src/annotation-geometry.ts';
+import type { GuestMarkerComments } from './lightbox-comment-markers';
 import type { FreehandStroke } from '../../../packages/contracts/src/freehand-stroke.ts';
 import {
   abandonGuestAnnotationIntent,
@@ -693,6 +694,8 @@ export function GuestAnnotationsPanel({
   onCanvasPortalActiveChange,
   onPendingChange,
   onUnauthorized,
+  onMarkerSnapshot,
+  linkableComments,
 }: {
   albumId: string;
   photoId: string;
@@ -707,6 +710,17 @@ export function GuestAnnotationsPanel({
   onCanvasPortalActiveChange?: ((active: boolean) => void) | undefined;
   onPendingChange?: (pending: boolean) => void;
   onUnauthorized?: (() => void) | undefined;
+  linkableComments?: GuestMarkerComments | null | undefined;
+  onMarkerSnapshot?:
+    | ((
+        value: {
+          guestId: string;
+          photoId: string;
+          versionId: string;
+          items: GuestSharedAnnotationItem[];
+        } | null,
+      ) => void)
+    | undefined;
 }) {
   const contextKey = panelKey(
     albumId,
@@ -722,6 +736,8 @@ export function GuestAnnotationsPanel({
   );
   const snapshotRef = useRef(snapshot);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [linkedCommentId, setLinkedCommentId] = useState('');
+  if (!draft && linkedCommentId) setLinkedCommentId('');
   const [freehandWriteCapabilityRecord, setFreehandWriteCapabilityRecord] =
     useState<{ contextKey: string; enabled: boolean } | null>(null);
   const freehandWriteCapability =
@@ -782,6 +798,22 @@ export function GuestAnnotationsPanel({
     snapshot.key === contextKey
       ? snapshot
       : emptyPanel(contextKey, 0, 'loading');
+  useEffect(() => {
+    if (!onMarkerSnapshot) return;
+    onMarkerSnapshot(
+      snapshot.key === contextKey &&
+        snapshot.status === 'ready' &&
+        snapshot.guestId
+        ? {
+            guestId: snapshot.guestId,
+            photoId,
+            versionId,
+            items: snapshot.items,
+          }
+        : null,
+    );
+    return () => onMarkerSnapshot(null);
+  }, [onMarkerSnapshot, snapshot, contextKey, photoId, versionId]);
   const journalGuestId = current.guestId ?? '';
   const subscribeJournal = useCallback(
     (listener: () => void) =>
@@ -1458,6 +1490,29 @@ export function GuestAnnotationsPanel({
       setNotice('此標記連結到留言；保留該連結需要留言授權，目前未送出變更。');
       return;
     }
+
+    if (
+      linkedCommentId &&
+      (draft?.annotationId === null || draft?.expectedCurrent === null)
+    ) {
+      const valid =
+        current.canComment &&
+        linkableComments?.guestId === current.guestId &&
+        linkableComments.photoId === photoId &&
+        linkableComments.versionId === versionId &&
+        linkableComments.items.some(
+          (item) =>
+            item.commentId === linkedCommentId &&
+            item.isMine &&
+            item.authorType === 'guest' &&
+            item.state === 'open' &&
+            item.body !== null,
+        );
+      if (!valid) {
+        setNotice('所選留言已無法連結，請重新選擇留言。');
+        return;
+      }
+    }
     if (
       !ready ||
       !current.canAnnotate ||
@@ -1482,7 +1537,7 @@ export function GuestAnnotationsPanel({
               versionId,
               geometry: draft.geometry,
               style: { color: draft.color },
-              commentId: null,
+              commentId: linkedCommentId || null,
             }
           : {
               requestId,
@@ -1953,6 +2008,48 @@ export function GuestAnnotationsPanel({
 
                 {draft && (
                   <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                    {draft.annotationId === null &&
+                      current.canComment &&
+                      linkableComments?.guestId === current.guestId &&
+                      linkableComments.photoId === photoId &&
+                      linkableComments.versionId === versionId &&
+                      linkableComments.items.some(
+                        (item) =>
+                          item.isMine &&
+                          item.authorType === 'guest' &&
+                          item.state === 'open' &&
+                          item.body !== null,
+                      ) && (
+                        <label className="w-full text-sm">
+                          連結留言（選填）
+                          <select
+                            value={linkedCommentId}
+                            onChange={(event) =>
+                              setLinkedCommentId(event.target.value)
+                            }
+                            className="mt-1 min-h-11 w-full rounded border bg-white p-2 text-sm"
+                            data-testid="annotation-linked-comment"
+                          >
+                            <option value="">不連結留言</option>
+                            {linkableComments.items
+                              .filter(
+                                (item) =>
+                                  item.isMine &&
+                                  item.authorType === 'guest' &&
+                                  item.state === 'open' &&
+                                  item.body !== null,
+                              )
+                              .map((item) => (
+                                <option
+                                  key={item.commentId}
+                                  value={item.commentId}
+                                >
+                                  {item.body}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      )}
                     <button
                       type="button"
                       data-testid="annotation-save"

@@ -78,8 +78,8 @@ async function openPhoto({
     dialog.getByRole('button', { name: '關閉', exact: true }),
   ).toBeVisible();
   await dialog
-    .locator('summary')
-    .filter({ hasText: /^版本$/u })
+    .getByRole('group', { name: '照片操作' })
+    .getByRole('button', { name: '版本', exact: true })
     .click();
   return dialog;
 }

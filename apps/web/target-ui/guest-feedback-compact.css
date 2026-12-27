@@ -1,0 +1,28 @@
+.guest-studio .kino-redesign-lightbox .kino-guest-favorite-compact {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #cfd1d0;
+}
+
+.guest-studio .kino-redesign-lightbox .kino-guest-favorite-compact:hover {
+  background: #ffffff1a;
+}
+
+.guest-studio
+  .kino-redesign-lightbox
+  .kino-guest-favorite-compact[aria-pressed='true'] {
+  background: transparent;
+  color: #e0455a;
+}
+
+.guest-studio
+  .kino-redesign-lightbox
+  .kino-guest-favorite-compact:focus-visible {
+  outline: 2px solid #9dbcf0;
+  outline-offset: -2px;
+}

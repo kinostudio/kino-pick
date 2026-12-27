@@ -250,6 +250,14 @@
 .studio-shell .studio-profile {
   margin-top: 0;
 }
+.studio-signout button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  color: var(--studio-muted);
+  font-size: 14px;
+}
 
 .studio-shell .studio-profile b {
   color: var(--studio-ink);
@@ -293,8 +301,8 @@
 .studio-shell .studio-topbar-path > .studio-menu {
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   padding: 0;
 }
 
@@ -327,24 +335,17 @@
     padding: 12px 18px;
   }
 
-  /* The desktop rules above outrank style.css, so restate the collapsed
-     mobile menu here: only the toggled-open sidebar shows its nav. */
-  .studio-shell .studio-sidebar:not(.is-open) nav,
-  .studio-shell .studio-sidebar:not(.is-open) .studio-workspace-switcher,
-  .studio-shell .studio-sidebar .studio-nav-label,
-  .studio-shell .studio-sidebar .studio-sidebar-footer {
+  .studio-shell .studio-sidebar:not(.is-open) {
     display: none;
   }
-
-  /* style.css hides the label on phones; the open menu shows the switcher. */
   .studio-shell .studio-sidebar.is-open .studio-workspace-label {
     display: flex;
   }
-
-  /* Collapsed on phones the brand is the only sidebar row; drop the desktop
-     gap under it so content starts sooner. */
-  .studio-shell .studio-sidebar:not(.is-open) .studio-brand {
-    padding-bottom: 0;
+  .studio-shell .studio-sidebar.is-open .studio-sidebar-footer {
+    display: block;
+  }
+  .studio-shell .studio-sidebar .studio-nav-label {
+    display: none;
   }
 
   .studio-shell .studio-brand-logo {

@@ -399,6 +399,10 @@ export async function runOwnerComparisonBrowserChecks({
         filename: 'versioned-fixture.jpg',
       });
       await dialog
+        .getByRole('group', { name: '照片操作' })
+        .getByRole('button', { name: '版本', exact: true })
+        .click();
+      await dialog
         .locator('summary')
         .filter({ hasText: /^比較版本$/u })
         .click();
@@ -535,6 +539,11 @@ export async function runOwnerComparisonBrowserChecks({
         exact: true,
       });
       await openPreview.click();
+      await page
+        .getByRole('dialog')
+        .getByRole('group', { name: '照片操作' })
+        .getByRole('button', { name: '版本', exact: true })
+        .click();
       await page
         .getByRole('dialog')
         .locator('summary')

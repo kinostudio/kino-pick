@@ -372,6 +372,10 @@ try {
     ownerPage.on('pageerror', (error) => pageErrors.push(error.message));
     const ownerDialog = await openOwnerLightbox(ownerPage, fixture);
     await ownerDialog
+      .getByRole('group', { name: '照片操作' })
+      .getByRole('button', { name: '版本', exact: true })
+      .click();
+    await ownerDialog
       .locator('summary')
       .filter({ hasText: '確認與交付' })
       .click();
@@ -467,8 +471,8 @@ try {
 
     await guestPage
       .getByRole('dialog')
-      .locator('summary')
-      .filter({ hasText: '版本確認' })
+      .getByRole('group', { name: '照片操作' })
+      .getByRole('button', { name: '版本', exact: true })
       .click();
     const guestPanel = guestPage.getByTestId('version-approvals-guest');
     await expect(guestPanel).toBeVisible();

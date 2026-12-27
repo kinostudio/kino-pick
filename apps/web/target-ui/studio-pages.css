@@ -36,15 +36,6 @@
   min-width: 0;
 }
 
-.studio-pages__eyebrow,
-.studio-pages__rail-eyebrow {
-  margin: 0;
-  color: #a88b5c;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.17em;
-}
-
 .studio-pages__heading h1 {
   margin: 6px 0 8px;
   color: #2b2b2b;

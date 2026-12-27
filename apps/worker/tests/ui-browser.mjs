@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
+import { createServer } from 'node:http';
 
 async function createThroughDialog(page, label, name) {
   await page.getByRole('button', { name: new RegExp('建立' + label) }).click();
@@ -16,6 +17,92 @@ async function createThroughDialog(page, label, name) {
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
 }
 
+// Check the public prototype demonstration independently from authenticated state.
+async function checkPublicHome(browser, origin) {
+  for (const width of [320, 390, 1440]) {
+    const context = await browser.newContext({
+      viewport: { width, height: 900 },
+      reducedMotion: 'reduce',
+    });
+    const page = await context.newPage();
+    try {
+      await page.route('**/*', (route) =>
+        new URL(route.request().url()).origin === origin
+          ? route.continue()
+          : route.abort('blockedbyclient'),
+      );
+      await page.goto(origin + '/');
+      await expect(page.locator('.home-scene')).toBeVisible();
+      const form = await page.locator('.home-text form').boundingBox();
+      const steps = await page.locator('.home-steps').boundingBox();
+      assert.ok(
+        form && steps && form.y + form.height <= steps.y + 1,
+        'The primary entry form precedes the demo steps',
+      );
+      const grid = page.locator('.home-demo-grid');
+      await expect(grid.getByRole('button')).toHaveCount(17);
+      const first = grid.getByRole('button').first();
+      await first.click();
+      await expect(first).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('.home-demo-submit')).toContainText('6／30');
+      await page.getByRole('button', { name: '送出挑片', exact: true }).click();
+      await expect(page.locator('.home-demo-submit')).toContainText(
+        '示範已送出',
+      );
+      await page.getByRole('button', { name: '改看 60 張的樣子' }).click();
+      await expect(grid.getByRole('button')).toHaveCount(60);
+      for (let i = 0; i < 60; i++) {
+        const tile = grid.getByRole('button').nth(i);
+        if ((await tile.getAttribute('aria-pressed')) === 'false')
+          await tile.click();
+        if ((await grid.locator('button[aria-pressed="true"]').count()) === 31)
+          break;
+      }
+      await page.getByRole('button', { name: '送出挑片', exact: true }).click();
+      await expect(page.locator('.home-demo-limit')).toContainText(
+        '請取消 1 張再送出。',
+      );
+      const imgs = grid.locator('img');
+      for (let i = 0; i < 60; i++) await imgs.nth(i).scrollIntoViewIfNeeded();
+      await expect
+        .poll(() =>
+          imgs.evaluateAll(
+            (nodes) =>
+              nodes.filter((n) => n.complete && n.naturalWidth > 0).length,
+          ),
+        )
+        .toBe(60);
+      await page.getByRole('button', { name: '改回一般大小' }).click();
+      await expect(page.locator('.home-demo-submit')).toContainText('6／30');
+      for (let i = 0; i < 17; i++) await imgs.nth(i).scrollIntoViewIfNeeded();
+      await expect
+        .poll(() =>
+          imgs.evaluateAll(
+            (nodes) =>
+              nodes.filter((n) => n.complete && n.naturalWidth > 0).length,
+          ),
+        )
+        .toBe(17);
+      await page
+        .locator('#home-link')
+        .fill(
+          'https://example.invalid/guest/albums/example/enter#token=' +
+            'a'.repeat(64),
+        );
+      await page.getByRole('button', { name: '打開相簿', exact: true }).click();
+      await expect(page.locator('#home-error')).toContainText('連結不完整');
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+      );
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 export async function runWorkerUiBrowserChecks({
   worker,
   baseUrl,
@@ -25,21 +112,79 @@ export async function runWorkerUiBrowserChecks({
   const browser = await chromium.launch({ headless: true });
   const cardLayouts = [];
   let releaseCapacityRefresh;
-  let page;
+  let browserOrigin;
+  let capacityGate;
+  let initialWorkspaceReads = 0;
+  const workerOrigin = new URL(baseUrl).origin;
+  // Use real loopback HTTP so reloads do not race Playwright route fulfillment.
+  const server = createServer(async (incoming, outgoing) => {
+    const path = new URL(incoming.url, workerOrigin);
+    const method = incoming.method;
+    try {
+      if (method === 'GET' && path.pathname === '/api/v1/storage/oracle-policy')
+        await capacityGate;
+      if (method === 'GET' && path.pathname === '/api/v1/workspaces')
+        initialWorkspaceReads++;
+      const headers = new Headers(incoming.headers);
+      for (const name of [
+        'host',
+        'connection',
+        'content-length',
+        'transfer-encoding',
+        'accept-encoding',
+      ])
+        headers.delete(name);
+      if (headers.get('origin') === browserOrigin)
+        headers.set('origin', workerOrigin);
+      const chunks = [];
+      if (method !== 'GET' && method !== 'HEAD') {
+        for await (const chunk of incoming) chunks.push(chunk);
+      }
+      const response = await worker.fetch(
+        new Request(new URL(path.pathname + path.search, workerOrigin), {
+          method,
+          headers,
+          redirect: 'manual',
+          body: chunks.length ? Buffer.concat(chunks) : undefined,
+        }),
+      );
+      const responseHeaders = Object.fromEntries(response.headers);
+      for (const name of ['connection', 'transfer-encoding'])
+        delete responseHeaders[name];
+      const body = Buffer.from(await response.arrayBuffer());
+      outgoing.writeHead(response.status, responseHeaders);
+      outgoing.end(body);
+    } catch (error) {
+      console.error('Owner browser loopback request failed:', error);
+      if (outgoing.headersSent) outgoing.destroy();
+      else outgoing.writeHead(502).end();
+    }
+  });
+
   try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    browserOrigin = 'http://127.0.0.1:' + server.address().port;
+    if (!checkStorageCapacity) await checkPublicHome(browser, browserOrigin);
     const context = await browser.newContext();
     await context.addCookies([
       {
         name: 'kino-owner.session_token',
         value: sessionCookie,
-        url: baseUrl,
+        url: browserOrigin,
         httpOnly: true,
         sameSite: 'Lax',
         secure: false,
       },
     ]);
-    page = await context.newPage();
-    let capacityGate;
+    const page = await context.newPage();
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === browserOrigin
+        ? route.continue()
+        : route.abort('blockedbyclient'),
+    );
     async function checkCardLayout(kind) {
       await mkdir('.local', { recursive: true });
       for (const width of [375, 913, 1280, 1920]) {
@@ -68,56 +213,13 @@ export async function runWorkerUiBrowserChecks({
       }
       await page.setViewportSize({ width: 1280, height: 720 });
     }
-    const baseOrigin = new URL(baseUrl).origin;
     const assetCacheHeaders = [];
-    let initialWorkspaceReads = 0;
     page.on('response', async (response) => {
       if (new URL(response.url()).pathname.startsWith('/assets/')) {
         assetCacheHeaders.push(await response.headerValue('cache-control'));
       }
     });
-    await page.route('**/*', async (route) => {
-      const incoming = route.request();
-      if (new URL(incoming.url()).origin !== baseOrigin) {
-        await route.abort('blockedbyclient');
-        return;
-      }
-      const method = incoming.method();
-      if (
-        method === 'GET' &&
-        new URL(incoming.url()).pathname === '/api/v1/storage/oracle-policy' &&
-        capacityGate
-      )
-        await capacityGate;
-      if (
-        method === 'GET' &&
-        new URL(incoming.url()).pathname === '/api/v1/workspaces'
-      )
-        initialWorkspaceReads++;
-      const init = {
-        method,
-        headers: await incoming.allHeaders(),
-        redirect: 'manual',
-      };
-      if (method !== 'GET' && method !== 'HEAD') {
-        init.body = incoming.postDataBuffer() ?? undefined;
-      }
-      const response = await worker.fetch(new Request(incoming.url(), init));
-      const headers = Object.fromEntries(response.headers.entries());
-      const body = Buffer.from(await response.arrayBuffer());
-      try {
-        await route.fulfill({ status: response.status, headers, body });
-      } catch (error) {
-        // Navigation can retire the intercepted request while the local Worker is reading its body.
-        if (
-          method !== 'GET' ||
-          !String(error).includes('Route is already handled!')
-        )
-          throw error;
-      }
-    });
-
-    const document = await page.goto(baseUrl + '/', {
+    const document = await page.goto(browserOrigin + '/', {
       waitUntil: 'domcontentloaded',
     });
     assert.equal(document?.status(), 200);
@@ -169,126 +271,67 @@ export async function runWorkerUiBrowserChecks({
     const otherAlbumName = '精選相簿';
     await createThroughDialog(page, '相簿', otherAlbumName);
     const tabs = page.getByRole('navigation', { name: '切換同專案相簿' });
-    const pillAligned = () =>
-      expect
-        .poll(async () =>
-          tabs.evaluate((element) => {
-            const active = element
-              .querySelector('[aria-current="page"]')
-              ?.getBoundingClientRect();
-            const pill = element
-              .querySelector('.studio-album-tabs-pill')
-              ?.getBoundingClientRect();
-            return (
-              !!active &&
-              !!pill &&
-              Math.abs(active.left - pill.left) < 1 &&
-              Math.abs(active.width - pill.width) < 1
-            );
-          }),
-        )
-        .toBe(true);
+    const switcher = page.locator('.owner-album-switcher > summary');
+    const openTabs = async () => {
+      await switcher.click();
+      await expect(tabs).toBeVisible();
+    };
     const projectUrl = page.url();
     await expect(tabs).toHaveCount(0);
-    await page
-      .getByRole('button', { name: '開啟相簿 ' + albumName, exact: true })
-      .click();
+    const openAlbum = () =>
+      page
+        .getByRole('button', { name: '開啟相簿 ' + albumName, exact: true })
+        .click();
+
+    await openAlbum();
     await expect(page.locator('h1')).toHaveText(albumName);
-    await pillAligned();
     const albumUrl = page.url();
     assert.ok(new URL(albumUrl).searchParams.get('albumId'));
-    await page.locator('h1').click();
-    await page.setViewportSize({ width: 375, height: 812 });
-    await expect
-      .poll(() =>
-        tabs.evaluate((element) => {
-          const active = element
-            .querySelector('[aria-current="page"]')
-            .getBoundingClientRect();
-          const bounds = element.getBoundingClientRect();
-          return (
-            active.left >= bounds.left - 1 && active.right <= bounds.right + 1
-          );
-        }),
-      )
-      .toBe(true);
-    await page.setViewportSize({ width: 1280, height: 720 });
-    const firstWidth = await tabs
-      .locator('.studio-album-tabs-pill')
-      .evaluate((element) => element.getBoundingClientRect().width);
+    await openTabs();
+    await expect(tabs.locator('[aria-current="page"]')).toHaveText(albumName);
     await tabs
       .getByRole('button', { name: otherAlbumName, exact: true })
       .click();
     await expect(page.locator('h1')).toHaveText(otherAlbumName);
-    await pillAligned();
+    await expect(tabs).toBeHidden();
     assert.notEqual(page.url(), albumUrl);
-    const otherWidth = await tabs
-      .locator('.studio-album-tabs-pill')
-      .evaluate((element) => element.getBoundingClientRect().width);
-    assert.ok(otherWidth < firstWidth, 'pill must fit each album label');
-    await page.locator('h1').click();
-    await page.setViewportSize({ width: 375, height: 812 });
-    await expect
-      .poll(() =>
-        tabs.evaluate((element) => {
-          const active = element
-            .querySelector('[aria-current="page"]')
-            .getBoundingClientRect();
-          const bounds = element.getBoundingClientRect();
-          return (
-            active.left >= bounds.left - 1 && active.right <= bounds.right + 1
-          );
-        }),
-      )
-      .toBe(true);
-    await page.setViewportSize({ width: 1280, height: 720 });
+
     await page.goBack();
     await expect(page).toHaveURL(albumUrl);
     await expect(page.locator('h1')).toHaveText(albumName);
-    await pillAligned();
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('h1')).toHaveText(albumName);
-    await pillAligned();
 
     await page.setViewportSize({ width: 375, height: 812 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openTabs();
+    const menuBounds = await tabs.boundingBox();
+    assert.ok(
+      menuBounds && menuBounds.x >= 0 && menuBounds.x + menuBounds.width <= 375,
+    );
+    const overflow = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      elements: [...document.querySelectorAll('body *')]
+        .filter(
+          (element) => element.getBoundingClientRect().right > innerWidth + 1,
+        )
+        .slice(0, 8)
+        .map((element) => element.getAttribute('class') ?? element.tagName),
+    }));
+    assert.equal(overflow.width, 375, JSON.stringify(overflow));
     await tabs
       .getByRole('button', { name: otherAlbumName, exact: true })
-      .click();
-    await pillAligned();
-    await expect
-      .poll(() =>
-        tabs.evaluate((element) => {
-          const active = element
-            .querySelector('[aria-current="page"]')
-            .getBoundingClientRect();
-          const bounds = element.getBoundingClientRect();
-          return (
-            active.left >= bounds.left - 1 && active.right <= bounds.right + 1
-          );
-        }),
-      )
-      .toBe(true);
-    assert.ok(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    );
+      .press('Enter');
+    await expect(page.locator('h1')).toHaveText(otherAlbumName);
+    await expect(tabs).toBeHidden();
+    await openTabs();
     await tabs
       .getByRole('button', { name: otherAlbumName, exact: true })
       .press('Home');
     await expect(page).toHaveURL(projectUrl);
     await expect(tabs).toHaveCount(0);
-    await page
-      .getByRole('button', { name: '開啟相簿 ' + albumName, exact: true })
-      .click();
-    await pillAligned();
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    assert.equal(
-      await tabs
-        .locator('.studio-album-tabs-pill')
-        .evaluate((element) => getComputedStyle(element).transitionDuration),
-      '0s',
-    );
+    await openAlbum();
+    await expect(page.locator('h1')).toHaveText(albumName);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.setViewportSize({ width: 1280, height: 720 });
 
@@ -296,6 +339,7 @@ export async function runWorkerUiBrowserChecks({
       '.studio-album-selected .studio-album-card',
     );
     await expect(selectedCard).toHaveCount(1);
+    await page.getByLabel('更多相簿功能', { exact: true }).click();
     const originalAlbum = page.getByTestId(
       await selectedCard.getAttribute('data-testid'),
     );
@@ -311,6 +355,7 @@ export async function runWorkerUiBrowserChecks({
     await page.getByRole('button', { name: '保護設定 ' + albumName }).click();
     await page.getByLabel('釘選相簿').check();
     await page.getByRole('button', { name: '儲存保護設定' }).click();
+    await openTabs();
     await tabs.getByRole('button', { name: '全部相簿', exact: true }).click();
     await expect(page.getByText('草稿 · 已釘選')).toBeVisible();
 
@@ -394,7 +439,13 @@ export async function runWorkerUiBrowserChecks({
     return { workspaceName, projectName, albumName, cardLayouts };
   } finally {
     releaseCapacityRefresh?.();
-    await page?.unrouteAll({ behavior: 'wait' });
-    await browser.close();
+    try {
+      await browser.close();
+    } finally {
+      await new Promise((resolve) => {
+        server.close(resolve);
+        server.closeAllConnections();
+      });
+    }
   }
 }

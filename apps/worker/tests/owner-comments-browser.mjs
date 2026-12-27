@@ -374,9 +374,15 @@ export async function openOwnerPhoto({
     dialog.getByRole('button', { name: '關閉', exact: true }),
   ).toBeVisible();
   await dialog
-    .locator('summary')
-    .filter({ hasText: /^留言與註記$/u })
+    .getByRole('group', { name: '照片操作' })
+    .getByRole('button', { name: '留言', exact: true })
     .click();
+  await expect(
+    dialog
+      .locator('summary')
+      .filter({ hasText: /^留言與註記$/u })
+      .locator('..'),
+  ).toHaveAttribute('open', '');
   await dialog
     .locator('summary')
     .filter({ hasText: /^客戶回覆$/u })
@@ -631,6 +637,11 @@ export async function openGuestPanel({
   await expect(
     page.locator('[role="dialog"][aria-modal="true"]'),
   ).toBeVisible();
+  const versionsTab = page
+    .getByRole('group', { name: '照片操作' })
+    .getByRole('button', { name: '版本', exact: true });
+  if ((await versionsTab.getAttribute('aria-pressed')) !== 'true')
+    await versionsTab.click();
   await page.getByTestId('guest-compare-open').click();
   await expect(page.getByTestId('guest-version-comparison')).toBeVisible();
   const before = page.getByTestId('compare-before');

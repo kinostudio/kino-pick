@@ -206,6 +206,7 @@ async function openGallery(page, albumId, albumName) {
   });
   await openAlbum.click();
   assert.equal(new URL(page.url()).searchParams.get('albumId'), albumId);
+  await card.getByLabel('更多相簿功能', { exact: true }).click();
   const advancedAlbumControls = card.getByText('進階相簿整理', { exact: true });
   await expect(advancedAlbumControls).toBeVisible();
   await advancedAlbumControls.click();
@@ -385,7 +386,10 @@ export async function runMatchingFilenameIndexBrowserChecks({
       path: '.local/matching-filename-index-mobile.png',
     });
 
-    await page.getByRole('button', { name: '全部相簿', exact: true }).click();
+    await page.locator('.owner-album-switcher > summary').click();
+    const tabs = page.getByRole('navigation', { name: '切換同專案相簿' });
+    await expect(tabs).toBeVisible();
+    await tabs.getByRole('button', { name: '全部相簿', exact: true }).click();
     assert.equal(new URL(page.url()).searchParams.has('albumId'), false);
     await openGallery(page, blockerScope.album.id, blockerScope.album.name);
     const blockerPanel = page.getByTestId('matching-filename-index-panel');

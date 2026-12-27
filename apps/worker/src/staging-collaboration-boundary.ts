@@ -268,6 +268,7 @@ export function stagingCollaborationOwnerRequestAllowed(
       ),
     ],
     [['GET'], new RegExp('^' + ownerAlbumRoot + '/photos$')],
+    [['GET'], new RegExp('^' + ownerAlbumRoot + '/review-summary$')],
     [
       ['GET', 'POST'],
       new RegExp(

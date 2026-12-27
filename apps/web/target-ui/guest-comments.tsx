@@ -980,6 +980,7 @@ export function GuestCommentsPanel({
   filename = '這張照片',
   versionNo,
   onUnauthorized,
+  onMarkerSnapshot,
 }: {
   albumId: string;
   photoId: string;
@@ -987,6 +988,16 @@ export function GuestCommentsPanel({
   filename?: string;
   versionNo?: number;
   onUnauthorized?: (() => void) | undefined;
+  onMarkerSnapshot?:
+    | ((
+        value: {
+          guestId: string;
+          photoId: string;
+          versionId: string;
+          items: GuestCommentItem[];
+        } | null,
+      ) => void)
+    | undefined;
 }) {
   const versionLabel =
     versionNo === undefined ? '目前顯示版本' : `版本 ${versionNo}`;
@@ -1026,6 +1037,22 @@ export function GuestCommentsPanel({
     snapshot.key === contextKey
       ? snapshot
       : emptyPanel(contextKey, 0, 'loading');
+  useEffect(() => {
+    if (!onMarkerSnapshot) return;
+    onMarkerSnapshot(
+      snapshot.key === contextKey &&
+        snapshot.status === 'ready' &&
+        snapshot.guestId
+        ? {
+            guestId: snapshot.guestId,
+            photoId,
+            versionId,
+            items: snapshot.items,
+          }
+        : null,
+    );
+    return () => onMarkerSnapshot(null);
+  }, [onMarkerSnapshot, snapshot, contextKey, photoId, versionId]);
   const operation = useAlbumOperation(albumId, current.guestId);
   const operationKey = current.guestId
     ? storeKey(albumId, current.guestId)
@@ -1925,6 +1952,7 @@ export function GuestCommentsPanel({
                   <li
                     key={item.commentId}
                     data-testid={'comment-item-' + item.commentId}
+                    tabIndex={-1}
                     className="min-w-0 rounded-lg border border-stone-200 bg-white p-3"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">

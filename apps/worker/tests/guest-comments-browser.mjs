@@ -319,15 +319,26 @@ async function openGuestGallery(page, base, albumId) {
 }
 
 async function openCommentPanel(page, filename, recovery = false) {
-  const photoButton = targetPhotoButton(page, filename);
-  await expect(photoButton).toBeVisible();
-  await photoButton.click();
   const dialog = page.locator('[role="dialog"][aria-modal="true"]');
+  if (new URL(page.url()).searchParams.has('photoId')) {
+    // A recovered deep link reopens the same photo after access is revalidated.
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAccessibleName(filename);
+  } else {
+    const photoButton = targetPhotoButton(page, filename);
+    await expect(photoButton).toBeVisible();
+    await photoButton.click();
+  }
   await expect(dialog).toHaveCount(1);
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('h2').first()).toHaveText(
     photoDisplayName(filename),
   );
+  const versionsTab = page
+    .getByRole('group', { name: '照片操作' })
+    .getByRole('button', { name: '版本', exact: true });
+  if ((await versionsTab.getAttribute('aria-pressed')) !== 'true')
+    await versionsTab.click();
   const compareButton = page.getByTestId('guest-compare-open');
   await expect(compareButton).toBeVisible();
   await compareButton.click();

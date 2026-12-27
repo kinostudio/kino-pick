@@ -288,6 +288,10 @@ function latestTagState(observations, targetGuestId, photoId) {
 }
 
 async function openGuestTagTool(dialog) {
+  // Tags live under the redesigned Information panel.
+  const info = dialog.locator('.kino-lightbox-info');
+  if ((await info.getAttribute('aria-pressed')) !== 'true') await info.click();
+  await expect(dialog).toHaveAttribute('data-lightbox-panel', 'info');
   const disclosure = dialog
     .locator('details.kino-lightbox-tool')
     .filter({ hasText: '標籤' });
@@ -418,6 +422,19 @@ export async function runGuestTagsBrowserChecks({
       assert.ok(batch.length >= 1 && batch.length <= 24);
       assert.equal(new Set(batch).size, batch.length);
     }
+    const galleryIds = observations.galleryPages.flat().map((item) => item.id);
+    await expect
+      .poll(() => new Set(observations.tagBatches.flat()).size)
+      .toBe(galleryIds.length);
+    assert.deepEqual(
+      new Set(observations.tagBatches.flat()),
+      new Set(galleryIds),
+    );
+    assert.equal(
+      observations.tagBatches.flat().length,
+      galleryIds.length,
+      'Each displayed photo is hydrated once across appended pages',
+    );
     const initialState = latestTagState(observations, guestId, photoId);
     assert.ok(initialState, 'The Guest tag read includes the target photo');
     assert.deepEqual(initialState.tags, []);
@@ -583,10 +600,19 @@ export async function runGuestTagsBrowserChecks({
       photoId,
       versionId,
     );
-    await capacityCard
-      .getByRole('button', { name: '檢視大圖 ' + photo.filename, exact: true })
-      .click();
     const capacityDialog = page.getByRole('dialog').last();
+    // Reloading a photo deep link restores its lightbox; confirm its identity instead of clicking behind it.
+    if (new URL(page.url()).searchParams.get('photoId') === photoId) {
+      await expect(capacityDialog).toBeVisible();
+      await expect(capacityDialog).toHaveAccessibleName(photo.filename);
+    } else {
+      await capacityCard
+        .getByRole('button', {
+          name: '檢視大圖 ' + photo.filename,
+          exact: true,
+        })
+        .click();
+    }
     const capacityTags = await openGuestTagTool(capacityDialog);
     const capacityInput = capacityTags.getByLabel('新增標籤');
     const tagList = capacityTags.getByRole('list', {

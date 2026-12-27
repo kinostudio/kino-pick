@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
+import { createPortal } from 'react-dom';
+import { StudioIcon } from './studio-icons';
 import {
   photographerRecommendationsPageSchema,
   photographerPhotoRecommendationSchema,
@@ -353,10 +355,12 @@ export function PhotographerPhotoEditor({
   photoId,
   versionId,
   onPendingChange,
+  toolbarTarget,
 }: {
   photoId: string;
   versionId: string;
   onPendingChange: (pending: boolean) => void;
+  toolbarTarget?: HTMLElement | null;
 }) {
   const endpoint = `/api/v1/photos/${encodeURIComponent(photoId)}/photographer-metadata`;
   const resource = usePhotographerResource(
@@ -407,6 +411,86 @@ export function PhotographerPhotoEditor({
       aria-label="攝影師推薦與評等"
       data-testid="photographer-editor"
     >
+      {toolbarTarget &&
+        photo &&
+        createPortal(
+          <fieldset
+            className="kino-photographer-actions"
+            aria-label="攝影師評等與推薦"
+            disabled={
+              resource.busy || resource.uncertain || !photo.isCurrentHead
+            }
+          >
+            <div className="photographer-stars" aria-label="攝影師評等">
+              {[1, 2, 3, 4, 5].map((value) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-label={`攝影師 ${value} 星`}
+                  aria-pressed={photo.rating.effective === value}
+                  title={`${value} 星`}
+                  onClick={() =>
+                    update({
+                      rating:
+                        photo.rating.effective === value
+                          ? { state: 'clear' }
+                          : { state: 'set', value },
+                    })
+                  }
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    className={
+                      value <= (photo.rating.effective ?? 0)
+                        ? 'is-lit'
+                        : undefined
+                    }
+                  >
+                    <path d="M12 4l2.5 5.2 5.5.7-4 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4-3.9 5.5-.7z" />
+                  </svg>
+                </button>
+              ))}
+            </div>
+            <div className="photographer-colors">
+              {colors.map((color) => (
+                <button
+                  type="button"
+                  key={color.value}
+                  aria-label={color.label}
+                  title={color.label}
+                  aria-pressed={photo.label.effective === color.value}
+                  onClick={() =>
+                    update({ label: { state: 'set', value: color.value } })
+                  }
+                >
+                  <span className={'photographer-dot ' + color.value} />
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="kino-lightbox-recommend"
+              aria-pressed={photo.decision.recommended}
+              onClick={() =>
+                update({
+                  decision: photo.decision.recommended
+                    ? 'exclude'
+                    : 'recommend',
+                })
+              }
+            >
+              <StudioIcon
+                name="star"
+                width={18}
+                height={18}
+                aria-hidden="true"
+              />
+              {photo.decision.recommended ? '已推薦' : '推薦'}
+            </button>
+          </fieldset>,
+          toolbarTarget,
+        )}
       <p className="kino-photo-detail-eyebrow">PHOTOGRAPHER</p>
       <h3>攝影師推薦</h3>
       {!photo && !resource.error && <p role="status">正在載入攝影師標記…</p>}
@@ -424,7 +508,14 @@ export function PhotographerPhotoEditor({
                 key={value}
                 aria-label={`攝影師 ${value} 星`}
                 aria-pressed={photo.rating.effective === value}
-                onClick={() => update({ rating: { state: 'set', value } })}
+                onClick={() =>
+                  update({
+                    rating:
+                      photo.rating.effective === value
+                        ? { state: 'clear' }
+                        : { state: 'set', value },
+                  })
+                }
               >
                 {value <= (photo.rating.effective ?? 0) ? '★' : '☆'}
               </button>

@@ -1,4 +1,5 @@
 import { productionRuntimeAllowed } from './production-runtime';
+import { readOwnerAlbumReviewSummary } from './owner-album-review-summary';
 import { verifyProductionGatewayRequest } from './production-gateway';
 import { stagingGuestAllowedPermissionNames } from './staging-guest-permissions';
 import { readPhotographerRecommendationBadges } from './photographer-recommendations';
@@ -1955,6 +1956,23 @@ app.get('/api/v1/albums/:albumId/photos', async (c) => {
         c.get('ownerId'),
         c.get('sessionId'),
       ).list(c.req.param('albumId'), query.cursor),
+    );
+  } catch (error) {
+    return contentError(c, error);
+  }
+});
+app.get('/api/v1/albums/:albumId/review-summary', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  try {
+    const { cursor } = listQuery(c.req.url, false);
+    return c.json(
+      await readOwnerAlbumReviewSummary(
+        c.env.DB,
+        c.get('ownerId'),
+        c.get('sessionId'),
+        c.req.param('albumId'),
+        cursor,
+      ),
     );
   } catch (error) {
     return contentError(c, error);

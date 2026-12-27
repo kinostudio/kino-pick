@@ -1202,6 +1202,7 @@ export async function runMatchingRulesBrowserChecks({
       new URL(page.url()).searchParams.get('albumId'),
       fixture.album.id,
     );
+    await albumCard.getByLabel('更多相簿功能', { exact: true }).click();
     const advancedAlbumControls = albumCard.getByText('進階相簿整理', {
       exact: true,
     });

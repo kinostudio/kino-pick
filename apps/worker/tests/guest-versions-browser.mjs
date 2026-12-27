@@ -626,6 +626,10 @@ async function checkViewOnlyEntry({
     await expect
       .poll(() => state.observations.accessReads.length)
       .toBeGreaterThan(0);
+    await dialog
+      .getByRole('group', { name: '照片操作' })
+      .getByRole('button', { name: '版本', exact: true })
+      .click();
     await expect(state.page.getByTestId('guest-compare-open')).toHaveCount(0);
     const denied = await pageFetch(state.page, versionPath(albumId, photoId));
     assert.equal(denied.status, 401);
@@ -748,7 +752,17 @@ export async function runGuestVersionBrowserChecks({
             ).length,
         )
         .toBeGreaterThanOrEqual(1);
+      await dialog
+        .getByRole('group', { name: '照片操作' })
+        .getByRole('button', { name: '版本', exact: true })
+        .click();
       await expect(compareButton).toBeVisible();
+      await expect(
+        state.page
+          .getByRole('region', { name: '所有版本' })
+          .locator('.kino-version-list'),
+      ).toBeVisible();
+      const comparisonReadStart = state.observations.versionReads.length;
 
       const targetPhotos = state.observations.galleryReads
         .filter((read) => read.status === 200)
@@ -766,15 +780,20 @@ export async function runGuestVersionBrowserChecks({
       await compareButton.click();
       const comparison = state.page.getByTestId('guest-version-comparison');
       await expect(comparison).toBeVisible();
-      await expect.poll(() => state.observations.versionReads.length).toBe(1);
-      assert.equal(state.observations.versionReads[0]?.versionPhotoId, photoId);
+      await expect
+        .poll(() => state.observations.versionReads.length)
+        .toBe(comparisonReadStart + 1);
+      assert.equal(
+        state.observations.versionReads[comparisonReadStart]?.versionPhotoId,
+        photoId,
+      );
       assert.equal(
         await dialog.locator('[role="dialog"]').count(),
         0,
         'Comparison stays inside the parent Lightbox dialog',
       );
 
-      const firstRead = state.observations.versionReads[0];
+      const firstRead = state.observations.versionReads[comparisonReadStart];
       assert.ok(firstRead);
       assert.equal(firstRead.status, 200);
       const firstPage = firstRead.body;
@@ -816,7 +835,9 @@ export async function runGuestVersionBrowserChecks({
         'An unpublished ready V3 draft is absent from the version page',
       );
       assert.equal(
-        state.observations.versionReads[0]?.search.includes('cursor='),
+        state.observations.versionReads[comparisonReadStart]?.search.includes(
+          'cursor=',
+        ),
         false,
         'The comparison opens with one page and a separately pinned current version',
       );
@@ -1104,8 +1125,11 @@ export async function runGuestVersionBrowserChecks({
       const loadMore = state.page.getByTestId('compare-load-more');
       await expect(loadMore).toBeVisible();
       await loadMore.click();
-      await expect.poll(() => state.observations.versionReads.length).toBe(2);
-      const secondRead = state.observations.versionReads[1];
+      await expect
+        .poll(() => state.observations.versionReads.length)
+        .toBe(comparisonReadStart + 2);
+      const secondRead =
+        state.observations.versionReads[comparisonReadStart + 1];
       assert.ok(secondRead);
       assert.equal(secondRead.status, 200);
       assert.ok(new URLSearchParams(secondRead.search).get('cursor'));
@@ -1307,7 +1331,7 @@ export async function runGuestVersionBrowserChecks({
         secretCompareOnly,
       });
 
-      await compareButton.focus();
+      await comparison.getByTestId('compare-close').focus();
       for (let step = 0; step < 32; step += 1) {
         await state.page.keyboard.press('Tab');
         const focusStayedInLightbox = await state.page.evaluate(() => {
@@ -1335,10 +1359,18 @@ export async function runGuestVersionBrowserChecks({
       await expect(dialog).toBeVisible();
       await expect(compareButton).toBeFocused();
 
+      await expect(
+        state.page
+          .getByRole('region', { name: '所有版本' })
+          .locator('.kino-version-list'),
+      ).toBeVisible();
+      const revokedReadStart = state.observations.versionReads.length;
       await revokeCompareAccess();
       await compareButton.click();
-      await expect.poll(() => state.observations.versionReads.length).toBe(3);
-      const revokedRead = state.observations.versionReads[2];
+      await expect
+        .poll(() => state.observations.versionReads.length)
+        .toBe(revokedReadStart + 1);
+      const revokedRead = state.observations.versionReads[revokedReadStart];
       assert.ok(revokedRead);
       assert.equal(revokedRead.status, 401);
       assert.equal(revokedRead.body?.error?.code, 'GUEST_ACCESS_REQUIRED');

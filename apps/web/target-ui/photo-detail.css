@@ -314,22 +314,6 @@
   overflow: clip;
   padding: 0.375rem 0.45rem;
   opacity: 1;
-  transition:
-    height 140ms ease,
-    opacity 140ms ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .kino-photo-detail-thumbnails {
-    height: calc(var(--filmstrip-full-height) / 3);
-    opacity: 0.62;
-  }
-
-  .kino-photo-detail-thumbnails:hover,
-  .kino-photo-detail-thumbnails:has(:focus-visible) {
-    height: var(--filmstrip-full-height);
-    opacity: 1;
-  }
 }
 
 .kino-photo-detail-thumbnails button {
@@ -479,10 +463,6 @@
   .kino-photo-detail-thumbnails button:hover,
   .kino-photo-detail-thumbnails button:active {
     transform: none;
-  }
-
-  .kino-photo-detail-thumbnails {
-    transition: none;
   }
 }
 /* Compare uses the full photo workspace rather than a narrow tool column. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { guestLinkTarget } from '../../apps/web/target-ui/home-page';
 
 const origin = 'https://pick.kinostudio.tw';
-const link = `${origin}/guest/albums/a1/enter#token=${'a'.repeat(64)}`;
+const link = `${origin}/guest/albums/00000000-0000-4000-8000-000000000001/enter#token=${'a'.repeat(64)}`;
 
 describe('guestLinkTarget', () => {
   it('accepts a full link from this site and adds the password', () => {
@@ -15,6 +15,8 @@ describe('guestLinkTarget', () => {
     for (const bad of [
       link.replace('kinostudio', 'example'),
       link.slice(0, -10),
+      link.replace(/albums\/[^/]+/, 'albums/a1'),
+      link.replace('/enter#', '/enter?ignored=true#'),
       `${origin}/dashboard`,
       '482913',
       '',

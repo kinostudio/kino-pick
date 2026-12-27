@@ -6,6 +6,7 @@ export type StudioIconName =
   | 'star'
   | 'comment'
   | 'info'
+  | 'version'
   | 'home'
   | 'list'
   | 'refresh'
@@ -40,6 +41,9 @@ export function StudioIcon({
 }: SVGProps<SVGSVGElement> & { name: StudioIconName }) {
   let shape: ReactNode;
   switch (name) {
+    case 'version':
+      shape = <path d="M4 8h12v12H4zM8 8V4h12v12h-4" />;
+      break;
     case 'heart':
       shape = (
         <path d="M12 20S3 14.5 3 8.5C3 3.5 9 2 12 6c3-4 9-2.5 9 2.5C21 14.5 12 20 12 20Z" />

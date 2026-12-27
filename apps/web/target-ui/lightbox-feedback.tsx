@@ -13,6 +13,7 @@ export function LightboxFeedback({
   return (
     <details
       className="kino-lightbox-tool"
+      data-lightbox-panel="comments"
       onToggle={(event) => {
         if (event.target === event.currentTarget)
           setOpen(event.currentTarget.open);

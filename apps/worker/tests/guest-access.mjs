@@ -846,8 +846,18 @@ export async function guestAccessChecks({
       const requestId = randomUUID();
       assert.equal((await revoke(target, requestId)).status, 200);
       for (const table of tables) {
+        // V2 reservations/workflows intentionally check a live photo before
+        // replay, so historical archived V2 rows are not valid collision fixtures.
+        const scope =
+          table === 'upload_requests'
+            ? " AND NOT (operation='upload.reserved' AND COALESCE(json_type(payload_json,'$.versionTarget'),'')='object')"
+            : table === 'upload_workflow_requests'
+              ? ' AND NOT EXISTS (SELECT 1 FROM upload_version_targets t WHERE t.upload_session_id=upload_workflow_requests.upload_session_id)'
+              : '';
         const row = await db
-          .prepare(`SELECT * FROM ${table} WHERE actor_id=? LIMIT 1`)
+          .prepare(
+            `SELECT * FROM ${table} WHERE actor_id=?${scope} AND EXISTS (SELECT 1 FROM owner_sessions s WHERE s.id=${table}.session_id AND s.expiresAt>unixepoch('subsec')*1000) ORDER BY request_id LIMIT 1`,
+          )
           .bind(owner)
           .first();
         assert.ok(row, table);
@@ -866,6 +876,7 @@ export async function guestAccessChecks({
             .bind(...values)
             .run(),
           /REQUEST_ID_CONFLICT/,
+          table + ' rejects colliding request IDs',
         );
         const invalid = columns.map((c) =>
           c === 'session_id'

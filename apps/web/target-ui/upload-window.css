@@ -1,6 +1,7 @@
 .kino-upload-window {
   position: fixed;
-  z-index: 45;
+  /* Keep upload controls above the floating gallery menus (z-index: 60). */
+  z-index: 70;
   inset-inline-end: max(1rem, env(safe-area-inset-right));
   bottom: max(1rem, env(safe-area-inset-bottom));
   display: flex;

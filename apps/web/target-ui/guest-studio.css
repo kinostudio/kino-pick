@@ -531,26 +531,6 @@
   background: rgb(27 27 27 / 82%);
 }
 
-.guest-studio .guest-photo-detail-dialog {
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas:
-    'header header'
-    'stage tools';
-}
-
-.guest-studio
-  .guest-photo-detail-dialog.kino-photo-detail-dialog--tools-collapsed:not(
-    .guest-photo-detail-dialog--comparison
-  ) {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
-  grid-template-areas: 'header' 'stage' 'navigation' 'thumbnails';
-}
-
-.guest-studio .guest-photo-detail-header {
-  flex-wrap: wrap;
-}
-
 .guest-studio .guest-photo-detail-actions {
   display: flex;
   min-width: 0;
@@ -579,8 +559,6 @@
 
 .guest-studio .guest-photo-stage {
   position: relative;
-  height: clamp(18rem, 60dvh, 42rem);
-  min-height: 260px;
 }
 
 .guest-studio .guest-photo-stage .kino-photo-detail-canvas-host {
@@ -636,62 +614,9 @@
 }
 
 @media (max-width: 720px) {
-  .guest-studio .guest-photo-detail-overlay {
-    align-items: flex-start;
-    padding: 0.4rem;
-  }
-
-  .guest-studio .guest-photo-detail-dialog {
-    width: 100%;
-    max-height: calc(100dvh - 0.8rem);
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
-    grid-template-areas:
-      'header'
-      'stage'
-      'tools';
-    gap: 0.7rem;
-    overflow: auto;
-    padding: 0.8rem;
-    border-radius: 11px;
-  }
-
-  .guest-studio
-    .guest-photo-detail-dialog.kino-photo-detail-dialog--tools-collapsed:not(
-      .guest-photo-detail-dialog--comparison
-    ) {
-    grid-template-rows: auto minmax(12rem, 1fr) auto auto;
-    grid-template-areas: 'header' 'stage' 'navigation' 'thumbnails';
-  }
-
   .guest-studio .guest-photo-detail-dialog--comparison {
     grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas:
-      'header'
-      'comparison';
-  }
-
-  .guest-studio .guest-photo-detail-header {
-    align-items: flex-start;
-    gap: 0.6rem;
-  }
-
-  .guest-studio .guest-photo-detail-actions {
-    width: 100%;
-    justify-content: flex-end;
-  }
-
-  .guest-studio .guest-photo-stage {
-    width: min(100%, calc(45dvh * 4 / 3));
-    height: auto;
-    min-height: 0;
-    max-height: 45dvh;
-    aspect-ratio: 4 / 3;
-    justify-self: center;
-  }
-
-  .guest-studio .guest-photo-tools {
-    max-height: min(50dvh, 36rem);
+    grid-template-areas: 'header' 'comparison';
   }
 }
 .guest-studio

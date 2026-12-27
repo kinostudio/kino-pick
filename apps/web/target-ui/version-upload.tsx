@@ -1089,10 +1089,6 @@ export function VersionUploadPanel({
       <h2 id={titleId} className="text-base font-semibold">
         建立照片版本
       </h2>
-      <p className="mt-1 break-all text-sm text-stone-700">
-        目前版本見證：修訂 {current.revision} · {current.versionId}
-      </p>
-
       {capability.status === 'loading' && (
         <p className="mt-3 text-sm text-stone-600" role="status">
           正在確認版本上傳功能…

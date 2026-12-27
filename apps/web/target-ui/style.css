@@ -295,14 +295,6 @@ main > section {
   background: white;
   color: #24498a;
 }
-.studio-private-badge {
-  border: 1px solid #e8ddc6;
-  border-radius: 22px;
-  padding: 7px 12px;
-  color: #7c7c7c;
-  background: #f7f7f7;
-  font-size: 11px;
-}
 .studio-menu {
   display: none;
 }
@@ -471,9 +463,6 @@ main > section {
     background: transparent;
     font-size: 18px;
     color: #24498a;
-  }
-  .studio-private-badge {
-    display: none;
   }
   .studio-shell .studio-page {
     padding: 24px 18px 40px;

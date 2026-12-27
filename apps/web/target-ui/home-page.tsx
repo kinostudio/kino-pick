@@ -1,5 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { appendGuestLinkPassword } from './guest-link';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  appendGuestLinkPassword,
+  isGuestEntryPath,
+  parseGuestEntryFragment,
+} from './guest-link';
+import normalDemo from './assets/home-demo/normal-manifest.json';
+import denseDemo from './assets/home-demo/manifest.json';
 import { paintScene, ringPath } from './home-scene';
 import { KinoLogo } from './kino-logo';
 import './home-page.css';
@@ -19,18 +25,23 @@ export function guestLinkTarget(
   origin: string,
 ) {
   const url = new URL(input.trim());
-  if (url.origin !== origin) throw new Error('INVALID_SHARE_LINK');
-  if (password && !url.hash.includes('&password='))
-    return appendGuestLinkPassword(url.href, password);
+  const credentials = parseGuestEntryFragment(url.hash);
   if (
-    !/^\/guest\/albums\/[^/]+\/enter$/.test(url.pathname) ||
-    !/^#token=[a-f0-9]{64}(&password=[^&]+)?$/.test(url.hash)
+    url.origin !== origin ||
+    url.username ||
+    url.password ||
+    url.search ||
+    !isGuestEntryPath(url.pathname) ||
+    credentials.invalid ||
+    !credentials.token
   )
     throw new Error('INVALID_SHARE_LINK');
+  if (password && !url.hash.includes('&password='))
+    return appendGuestLinkPassword(url.href, password);
   return url.href;
 }
 
-function Scene() {
+function Scene({ children }: { children: ReactNode }) {
   const scene = useRef<HTMLDivElement>(null);
   const before = useRef<HTMLCanvasElement>(null);
   const after = useRef<HTMLCanvasElement>(null);
@@ -87,6 +98,7 @@ function Scene() {
 
   return (
     <>
+      {children}
       <div
         ref={scene}
         className="home-scene"
@@ -153,6 +165,113 @@ function Scene() {
   );
 }
 
+// The photos are exported from the approved C+ prototype's Canvas 2D
+// drawings. This demonstration is entirely local and never submits to an API.
+function HomeAlbumDemo() {
+  const [dense, setDense] = useState(false);
+  const [normalSelected, setNormalSelected] = useState(
+    () => new Set([1, 4, 6, 9, 13]),
+  );
+  const [denseSelected, setDenseSelected] = useState(
+    () =>
+      new Set(
+        Array.from({ length: 60 }, (_, index) => index).filter(
+          (index) => index % 3 === 1,
+        ),
+      ),
+  );
+  const selected = dense ? denseSelected : normalSelected;
+  const setSelected = dense ? setDenseSelected : setNormalSelected;
+  const [submitted, setSubmitted] = useState(false);
+  const [limitError, setLimitError] = useState(false);
+  const photos = dense ? denseDemo : normalDemo;
+  return (
+    <section className="home-album-demo" aria-label="挑片互動示範">
+      <header>
+        <div>
+          <h2>進到相簿，照片就在眼前</h2>
+          <p>互動示範 · 原型繪製的照片，不會傳送任何挑片資料。</p>
+        </div>
+        <button
+          type="button"
+          className="home-demo-secondary"
+          aria-pressed={dense}
+          onClick={() => {
+            setDense(!dense);
+            setSubmitted(false);
+            setLimitError(false);
+          }}
+        >
+          {dense ? '改回一般大小' : '改看 60 張的樣子'}
+        </button>
+      </header>
+      <div className="home-demo-gallery">
+        <div className="home-demo-grid" data-dense={dense}>
+          {photos.map((photo, index) => (
+            <button
+              type="button"
+              key={photo.file}
+              aria-label={'示範照片 ' + (index + 1)}
+              aria-pressed={selected.has(index)}
+              onClick={() => {
+                setSubmitted(false);
+                setLimitError(false);
+                setSelected((old) => {
+                  const next = new Set(old);
+                  if (next.has(index)) next.delete(index);
+                  else next.add(index);
+                  return next;
+                });
+              }}
+            >
+              <img
+                src={
+                  new URL(`./assets/home-demo/${photo.file}`, import.meta.url)
+                    .href
+                }
+                width={photo.w}
+                height={photo.h}
+                alt=""
+                loading="lazy"
+                decoding="async"
+              />
+              <span className="home-demo-check" aria-hidden="true">
+                ✓
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="home-demo-submit">
+          <span role="status">
+            {submitted ? (
+              '示範已送出'
+            ) : (
+              <>
+                已選 <b>{selected.size}</b>／30 張
+                {limitError && (
+                  <small className="home-demo-limit">
+                    請取消 {selected.size - 30} 張再送出。
+                  </small>
+                )}
+              </>
+            )}
+          </span>
+          <button
+            type="button"
+            disabled={!selected.size || submitted}
+            onClick={() => {
+              if (selected.size > 30) setLimitError(true);
+              else setSubmitted(true);
+            }}
+          >
+            {submitted ? '已送出（示範）' : '送出挑片'}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function HomePage({ notFound }: { notFound: boolean }) {
   const [link, setLink] = useState('');
   const [password, setPassword] = useState('');
@@ -171,66 +290,68 @@ export function HomePage({ notFound }: { notFound: boolean }) {
             找不到這個頁面。可能是網址少了幾個字。
           </p>
         )}
-        <Scene />
-        <div className="home-text">
-          <h1>
-            打開連結，
-            <br />
-            直接挑照片。
-          </h1>
-          <p>
-            選照片、留言、比對修圖前後，都在同一個畫面完成。不用註冊，手機也能用。
-          </p>
-          <form
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              try {
-                window.location.assign(
-                  guestLinkTarget(link, password, window.location.origin),
-                );
-              } catch {
-                setError(link.trim() ? BAD_LINK : '請貼上相簿連結。');
-              }
-            }}
-          >
-            <label htmlFor="home-link">相簿連結</label>
-            <input
-              id="home-link"
-              value={link}
-              inputMode="url"
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              placeholder="貼上攝影師傳給你的完整連結"
-              aria-invalid={!!error}
-              aria-describedby="home-error"
-              onChange={(event) => {
-                setLink(event.target.value);
-                setError('');
-              }}
-            />
-            <div>
-              <span>
-                <label htmlFor="home-password">
-                  密碼<small>（有設定才填）</small>
-                </label>
-                <input
-                  id="home-password"
-                  type="password"
-                  autoComplete="off"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-              </span>
-              <button type="submit">打開相簿</button>
-            </div>
-            <p id="home-error" role="status">
-              {error}
+        <Scene>
+          <div className="home-text">
+            <h1>
+              打開連結，
+              <br />
+              直接挑照片。
+            </h1>
+            <p>
+              選照片、留言、比對修圖前後，都在同一個畫面完成。不用註冊，手機也能用。
             </p>
-          </form>
-        </div>
+            <form
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                try {
+                  window.location.assign(
+                    guestLinkTarget(link, password, window.location.origin),
+                  );
+                } catch {
+                  setError(link.trim() ? BAD_LINK : '請貼上相簿連結。');
+                }
+              }}
+            >
+              <label htmlFor="home-link">相簿連結</label>
+              <input
+                id="home-link"
+                value={link}
+                inputMode="url"
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                placeholder="貼上攝影師傳給你的完整連結"
+                aria-invalid={!!error}
+                aria-describedby="home-error"
+                onChange={(event) => {
+                  setLink(event.target.value);
+                  setError('');
+                }}
+              />
+              <div>
+                <span>
+                  <label htmlFor="home-password">
+                    密碼<small>（有設定才填）</small>
+                  </label>
+                  <input
+                    id="home-password"
+                    type="password"
+                    autoComplete="off"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                  />
+                </span>
+                <button type="submit">打開相簿</button>
+              </div>
+              <p id="home-error" role="status">
+                {error}
+              </p>
+            </form>
+          </div>
+        </Scene>
       </section>
+      <HomeAlbumDemo />
       <section className="home-how">
         <h2>從收到連結到拿到照片</h2>
         <ol>
