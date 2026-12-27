@@ -85,7 +85,7 @@ export function WorkspacePanel({
     <>
       <section aria-labelledby="workspace-list" className="mt-10">
         <div className="workspace-list-heading">
-          <h2 id="workspace-list" className="text-xl font-semibold">
+          <h2 id="workspace-list" className="sr-only">
             我的工作空間
           </h2>
           <button
@@ -98,9 +98,7 @@ export function WorkspacePanel({
           </button>
         </div>
         {workspaces.length === 0 ? (
-          <p className="mt-4 text-stone-600">
-            尚無工作空間，建立第一個工作空間開始整理作品。
-          </p>
+          <p className="mt-4 text-stone-600">尚無工作空間。</p>
         ) : (
           <ul className="workspace-card-list mt-6 grid gap-4 sm:grid-cols-2">
             {workspaces.map((w) => (
@@ -113,11 +111,16 @@ export function WorkspacePanel({
                   aria-label={`查看 ${w.name} 的專案`}
                   className="workspace-card-link"
                 >
-                  <StudioIcon name="projects" width={26} height={26} />
-                  <h3 className="text-lg font-semibold">{w.name}</h3>
-                  <p className="mt-2 text-sm text-stone-600">{roles[w.role]}</p>
-                  <span className="workspace-card-action">
-                    開啟工作空間
+                  <span className="workspace-card-icon">
+                    <StudioIcon name="projects" width={24} height={24} />
+                  </span>
+                  <div className="workspace-card-copy">
+                    <h3 className="text-lg font-semibold">{w.name}</h3>
+                    <p className="mt-2 text-sm text-stone-600">
+                      {roles[w.role]}
+                    </p>
+                  </div>
+                  <span className="workspace-card-action" aria-hidden="true">
                     <StudioIcon
                       name="chevronDown"
                       width={18}

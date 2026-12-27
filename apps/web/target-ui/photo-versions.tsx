@@ -170,10 +170,20 @@ function isSwitchable(
 }
 
 function formatCreatedAt(value: string): string {
-  return new Intl.DateTimeFormat('zh-TW', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(value));
+  const date = new Date(value);
+  const day = new Intl.DateTimeFormat('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    month: 'long',
+    day: 'numeric',
+  });
+  return day.format(date) === day.format(new Date())
+    ? new Intl.DateTimeFormat('zh-TW', {
+        timeZone: 'Asia/Taipei',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).format(date)
+    : day.format(date);
 }
 
 function addUnresolvedBeforeUnload() {
@@ -208,6 +218,24 @@ export function PhotoVersionsPanel({
   const [notice, setNotice] = useState('');
   const [reconciling, setReconciling] = useState(false);
   const [uploadPending, setUploadPending] = useState(false);
+  const [uploadOpenPhotoId, setUploadOpenPhotoId] = useState<string | null>(
+    null,
+  );
+  const uploadOpen = uploadOpenPhotoId === photoId;
+  const [uploadAvailability, setUploadAvailability] = useState<{
+    photoId: string;
+    status: 'loading' | 'ready' | 'disabled' | 'unavailable';
+  } | null>(null);
+  const uploadStatus =
+    uploadAvailability?.photoId === photoId
+      ? uploadAvailability.status
+      : 'loading';
+  const reportUploadAvailability = useCallback(
+    (status: 'loading' | 'ready' | 'disabled' | 'unavailable') => {
+      setUploadAvailability({ photoId, status });
+    },
+    [photoId],
+  );
   const [expandedVersion, setExpandedVersion] = useState<{
     photoId: string;
     versionId: string;
@@ -764,12 +792,47 @@ export function PhotoVersionsPanel({
         <div className="min-w-0">
           <h2 className="text-base font-semibold">所有版本</h2>
         </div>
-        {activeRead?.status === 'ready' && (
-          <span className="shrink-0 rounded-full bg-stone-200 px-2.5 py-1 text-xs font-medium text-stone-800">
-            共載入 {activeRead.versions.length} 個版本
-          </span>
+        {uploadMount && (uploadStatus === 'ready' || uploadPending) && (
+          <button
+            type="button"
+            aria-expanded={uploadOpen || uploadPending}
+            disabled={uploadPending}
+            className="kino-version-upload-trigger"
+            onClick={() => setUploadOpenPhotoId(uploadOpen ? null : photoId)}
+          >
+            {uploadOpen || uploadPending ? '收起上傳' : '上傳新版本'}
+          </button>
         )}
       </div>
+
+      {uploadMount && (
+        <div
+          className="mt-4"
+          hidden={
+            !uploadOpen &&
+            !uploadPending &&
+            uploadStatus !== 'disabled' &&
+            uploadStatus !== 'unavailable'
+          }
+        >
+          <VersionUploadPanel
+            workspaceId={uploadMount.context.workspaceId}
+            projectId={uploadMount.context.projectId}
+            albumId={uploadMount.context.albumId}
+            photoId={photoId}
+            current={uploadMount.current}
+            versioningMode={uploadMount.context.versioningMode}
+            onPendingChange={reportUploadPending}
+            onAvailabilityChange={reportUploadAvailability}
+            onCompleted={() => {
+              setNotice(
+                '版本已建立並送入背景處理。相簿仍顯示原目前版本；處理完成後，請明確切換。',
+              );
+              startRefresh();
+            }}
+          />
+        </div>
+      )}
 
       {currentIntent && (
         <div
@@ -906,9 +969,10 @@ export function PhotoVersionsPanel({
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2"></div>
                             <p className="mt-1 text-sm text-stone-700">
-                              {processingLabel(version.processing)}
+                              {version.processing === 'succeeded'
+                                ? '攝影師上傳'
+                                : processingLabel(version.processing)}
                             </p>
                             <p className="mt-1 break-all text-xs text-stone-600">
                               {version.width !== null && version.height !== null
@@ -994,26 +1058,6 @@ export function PhotoVersionsPanel({
             </div>
           )}
         </>
-      )}
-
-      {uploadMount && (
-        <div className="mt-4">
-          <VersionUploadPanel
-            workspaceId={uploadMount.context.workspaceId}
-            projectId={uploadMount.context.projectId}
-            albumId={uploadMount.context.albumId}
-            photoId={photoId}
-            current={uploadMount.current}
-            versioningMode={uploadMount.context.versioningMode}
-            onPendingChange={reportUploadPending}
-            onCompleted={() => {
-              setNotice(
-                '版本已建立並送入背景處理。相簿仍顯示原目前版本；處理完成後，請明確切換。',
-              );
-              startRefresh();
-            }}
-          />
-        </div>
       )}
     </section>
   );

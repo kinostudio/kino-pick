@@ -1,0 +1,116 @@
+/* Account and guest activity screens share the handbook's simple, light surfaces. */
+.studio-shell .studio-account-page {
+  max-width: 800px;
+  padding: 24px 32px 64px;
+}
+.studio-shell .studio-page.studio-account-page h1 {
+  font-family: inherit;
+  font-size: 28px;
+  font-weight: 600;
+}
+.studio-shell .studio-account-page .studio-account-card {
+  margin-top: 16px;
+  padding: 24px;
+  box-shadow: none;
+}
+.studio-account-page .studio-account-card h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.studio-account-page .studio-account-identity p {
+  margin: 4px 0 0;
+  color: #626664;
+  font-size: 14px;
+}
+.studio-account-page .studio-account-card dl {
+  margin-top: 16px;
+}
+.studio-account-page .studio-account-card dl > div {
+  align-items: baseline;
+  padding: 12px 0;
+  font-size: 14px;
+}
+.studio-account-page .studio-account-card dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.studio-account-page .studio-account-card dt {
+  flex: none;
+  color: #626664;
+}
+.studio-account-page .studio-account-providers {
+  margin-top: 12px;
+}
+.studio-account-page .studio-account-provider-id {
+  color: #626664;
+  font-size: 12px;
+}
+.studio-account-page .studio-account-provider-status,
+.studio-account-page .studio-account-provider-hint {
+  color: #626664;
+  font-size: 13px;
+}
+.studio-account-page .studio-account-provider-status.is-linked {
+  color: #24498a;
+}
+.studio-account-page .studio-account-button {
+  transition:
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.guest-history__list {
+  margin: 0;
+  padding: 0 16px;
+  list-style: none;
+  border: 1px solid #dedede;
+  border-radius: 12px;
+  background: #fff;
+}
+.guest-history__event {
+  padding: 16px 0;
+  border-bottom: 1px solid #dedede;
+}
+.guest-history__event:last-child {
+  border-bottom: 0;
+}
+.guest-history__event-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.guest-history__event-head h2 {
+  font-weight: 600;
+  color: #1a1b1b;
+}
+.guest-history__event-head time {
+  color: #626664;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.guest-history__category {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #626664;
+}
+.guest-history__detail {
+  margin-top: 8px;
+}
+@media (max-width: 600px) {
+  .studio-shell .studio-account-page {
+    padding: 16px 16px 32px;
+  }
+  .studio-shell .studio-account-page .studio-account-card {
+    padding: 16px;
+  }
+  .guest-history__event-head {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-account-page .studio-account-button {
+    transition: none;
+  }
+}

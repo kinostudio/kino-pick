@@ -1,3 +1,4 @@
+import './management-refinement.css';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { KinoLogo } from './kino-logo';
@@ -321,16 +322,9 @@ export function StudioAccountPage() {
   }
 
   return (
-    <main className="studio-page mx-auto max-w-4xl px-6 py-12">
+    <main className="studio-page studio-account-page mx-auto max-w-4xl px-6 py-12">
       <header className="studio-account-hero">
-        <KinoLogo className="studio-account-hero-logo" />
-        <div>
-          <p className="studio-eyebrow">ACCOUNT / IDENTITY</p>
-          <h1>帳號與登入</h1>
-          <p className="studio-lead">
-            同一個 Kino Pick 身分，管理你的工作空間與專案。
-          </p>
-        </div>
+        <h1>帳號與登入</h1>
       </header>
       {notice && (
         <p
@@ -359,11 +353,10 @@ export function StudioAccountPage() {
         <>
           <section className="studio-account-card">
             <div className="studio-account-identity">
-              <span className="studio-account-avatar">
+              <span className="studio-account-avatar" aria-hidden="true">
                 <KinoLogo />
               </span>
               <div>
-                <small>目前登入身分</small>
                 <h2>
                   {state.value.name === 'Owner' ? '管理員' : state.value.name}
                 </h2>
@@ -372,19 +365,6 @@ export function StudioAccountPage() {
                     ? 'Kino Pick 工作空間管理者'
                     : state.value.email}
                 </p>
-                <ul
-                  className="studio-account-linked"
-                  aria-label="可用來登入的帳號"
-                >
-                  {state.value.providers
-                    .filter((provider) => provider.linked)
-                    .map((provider) => (
-                      <li key={provider.provider}>
-                        <ProviderIcon provider={provider.provider} />
-                        {providerNames[provider.provider]}
-                      </li>
-                    ))}
-                </ul>
               </div>
             </div>
             <dl>
@@ -404,9 +384,6 @@ export function StudioAccountPage() {
           </section>
           <section className="studio-account-card">
             <h2>登入來源</h2>
-            <p className="studio-lead">
-              連結後可使用 Google 或 GitHub 登入同一個 Kino Pick 帳號。
-            </p>
             {!state.value.fresh && (
               <p className="studio-account-freshness" role="status">
                 請重新驗證身分，再管理登入來源；你也可以先登出再重新登入。
@@ -497,9 +474,6 @@ export function StudioAccountPage() {
             {state.value.providers.length === 0 && (
               <p>目前沒有可管理的登入來源。</p>
             )}
-            <p className="studio-account-note">
-              解除連結前會再次確認；至少要保留一種登入來源才能繼續登入。
-            </p>
           </section>
         </>
       )}

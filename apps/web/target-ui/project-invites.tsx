@@ -148,37 +148,54 @@ export function InviteCard({
       aria-label={`邀請 ${displayReference(invite.id, 'INV')}`}
     >
       {context}
-      <p className="break-all text-sm font-semibold">
-        {invite.clientLabel ?? `邀請 ${displayReference(invite.id, 'INV')}`}
-      </p>
-      <p className="mt-2 text-sm">
-        {invite.revokedAt
-          ? '已撤銷'
-          : !invite.sealed
-            ? '尚未啟用'
-            : '範圍已確認'}{' '}
-        · {modes[invite.accessMode]}
-      </p>
-      <p className="mt-2 break-words text-sm">
-        到期：{localTime(invite.expiresAt)}
-        {!invite.revokedAt && Date.parse(invite.expiresAt) <= observedAt
-          ? '（已到期）'
-          : ''}
-      </p>
-      <p className="mt-2 text-sm">
-        已建立訪客登入 {invite.issuedSessions} 次
-        {invite.maxUses === null ? '' : `／上限 ${invite.maxUses} 次`}
-      </p>
-      <p className="mt-2 break-words text-sm">
-        相簿：{invite.albums.map((a) => a.name).join('、') || '尚無授權相簿'}
-      </p>
-      <p className="mt-2 break-words text-sm">
-        允許：
-        {guestPermissionNames
-          .filter((name) => invite.permissions[name])
-          .map((name) => labels[name])
-          .join('、') || '無'}
-      </p>
+      <header className="share-invite-card__title">
+        <h3 className="break-words font-semibold">
+          {invite.clientLabel ?? `邀請 ${displayReference(invite.id, 'INV')}`}
+        </h3>
+        <span className="share-invite-card__status">
+          {invite.revokedAt
+            ? '已撤銷'
+            : !invite.sealed
+              ? '尚未啟用'
+              : Date.parse(invite.expiresAt) <= observedAt
+                ? '已到期'
+                : '範圍已確認'}
+        </span>
+      </header>
+      <dl className="share-invite-card__facts">
+        <div>
+          <dt>到期</dt>
+          <dd>{localTime(invite.expiresAt)}</dd>
+        </div>
+        <div>
+          <dt>訪客登入</dt>
+          <dd>
+            {invite.issuedSessions} 次
+            {invite.maxUses === null ? '' : `／上限 ${invite.maxUses} 次`}
+          </dd>
+        </div>
+        <div>
+          <dt>模式</dt>
+          <dd>{modes[invite.accessMode]}</dd>
+        </div>
+        {!context && (
+          <div>
+            <dt>相簿</dt>
+            <dd>
+              {invite.albums.map((a) => a.name).join('、') || '尚無授權相簿'}
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt>權限</dt>
+          <dd>
+            {guestPermissionNames
+              .filter((name) => invite.permissions[name])
+              .map((name) => labels[name])
+              .join('、') || '無'}
+          </dd>
+        </div>
+      </dl>
       {invite.sealed &&
         !invite.revokedAt &&
         Date.parse(invite.expiresAt) > observedAt && (

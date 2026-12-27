@@ -70,8 +70,8 @@
 .workspace-setting__details p {
   margin: 0;
   color: #707070;
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .workspace-setting__choice-check {
@@ -185,7 +185,7 @@
 }
 
 .workspace-setting__secondary {
-  min-height: 40px;
+  min-height: 44px;
   margin-top: 8px;
   padding: 7px 11px;
   border: 1px solid #dedede;
@@ -208,7 +208,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 52px;
+  min-height: 56px;
   padding: 10px 12px;
   border: 1px solid #dedede;
   border-radius: 9px;
@@ -224,6 +224,7 @@
   appearance: none;
   border-radius: 999px;
   background: #d0d0d0;
+  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
 }
 
@@ -236,6 +237,7 @@
   border-radius: 50%;
   background: #fff;
   content: '';
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .workspace-setting__switch:checked {
@@ -271,7 +273,7 @@
 
 .workspace-setting__capacity-input input {
   width: 130px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 7px 10px;
   border: 1px solid #dedede;
   border-radius: 8px;
@@ -295,5 +297,54 @@
   .workspace-storage-usage,
   .workspace-setting__options {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.studio-pages__layout--settings .studio-pages__module {
+  display: grid;
+  gap: 16px;
+  max-width: 900px;
+}
+.studio-pages__layout--settings .studio-pages__module > .studio-settings {
+  margin: 0;
+  padding: 24px;
+  border-radius: 12px;
+}
+.studio-pages__layout--settings .studio-settings h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+.studio-pages__layout--settings .studio-settings button,
+.studio-pages__layout--settings
+  .studio-settings
+  input:not([type='checkbox']):not([type='radio']) {
+  min-height: 44px;
+}
+.studio-pages__layout--settings .studio-settings button {
+  width: fit-content;
+}
+.workspace-setting__storage-fields .workspace-setting__button {
+  justify-self: start;
+}
+.workspace-storage-usage__card {
+  border-radius: 10px;
+}
+.workspace-setting__details summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.workspace-setting__capacity-input input {
+  font-size: 16px;
+}
+@media (max-width: 560px) {
+  .studio-pages__layout--settings .studio-pages__module > .studio-settings {
+    padding: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-setting__switch,
+  .workspace-setting__switch::before {
+    transition: none;
   }
 }

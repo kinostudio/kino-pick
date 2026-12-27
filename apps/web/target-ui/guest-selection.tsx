@@ -43,6 +43,7 @@ import {
 } from './guest-comments';
 
 import { GuestVersionComparison } from './guest-version-comparison';
+import type { CompareMode } from './version-comparison-canvas';
 import { GuestVersionComparisonButton } from './guest-version-entry';
 import { GuestVersionCards } from './guest-version-cards';
 
@@ -62,7 +63,7 @@ import {
 import type { ZipQuality } from './zip-download';
 import { GuestDeliveryPanel } from './approved-deliveries';
 import { GuestVersionApprovalsPanel } from './version-approvals';
-import { CaptureMetadataDetails } from './capture-metadata';
+import { LightboxPhotoFacts } from './capture-metadata';
 import { usePhotoFilmstripWindow } from './photo-filmstrip';
 import {
   HumanPhotoViewsProvider,
@@ -366,6 +367,8 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     [],
   );
   const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [comparisonStartMode, setComparisonStartMode] =
+    useState<CompareMode>('slider');
   const [annotationPending, setAnnotationPending] = useState(false);
   const annotationPendingRef = useRef(false);
   const onAnnotationPendingChange = useCallback((pending: boolean) => {
@@ -462,7 +465,6 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
       });
     }
   }
-  const [metadataToolOpen, setMetadataToolOpen] = useState(false);
 
   useEffect(() => {
     if (lightboxPanel !== 'comments' || !activePhoto?.id) return;
@@ -1908,6 +1910,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                         albumId={albumId}
                         photoId={activePhoto.id}
                         filename={activePhoto.filename}
+                        initialMode={comparisonStartMode}
                         onPendingChange={onAnnotationPendingChange}
                         onUnauthorized={onAnnotationsUnauthorized}
                         onClose={() => {
@@ -1931,7 +1934,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                           !ownerFeedbackCanvasActive &&
                           (historicalPreview?.url || activePhoto.previewUrl ? (
                             <PhotoZoom
-                              key={`${activePhoto.id}:${historicalPreview?.versionId ?? activePhoto.versionId}`}
+                              photoKey={`${activePhoto.id}:${historicalPreview?.versionId ?? activePhoto.versionId}`}
                               toolbarTarget={zoomToolbar}
                               downloads={
                                 historicalPreview
@@ -2059,58 +2062,34 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                             <StudioIcon name="close" width={20} height={20} />
                           </button>
                         </div>
+                        {activePhoto.photographerRecommended &&
+                          lightboxPanel === 'info' && (
+                            <p className="guest-photographer-badge">
+                              <StudioIcon
+                                name="star"
+                                width={20}
+                                height={20}
+                                fill="currentColor"
+                              />{' '}
+                              攝影師推薦
+                            </p>
+                          )}
+                        {lightboxPanel === 'info' && (
+                          <LightboxPhotoFacts
+                            key={`${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
+                            filename={activePhoto.filename}
+                            width={activePhoto.width}
+                            height={activePhoto.height}
+                            url={`/api/guest/photos/${encodeURIComponent(activePhoto.id)}/versions/${encodeURIComponent(activePhoto.versionId)}/capture-metadata`}
+                          />
+                        )}
                         <details
                           data-lightbox-panel="info"
-                          className="kino-lightbox-tool kino-photo-detail-metadata"
-                          onToggle={(event) =>
-                            setMetadataToolOpen(event.currentTarget.open)
-                          }
+                          className="kino-lightbox-tool kino-info-disclosure"
+                          open
                         >
                           <summary>
-                            <StudioIcon name="image" width={20} height={20} />
-                            <span>檔案資訊</span>
-                          </summary>
-                          <dl className="kino-photo-detail-facts">
-                            <div>
-                              <dt>檔案尺寸</dt>
-                              <dd>
-                                {activePhoto.width !== null &&
-                                activePhoto.height !== null
-                                  ? `${activePhoto.width} × ${activePhoto.height} px`
-                                  : '尚無尺寸資料'}
-                              </dd>
-                            </div>
-                            {metadataToolOpen && (
-                              <CaptureMetadataDetails
-                                key={`${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
-                                url={`/api/guest/photos/${encodeURIComponent(activePhoto.id)}/versions/${encodeURIComponent(activePhoto.versionId)}/capture-metadata`}
-                              />
-                            )}
-                          </dl>
-                        </details>
-                        <p
-                          className="guest-photographer-badge"
-                          style={{
-                            visibility: activePhoto.photographerRecommended
-                              ? undefined
-                              : 'hidden',
-                          }}
-                        >
-                          <StudioIcon
-                            name="star"
-                            width={20}
-                            height={20}
-                            fill="currentColor"
-                          />{' '}
-                          攝影師推薦
-                        </p>
-                        <details
-                          data-lightbox-panel="info"
-                          className="kino-lightbox-tool"
-                        >
-                          <summary>
-                            <StudioIcon name="tag" width={20} height={20} />
-                            <span>標籤</span>
+                            <span>我的標籤</span>
                           </summary>
                           <GuestTagControls
                             photoId={activePhoto.id}
@@ -2194,15 +2173,10 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                             </>
                           )}
                         </LightboxFeedback>
-                        <details
+                        <section
                           data-lightbox-panel="versions"
-                          className="kino-lightbox-tool"
-                          open
+                          className="kino-info-section"
                         >
-                          <summary>
-                            <StudioIcon name="check" width={20} height={20} />
-                            <span>版本確認</span>
-                          </summary>
                           {!annotationPending && (
                             <GuestVersionComparisonButton
                               key={`${albumId}:${activePhoto.id}`}
@@ -2210,9 +2184,11 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                               photoId={activePhoto.id}
                               opened={comparisonOpen}
                               buttonRef={comparisonButtonRef}
-                              onOpen={() => {
-                                if (!annotationPendingRef.current)
+                              onOpen={(mode) => {
+                                if (!annotationPendingRef.current) {
+                                  setComparisonStartMode(mode);
                                   setComparisonOpen(true);
+                                }
                               }}
                               onClose={() => {
                                 closeComparison();
@@ -2248,7 +2224,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                             photoId={activePhoto.id}
                             filename={activePhoto.filename}
                           />
-                        </details>
+                        </section>
                       </aside>
                     </div>
                   )}

@@ -10,10 +10,13 @@ import { createPortal } from 'react-dom';
 
 import { StudioIcon } from './studio-icons';
 
-const scales = [1, 1.5, 2];
+const scales = [1, 3];
 
 export function photoZoomLevelAfterWheel(level: number, deltaY: number) {
-  return Math.max(0, Math.min(2, level + (deltaY < 0 ? 1 : -1)));
+  return Math.max(
+    0,
+    Math.min(scales.length - 1, level + (deltaY < 0 ? 1 : -1)),
+  );
 }
 
 export function photoZoomAnchoredOffset(
@@ -35,15 +38,28 @@ export function PhotoZoom({
   children,
   downloads,
   toolbarTarget,
+  photoKey,
 }: {
   children: ReactNode;
   downloads?: { preview?: string | undefined; original?: string | undefined };
   toolbarTarget?: HTMLElement | null;
+  photoKey?: string;
 }) {
   const [downloadOpen, setDownloadOpen] = useState(false);
   const mayDownload = Boolean(downloads?.preview || downloads?.original);
   const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
   const openedByHold = useRef(false);
+  const pan = useRef<{
+    pointerId: number;
+    x: number;
+    y: number;
+    left: number;
+    top: number;
+  } | null>(null);
+  const didPan = useRef(false);
+  const endPan = () => {
+    pan.current = null;
+  };
   const cancelHold = useCallback(() => {
     if (hold.current) window.clearTimeout(hold.current.timer);
     hold.current = null;
@@ -51,6 +67,12 @@ export function PhotoZoom({
   useEffect(() => cancelHold, [cancelHold]);
 
   const [level, setLevel] = useState(0);
+  const [previousPhotoKey, setPreviousPhotoKey] = useState(photoKey);
+  if (previousPhotoKey !== photoKey) {
+    setPreviousPhotoKey(photoKey);
+    setDownloadOpen(false);
+    setLevel(0);
+  }
   const levelRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLDivElement>(null);
@@ -62,6 +84,16 @@ export function PhotoZoom({
     width: number;
     height: number;
   } | null>(null);
+  // Reset the photo-specific view without remounting the toolbar and controls.
+  useLayoutEffect(() => {
+    cancelHold();
+    openedByHold.current = false;
+    pan.current = null;
+    didPan.current = false;
+    anchorRef.current = null;
+    levelRef.current = 0;
+    scrollRef.current?.scrollTo(0, 0);
+  }, [photoKey, cancelHold]);
   const changeZoom = useCallback(
     (next: number, clientX?: number, clientY?: number) => {
       if (next === levelRef.current) return;
@@ -150,6 +182,25 @@ export function PhotoZoom({
           onPointerDown={(event) => {
             cancelHold();
             openedByHold.current = false;
+            didPan.current = false;
+            pan.current = null;
+            const scroll = scrollRef.current;
+            if (
+              scroll &&
+              levelRef.current > 0 &&
+              event.pointerType !== 'touch' &&
+              event.isPrimary &&
+              event.button === 0 &&
+              event.target instanceof HTMLImageElement
+            ) {
+              pan.current = {
+                pointerId: event.pointerId,
+                x: event.clientX,
+                y: event.clientY,
+                left: scroll.scrollLeft,
+                top: scroll.scrollTop,
+              };
+            }
             if (
               !mayDownload ||
               event.pointerType !== 'touch' ||
@@ -168,6 +219,21 @@ export function PhotoZoom({
             };
           }}
           onPointerMove={(event) => {
+            const drag = pan.current;
+            const scroll = scrollRef.current;
+            if (drag && scroll && drag.pointerId === event.pointerId) {
+              const dx = event.clientX - drag.x;
+              const dy = event.clientY - drag.y;
+              if (didPan.current || Math.hypot(dx, dy) > 4) {
+                if (!didPan.current) {
+                  didPan.current = true;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                }
+                event.preventDefault();
+                scroll.scrollLeft = drag.left - dx;
+                scroll.scrollTop = drag.top - dy;
+              }
+            }
             if (
               hold.current &&
               Math.hypot(
@@ -177,9 +243,23 @@ export function PhotoZoom({
             )
               cancelHold();
           }}
-          onPointerCancel={cancelHold}
-          onPointerUp={cancelHold}
-          onPointerLeave={cancelHold}
+          onPointerCancel={() => {
+            cancelHold();
+            endPan();
+          }}
+          onPointerUp={() => {
+            cancelHold();
+            endPan();
+          }}
+          onPointerLeave={() => {
+            cancelHold();
+            if (!didPan.current) endPan();
+          }}
+          onLostPointerCapture={endPan}
+          onDragStart={(event) => {
+            if (event.target instanceof HTMLImageElement)
+              event.preventDefault();
+          }}
           onContextMenu={(event) => {
             if (!(event.target instanceof HTMLImageElement)) return;
             event.preventDefault();
@@ -190,6 +270,10 @@ export function PhotoZoom({
             }
           }}
           onClick={(event) => {
+            if (didPan.current) {
+              didPan.current = false;
+              return;
+            }
             if (openedByHold.current) {
               openedByHold.current = false;
               return;
@@ -228,14 +312,16 @@ export function PhotoZoom({
                 title="重設照片縮放"
                 onClick={() => changeZoom(0)}
               >
-                {[100, 150, 200][level]}%
+                {scales[level]! * 100}%
               </button>
               <button
                 type="button"
                 aria-label="放大照片"
                 title="放大照片"
-                disabled={level === 2}
-                onClick={() => changeZoom(Math.min(2, levelRef.current + 1))}
+                disabled={level === scales.length - 1}
+                onClick={() =>
+                  changeZoom(Math.min(scales.length - 1, levelRef.current + 1))
+                }
               >
                 ＋
               </button>
@@ -343,14 +429,16 @@ export function PhotoZoom({
               title="重設照片縮放"
               onClick={() => changeZoom(0)}
             >
-              {[100, 150, 200][level]}%
+              {scales[level]! * 100}%
             </button>
             <button
               type="button"
               aria-label="放大照片"
               title="放大照片"
-              disabled={level === 2}
-              onClick={() => changeZoom(Math.min(2, levelRef.current + 1))}
+              disabled={level === scales.length - 1}
+              onClick={() =>
+                changeZoom(Math.min(scales.length - 1, levelRef.current + 1))
+              }
             >
               ＋
             </button>

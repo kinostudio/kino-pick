@@ -5,11 +5,9 @@ import {
 } from '../../apps/web/target-ui/photo-zoom';
 
 describe('photo zoom wheel levels', () => {
-  it('steps between 100%, 150%, and 200% without passing the ends', () => {
+  it('steps between 100% and 300% without passing the ends', () => {
     expect(photoZoomLevelAfterWheel(0, -1)).toBe(1);
-    expect(photoZoomLevelAfterWheel(1, -1)).toBe(2);
-    expect(photoZoomLevelAfterWheel(2, -1)).toBe(2);
-    expect(photoZoomLevelAfterWheel(2, 1)).toBe(1);
+    expect(photoZoomLevelAfterWheel(1, -1)).toBe(1);
     expect(photoZoomLevelAfterWheel(1, 1)).toBe(0);
     expect(photoZoomLevelAfterWheel(0, 1)).toBe(0);
   });

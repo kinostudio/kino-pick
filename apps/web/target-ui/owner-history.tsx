@@ -1420,9 +1420,6 @@ export function OwnerWorkspaceHistory({
           <h2 id="owner-history-title" className="text-xl font-semibold">
             工作空間活動紀錄
           </h2>
-          <p className="mt-2 break-words text-sm text-stone-600">
-            看看誰瀏覽了照片、完成挑片，或更新了相簿。
-          </p>
         </div>
         <button
           type="button"
@@ -1499,9 +1496,6 @@ export function OwnerWorkspaceHistory({
                   <StudioIcon name="settings" />
                   專案、照片與操作
                 </summary>
-                <p className="mt-2 text-xs text-stone-500">
-                  需要查找特定照片或操作時，再填寫以下欄位。
-                </p>
                 <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {filterFields.map(([field, label]) => (
                     <TextFilter
@@ -1520,8 +1514,7 @@ export function OwnerWorkspaceHistory({
                 </div>
               </details>
               <p className="mt-3 text-xs text-stone-600">
-                時間依此裝置的時區輸入，送出時會轉為
-                UTC。時間範圍採起始包含、結束不包含。
+                輸入使用本機時區；不含結束時間。
               </p>
             </div>
           </details>
@@ -1585,7 +1578,7 @@ export function OwnerWorkspaceHistory({
           )}
         </div>
       </details>
-      <p className="history-caption">最新活動在最上方 · 時間以 UTC 顯示</p>
+      <p className="history-caption">最新活動 · UTC</p>
       {history.error && (
         <p role="alert" className="mt-4 break-words text-sm text-red-800">
           {history.error}

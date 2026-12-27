@@ -228,7 +228,7 @@ export async function runWorkerUiBrowserChecks({
       /private, no-store/,
     );
     await expect(
-      page.getByRole('heading', { name: '攝影工作台' }),
+      page.getByRole('heading', { name: '工作空間', exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole('button', { name: '新增工作空間', exact: true }),
@@ -357,6 +357,10 @@ export async function runWorkerUiBrowserChecks({
     await page.getByRole('button', { name: '儲存保護設定' }).click();
     await openTabs();
     await tabs.getByRole('button', { name: '全部相簿', exact: true }).click();
+    await expect(page).toHaveURL(projectUrl);
+    await expect(
+      page.getByRole('heading', { name: projectName, exact: true }),
+    ).toBeVisible();
     await expect(page.getByText('草稿 · 已釘選')).toBeVisible();
 
     if (

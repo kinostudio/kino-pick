@@ -47,6 +47,7 @@ import { AlbumTabs } from './album-tabs';
 import { StudioIcon } from './studio-icons';
 import { OwnerClientActivity } from './owner-client-activity';
 import './style.css';
+import './access-page.css';
 import './album-navigation.css';
 import './album-workspace.css';
 import './lightbox-workspace.css';
@@ -204,6 +205,14 @@ function LoadError({ code }: { code: string }) {
     >
       <h2 className="font-semibold">資料暫時無法載入</h2>
       <p className="mt-2 text-sm">{message}</p>
+      <Button
+        className="mt-4"
+        type="button"
+        variant="outline"
+        onClick={() => window.location.reload()}
+      >
+        再試一次
+      </Button>
     </section>
   );
 }
@@ -236,13 +245,23 @@ function LoginPanel() {
     setProvider(value);
     setError('');
     try {
+      const destination = new URL(
+        window.location.pathname,
+        window.location.origin,
+      );
+      const current = new URL(window.location.href);
+      for (const key of ['albumId', 'photoId']) {
+        const value = current.searchParams.get(key);
+        if (z.uuid().safeParse(value).success && value !== null)
+          destination.searchParams.set(key, value);
+      }
       const response = await fetch('/api/auth/sign-in/social', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider: value,
-          callbackURL: window.location.origin + '/dashboard',
+          callbackURL: destination.href,
         }),
       });
       const body: unknown = await response.json().catch(() => null);
@@ -256,58 +275,72 @@ function LoginPanel() {
     }
   }
   return (
-    <main className="mx-auto max-w-xl px-6 py-16">
-      <p className="text-sm text-stone-600">奇諾影像 Kino Pick</p>
-      <KinoLogo className="studio-login-logo" />
-      <h1 className="mt-3 text-3xl font-semibold">攝影工作台</h1>
-      <p className="mt-4 text-stone-600">
-        管理者可使用已設定並綁定的 Google 或 GitHub
-        帳號登入。平台不開放公開註冊。
-      </p>
-      {availability.status === 'loading' && (
-        <p role="status" className="mt-6 text-sm text-stone-600">
-          正在載入可用的登入方式…
+    <main className="kino-access-page">
+      <section className="kino-access-card" aria-labelledby="owner-login-title">
+        <div className="kino-access-brand">
+          <KinoLogo className="kino-access-logo" /> <span>Kino Pick</span>
+        </div>
+        <h1 id="owner-login-title" className="kino-access-title">
+          攝影工作台
+        </h1>
+        <p className="kino-access-lead">
+          登入管理相簿、客戶挑片與照片交付。請使用已獲授權的帳號。
         </p>
-      )}
-      {availability.status === 'error' && (
-        <p role="alert" className="mt-6 text-sm text-red-800">
-          目前無法確認可用的登入方式，請稍後重新整理。
-        </p>
-      )}
-      {availability.status === 'ready' &&
-        availability.value.providers.length === 0 && (
+        {availability.status === 'loading' && (
           <p role="status" className="mt-6 text-sm text-stone-600">
-            目前尚未設定可用的登入方式。
+            正在載入可用的登入方式…
           </p>
         )}
-      <div className="mt-8 flex flex-wrap gap-3">
+        {availability.status === 'error' && (
+          <p role="alert" className="mt-6 text-sm text-red-800">
+            目前無法確認可用的登入方式，請稍後重新整理。
+          </p>
+        )}
         {availability.status === 'ready' &&
-          availability.value.providers.includes('google') && (
-            <Button
-              type="button"
-              disabled={provider !== null}
-              onClick={() => void signIn('google')}
-            >
-              {provider === 'google' ? '前往 Google…' : '使用 Google 登入'}
-            </Button>
+          availability.value.providers.length === 0 && (
+            <p role="status" className="mt-6 text-sm text-stone-600">
+              目前尚未設定可用的登入方式。
+            </p>
           )}
-        {availability.status === 'ready' &&
-          availability.value.providers.includes('github') && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={provider !== null}
-              onClick={() => void signIn('github')}
-            >
-              {provider === 'github' ? '前往 GitHub…' : '使用 GitHub 登入'}
-            </Button>
-          )}
-      </div>
-      {error && (
-        <p role="alert" className="mt-4 text-sm text-red-800">
-          {error}
+        <div className="kino-access-actions">
+          {availability.status === 'ready' &&
+            availability.value.providers.includes('google') && (
+              <Button
+                type="button"
+                disabled={provider !== null}
+                onClick={() => void signIn('google')}
+              >
+                {provider === 'google' ? '前往 Google…' : '使用 Google 登入'}
+              </Button>
+            )}
+          {availability.status === 'ready' &&
+            availability.value.providers.includes('github') && (
+              <Button
+                type="button"
+                variant={
+                  availability.value.providers.includes('google')
+                    ? 'outline'
+                    : 'default'
+                }
+                disabled={provider !== null}
+                onClick={() => void signIn('github')}
+              >
+                {provider === 'github' ? '前往 GitHub…' : '使用 GitHub 登入'}
+              </Button>
+            )}
+        </div>
+        {error && (
+          <p role="alert" className="kino-access-error">
+            {error}
+          </p>
+        )}
+        <p className="kino-access-note">
+          客戶不需要登入。請使用攝影師提供的相簿連結。
         </p>
-      )}
+        <a href="/" className="kino-access-back">
+          返回首頁
+        </a>
+      </section>
     </main>
   );
 }
@@ -337,8 +370,7 @@ function WorkspacesPage() {
     <main className="studio-page studio-workbench mx-auto max-w-4xl px-6 py-12">
       <header className="studio-workbench-heading">
         <div>
-          <p className="studio-eyebrow">KINO PICK</p>
-          <h1 className="mt-2 text-3xl font-semibold">攝影工作台</h1>
+          <h1 className="mt-2 text-3xl font-semibold">工作空間</h1>
         </div>
       </header>
       <WorkspacePanel
@@ -365,7 +397,7 @@ function ProjectsPage({ workspaceId }: { workspaceId: string }) {
   if (resource.status === 'error') return <LoadError code={resource.code} />;
   const { workspace, projects, nextCursor } = resource.value;
   return (
-    <main className="studio-page mx-auto max-w-5xl px-6 py-12">
+    <main className="studio-page studio-projects-page mx-auto max-w-5xl px-6 py-12">
       <nav aria-label="階層導覽" className="text-sm text-stone-600">
         <a href="/dashboard?all=1" className="underline">
           所有工作空間
@@ -376,9 +408,6 @@ function ProjectsPage({ workspaceId }: { workspaceId: string }) {
           <h1 className="mt-2 break-words text-3xl font-semibold">
             {workspace.name}
           </h1>
-          <p className="mt-4 text-stone-600">
-            以專案整理拍攝工作，再用相簿分類。
-          </p>
         </div>
         <div className="kino-content-card-create">
           <StudioCreateDialog kind="project" parentId={workspace.id} />
@@ -390,9 +419,7 @@ function ProjectsPage({ workspaceId }: { workspaceId: string }) {
         </h2>
         {projects.length === 0 ? (
           <p className="mt-4 text-stone-600">
-            {cursor
-              ? '這一頁沒有專案，請返回第一頁。'
-              : '尚無專案，建立第一個專案開始整理拍攝工作。'}
+            {cursor ? '這一頁沒有專案，請返回第一頁。' : '尚無專案。'}
           </p>
         ) : (
           <ProjectCardGrid workspaceId={workspace.id} projects={projects} />
@@ -1222,7 +1249,7 @@ function ContentRouter({
     if (segments[1] === 'albums' && segments.length === 3) {
       return <GuestAlbumPage albumId={segments[2] ?? ''} />;
     }
-    return <LoadError code="NOT_FOUND" />;
+    return <HomePage notFound />;
   }
   if (
     segments.length === 0 ||

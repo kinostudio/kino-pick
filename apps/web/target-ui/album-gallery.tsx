@@ -59,7 +59,7 @@ import { PhotoVersionsPanel } from './photo-versions';
 import { OwnerVersionComparisonPanel } from './owner-version-comparison';
 import { OwnerCommentsPanel } from './owner-comments';
 import { AlbumOwnerFeedback } from './album-owner-feedback';
-import { CaptureMetadataDetails } from './capture-metadata';
+import { LightboxPhotoFacts } from './capture-metadata';
 import { usePhotoFilmstripWindow } from './photo-filmstrip';
 import {
   setPhotoPinResultSchema,
@@ -763,6 +763,8 @@ export function AlbumGallery({
   const [photographerToolbar, setPhotographerToolbar] =
     useState<HTMLElement | null>(null);
   const [zoomToolbar, setZoomToolbar] = useState<HTMLElement | null>(null);
+  const [comparisonCanvasHost, setComparisonCanvasHost] =
+    useState<HTMLDivElement | null>(null);
   const [versionPreview, setVersionPreview] = useState<{
     photoId: string;
     headVersionId: string;
@@ -793,7 +795,6 @@ export function AlbumGallery({
       });
     }
   }
-  const [metadataToolOpen, setMetadataToolOpen] = useState(false);
 
   const commitGallery = useCallback((next: GalleryState) => {
     galleryRef.current = next;
@@ -1294,17 +1295,6 @@ export function AlbumGallery({
     return () => cancelAnimationFrame(frame);
   }, [lightboxPanel, activePhoto?.id]);
 
-  useEffect(() => {
-    if (lightboxPanel !== 'versions' || !activePhoto?.id) return;
-    const frame = requestAnimationFrame(() => {
-      const target = dialogRef.current?.querySelector<HTMLDetailsElement>(
-        'details[data-lightbox-panel="versions"]',
-      );
-      if (target) target.open = true;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [lightboxPanel, activePhoto?.id]);
-
   const { navRef: photoFilmstripRef, items: photoFilmstripItems } =
     usePhotoFilmstripWindow(readyPhotos, activePhotoIndex);
 
@@ -1364,7 +1354,7 @@ export function AlbumGallery({
 
   useEffect(() => {
     const refreshRecommendations = () => {
-      void refreshFirstPagePreservingPhoto();
+      void refreshFirstPagePreservingPhoto(true);
     };
     window.addEventListener(
       'kino-pick:photographer-changed',
@@ -2176,7 +2166,7 @@ export function AlbumGallery({
                     </p>
                   ) : (
                     <PhotoZoom
-                      key={`${activePhoto.id}:${historicalPreview?.versionId ?? activePhoto.versionId}`}
+                      photoKey={`${activePhoto.id}:${historicalPreview?.versionId ?? activePhoto.versionId}`}
                       toolbarTarget={zoomToolbar}
                       downloads={
                         historicalPreview
@@ -2237,6 +2227,11 @@ export function AlbumGallery({
                       )}
                     </PhotoZoom>
                   ))}
+                <div
+                  ref={setComparisonCanvasHost}
+                  className="kino-owner-comparison-stage"
+                  data-photo-version-panel
+                />
                 <div
                   ref={setAnnotationCanvasHostRef}
                   className="kino-photo-detail-canvas-host"
@@ -2299,69 +2294,24 @@ export function AlbumGallery({
                     <StudioIcon name="close" width={20} height={20} />
                   </button>
                 </div>
-                <details
-                  data-lightbox-panel="info"
-                  className="kino-lightbox-tool kino-photo-detail-metadata"
-                  onToggle={(event) =>
-                    setMetadataToolOpen(event.currentTarget.open)
-                  }
-                >
-                  <summary>
-                    <StudioIcon name="image" width={20} height={20} />
-                    <span>檔案資訊</span>
-                  </summary>
-                  <p className="kino-photo-detail-eyebrow">PHOTO FILE</p>
-                  <h3 className="kino-photo-detail-filename">
-                    {photoDisplayName(activePhoto.filename)}
-                  </h3>
-                  <dl className="kino-photo-detail-facts">
-                    <div>
-                      <dt>檔案尺寸</dt>
-                      <dd>
-                        {activePhoto.width !== null &&
-                        activePhoto.height !== null
-                          ? activePhoto.width +
-                            ' × ' +
-                            activePhoto.height +
-                            ' px'
-                          : '尚無尺寸資料'}
-                      </dd>
-                    </div>
-                    {metadataToolOpen && (
-                      <CaptureMetadataDetails
-                        key={`${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
-                        url={`/api/v1/photos/${encodeURIComponent(activePhoto.id)}/versions/${encodeURIComponent(activePhoto.versionId)}/capture-metadata`}
-                      />
-                    )}
-                  </dl>
-                </details>
                 <div
                   data-photo-version-panel
                   className="kino-photo-detail-panels"
                 >
-                  <details
-                    data-lightbox-panel="info"
-                    className="kino-lightbox-tool"
-                  >
-                    <summary>
-                      <StudioIcon name="image" width={20} height={20} />
-                      <span>相簿封面</span>
-                    </summary>
-                    <AlbumCoverControl
-                      key={'cover:' + albumId + ':' + activePhoto.id}
-                      albumId={albumId}
-                      photoId={activePhoto.id}
+                  {lightboxPanel === 'info' && (
+                    <LightboxPhotoFacts
+                      key={`${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
+                      filename={activePhoto.filename}
+                      width={activePhoto.width}
+                      height={activePhoto.height}
+                      url={`/api/v1/photos/${encodeURIComponent(activePhoto.id)}/versions/${encodeURIComponent(activePhoto.versionId)}/capture-metadata`}
                     />
-                  </details>
+                  )}
                   {uploadContext && (
-                    <details
+                    <section
                       data-lightbox-panel="info"
-                      className="kino-lightbox-tool"
+                      className="kino-info-section"
                     >
-                      <summary>
-                        <StudioIcon name="star" width={20} height={20} />
-                        <span>攝影師推薦</span>
-                      </summary>
                       <PhotographerPhotoEditor
                         key={
                           'photographer:' +
@@ -2374,17 +2324,62 @@ export function AlbumGallery({
                         toolbarTarget={photographerToolbar}
                         onPendingChange={onRecommendationPendingChange}
                       />
-                    </details>
+                    </section>
                   )}
-                  <details
-                    data-lightbox-panel="versions"
-                    className="kino-lightbox-tool"
-                    open
+                  <section
+                    data-lightbox-panel="info"
+                    className="kino-info-section"
                   >
-                    <summary>
-                      <StudioIcon name="upload" width={20} height={20} />
-                      <span>版本</span>
-                    </summary>
+                    <h3>封面</h3>
+                    <AlbumCoverControl
+                      key={'cover:' + albumId + ':' + activePhoto.id}
+                      albumId={albumId}
+                      photoId={activePhoto.id}
+                    />
+                  </section>
+                  <section
+                    className="kino-info-section kino-owner-compare-block"
+                    data-lightbox-panel="versions"
+                  >
+                    <OwnerVersionComparisonPanel
+                      key={
+                        'owner-version-comparison:' +
+                        albumId +
+                        ':' +
+                        activePhoto.id +
+                        ':' +
+                        activePhoto.versionId +
+                        ':' +
+                        activePhotoSelectionGeneration
+                      }
+                      albumId={albumId}
+                      photoId={activePhoto.id}
+                      filename={activePhoto.filename}
+                      expectedCurrentVersionId={activePhoto.versionId}
+                      canvasTarget={
+                        lightboxPanel === 'versions'
+                          ? comparisonCanvasHost
+                          : null
+                      }
+                      onUnauthorized={(status) =>
+                        onOwnerAnnotationUnauthorized(
+                          albumId,
+                          activePhoto.id,
+                          activePhotoSelectionGeneration,
+                          status,
+                        )
+                      }
+                      onHeadChanged={() => {
+                        returnFocusRef.current = photosTitleRef.current;
+                        void loadFirstPage();
+                      }}
+                      onGateHidden={() => closeButtonRef.current?.focus()}
+                    />
+                  </section>
+                  <section
+                    data-lightbox-panel="versions"
+                    className="kino-info-section"
+                  >
                     <PhotoVersionsPanel
                       photoId={activePhoto.id}
                       onPreviewVersion={(version) => {
@@ -2410,46 +2405,7 @@ export function AlbumGallery({
                         void loadFirstPage();
                       }}
                     />
-                  </details>
-                  <details
-                    className="kino-lightbox-tool"
-                    data-owner-version-comparison
-                    data-lightbox-panel="versions"
-                  >
-                    <summary>
-                      <StudioIcon name="projects" width={20} height={20} />
-                      <span>比較版本</span>
-                    </summary>
-                    <OwnerVersionComparisonPanel
-                      key={
-                        'owner-version-comparison:' +
-                        albumId +
-                        ':' +
-                        activePhoto.id +
-                        ':' +
-                        activePhoto.versionId +
-                        ':' +
-                        activePhotoSelectionGeneration
-                      }
-                      albumId={albumId}
-                      photoId={activePhoto.id}
-                      filename={activePhoto.filename}
-                      expectedCurrentVersionId={activePhoto.versionId}
-                      onUnauthorized={(status) =>
-                        onOwnerAnnotationUnauthorized(
-                          albumId,
-                          activePhoto.id,
-                          activePhotoSelectionGeneration,
-                          status,
-                        )
-                      }
-                      onHeadChanged={() => {
-                        returnFocusRef.current = photosTitleRef.current;
-                        void loadFirstPage();
-                      }}
-                      onGateHidden={() => closeButtonRef.current?.focus()}
-                    />
-                  </details>
+                  </section>
                   {uploadContext && (
                     <details
                       data-lightbox-panel="versions"
@@ -2565,26 +2521,7 @@ export function AlbumGallery({
                         </>
                       )}
                     >
-                      <AlbumOwnerFeedback
-                        key={`owner-comment:${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
-                        role="owner"
-                        kind="comment"
-                        albumId={albumId}
-                        photoId={activePhoto.id}
-                        versionId={activePhoto.versionId}
-                        filename={activePhoto.filename}
-                        previewUrl={activePhoto.previewUrl}
-                        onPendingChange={onAlbumCommentPendingChange}
-                        onUnauthorized={(status) =>
-                          onOwnerAnnotationUnauthorized(
-                            albumId,
-                            activePhoto.id,
-                            activePhotoSelectionGeneration,
-                            status,
-                          )
-                        }
-                      />
-                      <details className="kino-client-feedback-history">
+                      <details className="kino-client-feedback-history" open>
                         <summary>客戶回覆</summary>
                         <OwnerCommentsPanel
                           key={activePhoto.id}
@@ -2595,6 +2532,43 @@ export function AlbumGallery({
                           filename={activePhoto.filename}
                           onPendingChange={onCommentPendingChange}
                           onMarkerSnapshot={setMarkerComments}
+                        />
+                      </details>
+                      <details
+                        className="kino-client-feedback-history"
+                        open={albumCommentPending || undefined}
+                      >
+                        <summary
+                          onClick={(event) => {
+                            if (
+                              albumCommentPending &&
+                              event.currentTarget.parentElement?.hasAttribute(
+                                'open',
+                              )
+                            )
+                              event.preventDefault();
+                          }}
+                        >
+                          攝影師意見
+                        </summary>
+                        <AlbumOwnerFeedback
+                          key={`owner-comment:${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
+                          role="owner"
+                          kind="comment"
+                          albumId={albumId}
+                          photoId={activePhoto.id}
+                          versionId={activePhoto.versionId}
+                          filename={activePhoto.filename}
+                          previewUrl={activePhoto.previewUrl}
+                          onPendingChange={onAlbumCommentPendingChange}
+                          onUnauthorized={(status) =>
+                            onOwnerAnnotationUnauthorized(
+                              albumId,
+                              activePhoto.id,
+                              activePhotoSelectionGeneration,
+                              status,
+                            )
+                          }
                         />
                       </details>
                     </LightboxFeedback>

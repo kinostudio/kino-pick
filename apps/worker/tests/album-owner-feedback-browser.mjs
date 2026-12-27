@@ -650,6 +650,7 @@ export async function runAlbumOwnerFeedbackBrowserChecks({
     await download.click();
 
     await ensureDisclosureOpen(dialog, '留言與註記');
+    await ensureDisclosureOpen(dialog, '攝影師意見');
     const commentPanel = dialog.getByRole('region', {
       name: '攝影師意見',
       exact: true,
@@ -859,6 +860,7 @@ export async function runAlbumOwnerFeedbackBrowserChecks({
       photoDisplayName(nextPhoto.filename),
     );
     await ensureDisclosureOpen(dialog, '留言與註記');
+    await ensureDisclosureOpen(dialog, '攝影師意見');
     const nextCommentPanel = dialog.getByRole('region', {
       name: '攝影師意見',
       exact: true,

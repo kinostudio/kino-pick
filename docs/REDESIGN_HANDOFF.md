@@ -269,3 +269,35 @@ $env:KINO_REVIEW_PORT=4188; node apps/worker/tools/studio-review-server.mjs
 ### 18:48 發佈改版分支
 
 - 使用者核准將已驗收候選提交並推送 redesign-batch-1 至 GitHub。正式部署僅在 main 分支成功檢查後才會自動觸發，這次只推改版分支，不推 main、不合併、不部署、不遷移正式資料。交付包含完整程式、示範素材、測試與交接。
+
+## 2026-12-27 23:09 第二輪 UI 修正（本機，未推送／未部署）
+
+- 工作區仍是 `.local/redesign-batch-1`，分支 `redesign-batch-2`，以已部署 `origin/main` 的 `8556445` 為起點；原始根 checkout 不動。使用者要求直接依 Claude 原型與手冊，不堆疊工程說明；常態畫面只顯示必要資訊與操作，進階及高風險操作保留但按需展開。版本縮圖保留。第二輪尚未取得發布核准。
+- 評等、色標、推薦與取消：用合成相簿模擬 900ms 網路延遲，桌機及手機正常操作皆在 100ms 內回饋；實際伺服器確認仍約 1.4–1.5 秒，不宣稱後端加速。同一 PUT 不再重複讀 capabilities/me/album policy/metadata。409 回復原值、503 以原 payload 重試、重新開啟後資料一致、減少動態效果驗證通過。證據 `.local/batch2-feedback-*.log`。
+- 原型分類間距 4px、44px 高、360ms 移動選中底板；桌機／手機實量。資訊、留言、版本去除正常狀態長篇說明；檔案資訊及 EXIF 預設展開，檔名與尺寸優先，未提供拍攝時間以 — 顯示。留言保留邀請／版本範圍、攝影師意見與註記按需展開。版本縮圖與目前版本標記保留，確認與交付表單只在使用者開啟時展開，四個原型比較模式圖示、切換動畫實作；攝影師比較畫布位置仍需對照原型，不能宣稱完全一致。`.local/batch2-info-panel.log`、`.local/batch2-panel-final-visual.log`。
+- 登入、訪客密碼／失效連結／錯誤入口整理；工作空間、專案、分享連結、歷史、設定、帳號及訪客歷史完成介面初修。六個管理頁 1440／390／320px 共 18 個畫面無橫向溢出，桌機登出及手機選單操作通過（`.local/batch2-admin-visual.log`）。訪客歷史／各特殊對話框仍需逐項複驗。
+- 23:05 使用者指定放大層級僅原本 ↔ 300%；同一 PhotoZoom 元件兩段切換、工具列 ± 同步。23:06 要求換圖 UI 不重新載入：移除以 photo/version key 重掛整個 PhotoZoom，照片專屬縮放／下載選單重設但工具列與燈箱本體保留。Owner 1440、Guest 390 各實測 100→300→100 兩輪、實際寬度 3 倍、±；換圖時 dialog、toolbar、tabs、stage 同一 DOM、分類與縮圖列不變、同一 document，均通過 `.local/batch2-lightbox-switch.log`；URL history 同文件更新不是重載。縮放單元兩項通過。23:08 指定檔案資訊優先展開，兩端 390px 實測直接顯示。
+- 第一輪靜態檢查 FORMAT/LINT/TYPECHECK/UNIT=0（1112 passed、4 既有 skip），之後新增的縮放單元 2/2、最新 typecheck=0（尚未包含最後檔案資訊順序微調），最新 diff check 通過。整合測試第一輪在封存相簿 reload 後專案標題未找到中止，不記通過。第二輪增加明確 URL／專案標題檢查以定位故障，`.local/batch2-cloudflare-r2.log` 執行中（session10271）。完成後再以最新候選完整跑一次靜態與整合、檢查已調整的版本確認及其他流程。保留所有舊有嚴格斷言，不因測試失敗跳過安全檢查。
+- 目前程式碼仍未 commit/push/deploy；原正式網站 unchanged。不得遷移或更改正式資料。原型與手冊尚未精確對齊的頁面繼續驗收，使用者確認第二輪發布後才進行正式上線。
+
+### 23:12 燈箱拖曳及最後一輪驗收
+
+- 使用者要求放大後可拖曳移動照片檢視。桌機滑鼠及手寫筆使用原生 scroll 位移與 pointer capture，僅實際拖曳超過 4px 才攔下點圖縮放；手機保留原生雙向滑動、既有長按下載及標註互動。真本機合成相簿 Owner 1440px 滑鼠與 Guest 390px CDP 觸控實測，X／Y 均移動 >20px，放手仍 300%，兩級縮放與換片不重新掛載確認再次通過（`.local/batch2-pan-check.log`）。
+- 第二輪整合 `.local/batch2-cloudflare-r2.log` 自 23:05:53 停在 same-origin React UI，無 browser 子程序、長時間無新增輸出，23:11 僅停止該獨立本機測試 PID，未停止兩個預覽或碰正式站；非通過。最後候選重新執行全部靜態與單元 `.local/batch2-final-static.log`，及完整整合 `.local/batch2-cloudflare-final.log`（session 33442）。如失敗以實際錯誤定位，不降低驗收標準。仍未推送部署。
+
+### 23:38 第二輪版控與真實雙版本驗收
+
+- 23:12 最後一次完整靜態：FORMAT=0、TYPECHECK=0、UNIT=0（1112 pass／4 skip）；LINT=1 只因 PhotoZoom 在 layout effect 內同步 setState。改為照片 key 改變時 guard render 重設局部 state，layout effect 只重設 DOM scroll/ref；scoped lint 0，重新實測 desktop/mobile 縮放、拖曳、換片皆通過。
+- 整合 r3 通過 281，版本上傳 lost completion reload 時自動展開保存工作，而舊腳本仍點已禁用的「上傳新版本」。測試改為恢復路徑要求 aria-expanded=true、原恢復表單可見，既有同 ID／同 payload 等檢查不降低。r4 完成該情境、共 292 項後發現關閉版本上傳能力時仍出現新按鈕。已修正由既有 VersionUploadPanel 能力檢查回報 availability，不另發 API；關閉/不可用不顯示上傳按鈕，保留狀態理由，pending journal 自動展開。測試 disabled 要求零上傳入口，保留原始權限與恢復斷言。
+- 真實雙版本測試發現 owner 第一個比較模式啟動後舊 CSS 隱藏新版比較容器，畫面全黑（`.local/batch2-compare-debug-owner-1440-slider.png`）；改把比較畫布 portal 到固定主照片區，原型右欄模式、版本清單、舊版權限及操作保留。已實測 Owner 1440px 三模式，拖曳畫布 814×610，390px 371×278，並排／重疊正常；原型主照片區位置達成。新增 durable browser assertion: owner canvas 在主照片 stage 且分類仍可見。Guest 原本沒有比對因為合成 fixture V2 尚未發佈到 head，API 回單一版本，不能繞 ACL；只在 127.0.0.1 隔離驗收相簿正常設 V2 head，API 回兩版本，Guest 1440／390 三種模式均可操作；Guest 比較為既有獨立比較畫面而非 Owner 的同區右欄，不冒稱兩者一模一樣。`.local/batch2-compare-history-r2.log`、`.local/batch2-compare-history-r5.log`、`.local/batch2-compare-history-mobile.log`。訪客歷史 320／390／1440px 無橫向溢出（新測試訪客空狀態，完整活動資料仍由整合測試核驗）。
+- 最新候選重新跑完整靜態 `.local/batch2-r5-static.log` 及 `.local/batch2-cloudflare-r5.log`（session7072）。原型比較版面已實看、仍未 commit/push/deploy，不改正式資料。若後續整合失敗，定位到具體錯誤並修正，勿拿局部驗證當全量通過。不要因先前發布授權而部署第二輪。
+
+### 23:58 整合 r5 實際版面問題與修復
+
+- r5 FORMAT/LINT/TYPECHECK/UNIT 全 0，1112 通過／4 既有 skip；整合在第 43 項 375px Owner 真實私密圖庫切圖時，主圖已正確切到 ready-second.png，但原檔名標題可見性失敗。重現：窄版頂欄只有 52px、檔名寬度 0px；早期 sidebar 的 grid selector specificity 較高，意外蓋過新版。將舊側欄 grid 與舊畫布 grid 限於非 redesign，保留共同尺寸設定；未更改測試斷言。
+- 本機 375px 實量改後頂欄 375×56、檔名 124px 可讀、按鈕 44px；Owner 1440 與 Guest 390 的 300% 雙軸拖曳、兩級縮放與 DOM 不重掛載再次通過（`.local/batch2-r6-pan.log`），兩端 390 三模式比較及訪客歷史 320／390／1440 再次通過（`.local/batch2-r6-compare.log`）。
+- 最終候選重跑 `.local/batch2-r6-static.log` 和 `.local/batch2-cloudflare-r6.log`（session84049）。正式站未動，未 push/deploy；第二輪上線需 Aaron 明確同意。
+
+### 2026-12-28 00:13 第二輪完整本機驗收通過
+
+- R6 FORMAT=0、LINT=0、TYPECHECK=0、UNIT=0（1112 passed／4 既有 skip），`pnpm test:cloudflare` 378/378 local checks passed、CLOUDFLARE_EXIT=0；本機 OAuth 模擬／遠端資源未宣稱正式通過。原 375px 私密圖庫檔名／鍵盤切圖斷言保留並通過。前述手動瀏覽器實測亦通過；正式站仍是第一輪，未推送／合併／部署，請 Aaron 核准第二輪發布後才執行原有發布守門流程。未更動正式資料。

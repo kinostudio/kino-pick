@@ -1310,9 +1310,11 @@ export function GuestTagControls({
           {validationMessage}
         </p>
       )}
-      <p className="mt-1 text-xs text-stone-500">
-        {visibleTags.length}/20 個標籤
-      </p>
+      {(!compact || visibleTags.length >= 18) && (
+        <p className="mt-1 text-xs text-stone-500">
+          {visibleTags.length}/20 個標籤
+        </p>
+      )}
       <div className="mt-1">
         <TagStatus
           operation={operation}

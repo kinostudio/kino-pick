@@ -8,6 +8,7 @@ import {
   photographerRecommendationPolicyResultSchema,
   setPhotographerPhotoMetadataResultSchema,
   type PhotographerLabelColor,
+  type SetPhotographerPhotoMetadata,
 } from '../../../packages/contracts/src/photographer-recommendations';
 import './photographer-recommendations.css';
 
@@ -63,6 +64,7 @@ function usePhotographerResource<T>(
   onPendingChange?: (pending: boolean) => void,
 ) {
   const [state, setState] = useState<T | null>(null);
+  const [preview, setPreview] = useState<T | null>(null);
   const [error, setError] = useState('');
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,7 +74,9 @@ function usePhotographerResource<T>(
   const intent = useRef<Intent | null>(null);
   const inFlight = useRef(false);
   useEffect(() => {
-    const reload = () => {
+    const reload = (event: Event) => {
+      // A photo response is already authoritative; the policy itself did not change.
+      if (event instanceof CustomEvent && event.detail === 'photo') return;
       if (!intent.current) setRevision((value) => value + 1);
     };
     window.addEventListener('kino-pick:photographer-changed', reload);
@@ -162,11 +166,18 @@ function usePhotographerResource<T>(
       });
       const parsed = parse(json);
       if (!mounted.current) return;
-      intent.current = null;
       setUncertain(false);
       setState(parsed);
+      // Dispatch while this resource still owns the intent so it doesn't re-read itself.
+      window.dispatchEvent(
+        new CustomEvent('kino-pick:photographer-changed', {
+          detail: current.url.startsWith('/api/v1/photos/')
+            ? 'photo'
+            : 'policy',
+        }),
+      );
+      intent.current = null;
       changePending(false);
-      window.dispatchEvent(new Event('kino-pick:photographer-changed'));
     } catch (e) {
       if (!mounted.current) return;
       if (
@@ -195,7 +206,10 @@ function usePhotographerResource<T>(
       }
     } finally {
       inFlight.current = false;
-      if (mounted.current) setBusy(false);
+      if (mounted.current) {
+        setPreview(null);
+        setBusy(false);
+      }
     }
   };
   const mutate = (
@@ -203,6 +217,7 @@ function usePhotographerResource<T>(
     body: Record<string, unknown>,
     parse: (json: unknown) => T,
     method: 'PUT' | 'POST' = 'PUT',
+    optimistic: T | null = null,
   ) => {
     if (intent.current || !identity.current || busy) return;
     const current: Intent = {
@@ -213,6 +228,7 @@ function usePhotographerResource<T>(
       session: identity.current.sessionId,
     };
     intent.current = current;
+    setPreview(optimistic);
     void send(current, parse);
   };
   const retry = (parse: (json: unknown) => T) => {
@@ -220,6 +236,7 @@ function usePhotographerResource<T>(
   };
   return {
     state,
+    preview,
     error,
     enabled,
     busy,
@@ -368,7 +385,7 @@ export function PhotographerPhotoEditor({
     photographerPhotoRecommendationSchema,
     onPendingChange,
   );
-  const photo = resource.state;
+  const photo = resource.preview ?? resource.state;
   const parse = (json: unknown) => {
     const result = setPhotographerPhotoMetadataResultSchema.parse(json);
     if (
@@ -378,28 +395,65 @@ export function PhotographerPhotoEditor({
       throw new Error('PHOTO_SCOPE_CHANGED');
     return result.photo;
   };
-  const update = (patch: Record<string, unknown>) => {
-    if (!photo) return;
+  const update = (
+    patch: Partial<
+      Pick<SetPhotographerPhotoMetadata, 'rating' | 'label' | 'decision'>
+    >,
+  ) => {
+    const saved = resource.state;
+    if (!saved) return;
     const rating =
-      photo.rating.manual.state === 'set'
-        ? { state: 'set', value: photo.rating.manual.value }
-        : { state: photo.rating.manual.state };
+      saved.rating.manual.state === 'set'
+        ? { state: 'set', value: saved.rating.manual.value }
+        : { state: saved.rating.manual.state };
     const label =
-      photo.label.manual.state === 'set'
-        ? { state: 'set', value: photo.label.manual.value }
-        : { state: photo.label.manual.state };
+      saved.label.manual.state === 'set'
+        ? { state: 'set', value: saved.label.manual.value }
+        : { state: saved.label.manual.state };
+    const optimistic = {
+      ...saved,
+      rating: {
+        ...saved.rating,
+        effective:
+          patch.rating?.state === 'set'
+            ? patch.rating.value
+            : patch.rating?.state === 'clear'
+              ? null
+              : saved.rating.effective,
+      },
+      label: {
+        ...saved.label,
+        effective:
+          patch.label?.state === 'set'
+            ? patch.label.value
+            : patch.label?.state === 'clear'
+              ? null
+              : saved.label.effective,
+      },
+      decision: {
+        ...saved.decision,
+        recommended:
+          patch.decision === 'recommend'
+            ? true
+            : patch.decision === 'exclude'
+              ? false
+              : saved.decision.recommended,
+      },
+    };
     resource.mutate(
       endpoint,
       {
         versionId,
-        expectedRevision: photo.revision,
-        expectedHeadRevision: photo.headRevision,
+        expectedRevision: saved.revision,
+        expectedHeadRevision: saved.headRevision,
         rating,
         label,
-        decision: photo.decision.manual,
+        decision: saved.decision.manual,
         ...patch,
       },
       parse,
+      'PUT',
+      optimistic,
     );
   };
   if (resource.enabled === false) return null;
@@ -412,209 +466,267 @@ export function PhotographerPhotoEditor({
       data-testid="photographer-editor"
     >
       {toolbarTarget &&
-        photo &&
         createPortal(
-          <fieldset
-            className="kino-photographer-actions"
-            aria-label="攝影師評等與推薦"
-            disabled={
-              resource.busy || resource.uncertain || !photo.isCurrentHead
-            }
-          >
-            <div className="photographer-stars" aria-label="攝影師評等">
-              {[1, 2, 3, 4, 5].map((value) => (
+          <>
+            {photo && (
+              <fieldset
+                className="kino-photographer-actions"
+                aria-label="攝影師評等與推薦"
+                aria-busy={resource.busy}
+                disabled={
+                  resource.busy || resource.uncertain || !photo.isCurrentHead
+                }
+              >
+                <div className="photographer-stars" aria-label="攝影師評等">
+                  {[1, 2, 3, 4, 5].map((value) => (
+                    <button
+                      type="button"
+                      key={value}
+                      aria-label={`攝影師 ${value} 星`}
+                      aria-pressed={photo.rating.effective === value}
+                      title={`${value} 星`}
+                      onClick={() =>
+                        update({
+                          rating:
+                            photo.rating.effective === value
+                              ? { state: 'clear' }
+                              : { state: 'set', value },
+                        })
+                      }
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                        className={
+                          value <= (photo.rating.effective ?? 0)
+                            ? 'is-lit'
+                            : undefined
+                        }
+                      >
+                        <path d="M12 4l2.5 5.2 5.5.7-4 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4-3.9 5.5-.7z" />
+                      </svg>
+                    </button>
+                  ))}
+                </div>
+                <div className="photographer-colors">
+                  {colors.map((color) => (
+                    <button
+                      type="button"
+                      key={color.value}
+                      aria-label={color.label}
+                      title={color.label}
+                      aria-pressed={photo.label.effective === color.value}
+                      onClick={() =>
+                        update({ label: { state: 'set', value: color.value } })
+                      }
+                    >
+                      <span className={'photographer-dot ' + color.value} />
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
-                  key={value}
-                  aria-label={`攝影師 ${value} 星`}
-                  aria-pressed={photo.rating.effective === value}
-                  title={`${value} 星`}
+                  className="kino-lightbox-recommend"
+                  aria-pressed={photo.decision.recommended}
                   onClick={() =>
                     update({
-                      rating:
-                        photo.rating.effective === value
-                          ? { state: 'clear' }
-                          : { state: 'set', value },
+                      decision: photo.decision.recommended
+                        ? 'exclude'
+                        : 'recommend',
                     })
                   }
                 >
-                  <svg
-                    viewBox="0 0 24 24"
+                  <StudioIcon
+                    name="star"
+                    width={18}
+                    height={18}
                     aria-hidden="true"
-                    className={
-                      value <= (photo.rating.effective ?? 0)
-                        ? 'is-lit'
-                        : undefined
+                  />
+                  {photo.decision.recommended ? '已推薦' : '推薦'}
+                </button>
+              </fieldset>
+            )}
+            {(resource.busy || resource.error) && (
+              <div
+                className="kino-photographer-save-status"
+                role={resource.error ? 'alert' : 'status'}
+              >
+                {resource.error || '儲存中…'}
+                {resource.error && !resource.busy && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      resource.uncertain
+                        ? resource.retry(parse)
+                        : resource.refresh()
                     }
                   >
-                    <path d="M12 4l2.5 5.2 5.5.7-4 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4-3.9 5.5-.7z" />
-                  </svg>
-                </button>
-              ))}
-            </div>
-            <div className="photographer-colors">
-              {colors.map((color) => (
-                <button
-                  type="button"
-                  key={color.value}
-                  aria-label={color.label}
-                  title={color.label}
-                  aria-pressed={photo.label.effective === color.value}
-                  onClick={() =>
-                    update({ label: { state: 'set', value: color.value } })
-                  }
-                >
-                  <span className={'photographer-dot ' + color.value} />
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="kino-lightbox-recommend"
-              aria-pressed={photo.decision.recommended}
-              onClick={() =>
-                update({
-                  decision: photo.decision.recommended
-                    ? 'exclude'
-                    : 'recommend',
-                })
-              }
-            >
-              <StudioIcon
-                name="star"
-                width={18}
-                height={18}
-                aria-hidden="true"
-              />
-              {photo.decision.recommended ? '已推薦' : '推薦'}
-            </button>
-          </fieldset>,
+                    {resource.uncertain ? '重試同一操作' : '重新整理'}
+                  </button>
+                )}
+              </div>
+            )}
+          </>,
           toolbarTarget,
         )}
-      <p className="kino-photo-detail-eyebrow">PHOTOGRAPHER</p>
-      <h3>攝影師推薦</h3>
+      <h3>評等與推薦</h3>
       {!photo && !resource.error && <p role="status">正在載入攝影師標記…</p>}
       {photo && (
-        <fieldset
-          disabled={resource.busy || resource.uncertain || !photo.isCurrentHead}
-        >
-          <p role="status">
-            {photo.decision.recommended ? '★ 攝影師推薦' : '未列入推薦'}
-          </p>
-          <div className="photographer-stars" aria-label="攝影師評等">
-            {[1, 2, 3, 4, 5].map((value) => (
-              <button
-                type="button"
-                key={value}
-                aria-label={`攝影師 ${value} 星`}
-                aria-pressed={photo.rating.effective === value}
-                onClick={() =>
-                  update({
-                    rating:
-                      photo.rating.effective === value
-                        ? { state: 'clear' }
-                        : { state: 'set', value },
-                  })
-                }
-              >
-                {value <= (photo.rating.effective ?? 0) ? '★' : '☆'}
-              </button>
-            ))}
-          </div>
-          <div className="photographer-colors">
-            {colors.map((color) => (
-              <button
-                type="button"
-                key={color.value}
-                aria-pressed={photo.label.effective === color.value}
-                onClick={() =>
-                  update({ label: { state: 'set', value: color.value } })
-                }
-              >
-                <span className={'photographer-dot ' + color.value} />
-                {color.label}
-              </button>
-            ))}
-          </div>
-          <div className="photographer-actions">
-            <button
-              type="button"
-              onClick={() =>
-                update({
-                  rating: { state: 'clear' },
-                  label: { state: 'clear' },
-                  decision: 'inherit',
-                })
-              }
-            >
-              清除攝影師標記
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                update({
-                  rating: { state: 'inherit' },
-                  label: { state: 'inherit' },
-                  decision: 'inherit',
-                })
-              }
-            >
-              還原檔案資訊
-            </button>
-          </div>
-          <label>
-            個別推薦
-            <select
-              aria-label="個別推薦"
-              value={photo.decision.manual}
-              onChange={(e) => update({ decision: e.target.value })}
-            >
-              <option value="inherit">依相簿門檻</option>
-              <option value="recommend">手動推薦</option>
-              <option value="exclude">不推薦</option>
-            </select>
-          </label>
-          <p className="photographer-help">
-            評等、色標與推薦即時儲存；與客戶選片分開，僅編輯目前版本。
-          </p>
-          <p className="photographer-help">
-            檔案資訊：
-            {photo.rating.imported.state === 'not_imported'
-              ? '尚未讀取'
-              : '已讀取固定版本原圖'}
-            。手動清除保留原始資訊，還原後重新採用。
-          </p>
-          <p className="photographer-help">
-            原圖評等：
+        <>
+          <p className="kino-panel-note" role="status">
+            照片檔案評等：
             {photo.rating.imported.state === 'imported' &&
             photo.rating.imported.field.status === 'value'
-              ? `${photo.rating.imported.field.value} 星`
-              : '未取得有效星等'}
-            ； 原圖色標：
-            {photo.label.imported.state === 'imported' &&
-            photo.label.imported.field.status === 'value'
-              ? colors.find(
-                  (color) =>
-                    photo.label.imported.state === 'imported' &&
-                    photo.label.imported.field.status === 'value' &&
-                    color.value === photo.label.imported.field.value,
-                )?.label
-              : '未取得有效色標'}
+              ? photo.rating.imported.field.value + ' 星'
+              : '沒有'}{' '}
+            ·{' '}
+            {photo.decision.recommended
+              ? photo.decision.manual === 'recommend'
+                ? '手動推薦'
+                : '符合推薦條件'
+              : '沒有推薦'}
           </p>
           <button
             type="button"
+            className="kino-panel-action"
+            disabled={
+              resource.busy || resource.uncertain || !photo.isCurrentHead
+            }
             onClick={() =>
-              resource.mutate(
-                endpoint + '/import',
-                { versionId, expectedRevision: photo.revision },
-                parse,
-                'POST',
-              )
+              update({
+                rating: { state: 'inherit' },
+                label: { state: 'inherit' },
+                decision: 'inherit',
+              })
             }
           >
-            重新讀取原圖資訊
+            還原檔案資訊
           </button>
-        </fieldset>
+          <details className="kino-info-disclosure">
+            <summary>更多評等與推薦</summary>
+            <fieldset
+              disabled={
+                resource.busy || resource.uncertain || !photo.isCurrentHead
+              }
+            >
+              <div className="photographer-stars" aria-label="攝影師評等">
+                {[1, 2, 3, 4, 5].map((value) => (
+                  <button
+                    type="button"
+                    key={value}
+                    aria-label={`攝影師 ${value} 星`}
+                    aria-pressed={photo.rating.effective === value}
+                    onClick={() =>
+                      update({
+                        rating:
+                          photo.rating.effective === value
+                            ? { state: 'clear' }
+                            : { state: 'set', value },
+                      })
+                    }
+                  >
+                    {value <= (photo.rating.effective ?? 0) ? '★' : '☆'}
+                  </button>
+                ))}
+              </div>
+              <div className="photographer-colors">
+                {colors.map((color) => (
+                  <button
+                    type="button"
+                    key={color.value}
+                    aria-pressed={photo.label.effective === color.value}
+                    onClick={() =>
+                      update({ label: { state: 'set', value: color.value } })
+                    }
+                  >
+                    <span className={'photographer-dot ' + color.value} />
+                    {color.label}
+                  </button>
+                ))}
+              </div>
+              <div className="photographer-actions">
+                <button
+                  type="button"
+                  onClick={() =>
+                    update({
+                      rating: { state: 'clear' },
+                      label: { state: 'clear' },
+                      decision: 'inherit',
+                    })
+                  }
+                >
+                  清除攝影師標記
+                </button>
+              </div>
+              <label>
+                個別推薦
+                <select
+                  aria-label="個別推薦"
+                  value={photo.decision.manual}
+                  onChange={(e) =>
+                    update({
+                      decision: e.target
+                        .value as SetPhotographerPhotoMetadata['decision'],
+                    })
+                  }
+                >
+                  <option value="inherit">依相簿門檻</option>
+                  <option value="recommend">手動推薦</option>
+                  <option value="exclude">不推薦</option>
+                </select>
+              </label>
+              <p className="photographer-help">
+                評等、色標與推薦即時儲存；與客戶選片分開，僅編輯目前版本。
+              </p>
+              <p className="photographer-help">
+                檔案資訊：
+                {photo.rating.imported.state === 'not_imported'
+                  ? '尚未讀取'
+                  : '已讀取固定版本原圖'}
+                。手動清除保留原始資訊，還原後重新採用。
+              </p>
+              <p className="photographer-help">
+                原圖評等：
+                {photo.rating.imported.state === 'imported' &&
+                photo.rating.imported.field.status === 'value'
+                  ? `${photo.rating.imported.field.value} 星`
+                  : '未取得有效星等'}
+                ； 原圖色標：
+                {photo.label.imported.state === 'imported' &&
+                photo.label.imported.field.status === 'value'
+                  ? colors.find(
+                      (color) =>
+                        photo.label.imported.state === 'imported' &&
+                        photo.label.imported.field.status === 'value' &&
+                        color.value === photo.label.imported.field.value,
+                    )?.label
+                  : '未取得有效色標'}
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  resource.mutate(
+                    endpoint + '/import',
+                    { versionId, expectedRevision: photo.revision },
+                    parse,
+                    'POST',
+                  )
+                }
+              >
+                重新讀取原圖資訊
+              </button>
+            </fieldset>
+            {!resource.uncertain && !resource.error && (
+              <button
+                type="button"
+                disabled={resource.busy}
+                onClick={resource.refresh}
+              >
+                重新整理標記
+              </button>
+            )}
+          </details>
+        </>
       )}
       {resource.error && <p role="alert">{resource.error}</p>}
       {resource.busy && <p role="status">正在儲存…</p>}
@@ -626,7 +738,7 @@ export function PhotographerPhotoEditor({
         >
           重試同一攝影師操作
         </button>
-      ) : (
+      ) : resource.error ? (
         <button
           type="button"
           disabled={resource.busy}
@@ -634,7 +746,7 @@ export function PhotographerPhotoEditor({
         >
           重新整理標記
         </button>
-      )}
+      ) : null}
     </section>
   );
 }

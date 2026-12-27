@@ -1878,14 +1878,9 @@ export function GuestCommentsPanel({
     <section
       data-testid="guest-comments-panel"
       aria-label="訪客留言"
-      className="min-w-0 rounded-lg border border-stone-200 bg-stone-50 p-3 text-stone-900"
+      className="kino-comment-panel min-w-0"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">版本留言</h3>
-        <span className="break-all text-xs text-stone-500">
-          {photoDisplayName(filename)} · {versionLabel}
-        </span>
-      </div>
+      <p className="kino-panel-note">{versionLabel}</p>
       {operation && (
         <CommentOperationNotice
           key={
@@ -1953,7 +1948,7 @@ export function GuestCommentsPanel({
                     key={item.commentId}
                     data-testid={'comment-item-' + item.commentId}
                     tabIndex={-1}
-                    className="min-w-0 rounded-lg border border-stone-200 bg-white p-3"
+                    className="kino-comment-item min-w-0"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -2054,7 +2049,7 @@ export function GuestCommentsPanel({
                         </div>
                       </div>
                     ) : (
-                      <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6">
+                      <p className="kino-comment-body mt-2 whitespace-pre-wrap break-words">
                         {item.body ?? '此留言已刪除'}
                       </p>
                     )}

@@ -12,7 +12,7 @@ export function LightboxFeedback({
   const [drawingOpen, setDrawingOpen] = useState(false);
   return (
     <details
-      className="kino-lightbox-tool"
+      className="kino-lightbox-tool kino-feedback-root"
       data-lightbox-panel="comments"
       onToggle={(event) => {
         if (event.target === event.currentTarget)

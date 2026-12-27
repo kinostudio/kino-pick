@@ -5,6 +5,7 @@
 
 .kino-version-card {
   border-bottom: 1px solid #d9d9d6;
+  border-left: 3px solid transparent;
 }
 
 .kino-version-card-heading {
@@ -36,7 +37,7 @@
 }
 
 .kino-version-card.is-expanded {
-  border-left: 3px solid #f7d34a;
+  border-left-color: #ffd65c;
 }
 
 .kino-version-card-body {
@@ -100,4 +101,50 @@
   color: #fff;
   font-size: 13px;
   pointer-events: none;
+}
+
+.kino-photo-detail-overlay .kino-photo-detail-tools .kino-version-card {
+  border: 0;
+  border-bottom: 1px solid #ffffff24;
+  border-left: 3px solid transparent;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-version-card.is-expanded {
+  border-left-color: #ffd65c;
+  background: #171818;
+}
+.kino-photo-detail-overlay .kino-photo-detail-tools .kino-version-panel h2 {
+  font-size: 15px;
+  line-height: 22px;
+}
+.kino-photo-detail-overlay .kino-photo-detail-tools .kino-version-current {
+  color: #79d2a2;
+  font-size: 13px;
+}
+.kino-version-current::before {
+  display: inline-block;
+  margin-right: 5px;
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+  content: '';
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-version-card-heading
+  time {
+  font-size: 13px;
+  color: #a9adab;
+  opacity: 1;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-version-upload-trigger {
+  min-height: 44px;
+  border: 0;
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: 14px;
 }

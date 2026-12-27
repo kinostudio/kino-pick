@@ -44,21 +44,15 @@ const apiErrorSchema = z.object({
   error: z.object({ code: z.string().min(1) }),
 });
 
-const sectionContent: Record<
-  StudioWorkspaceSection,
-  { label: string; description: string }
-> = {
+const sectionContent: Record<StudioWorkspaceSection, { label: string }> = {
   settings: {
     label: '照片處理設定',
-    description: '選擇縮圖處理方式，管理照片可用空間。',
   },
   history: {
     label: '活動紀錄',
-    description: '依工作空間檢視管理者與訪客留下的實際操作紀錄。',
   },
   invites: {
     label: '分享連結',
-    description: '所有專案的客戶分享連結：確認到期、使用次數，必要時撤銷。',
   },
 };
 
@@ -273,9 +267,7 @@ export function StudioWorkspacePage({
   if (currentResource.status === 'loading') {
     return (
       <main className="studio-page studio-pages" aria-busy="true" role="status">
-        <p className="studio-pages__loading">
-          正在讀取授權工作區與目前頁面的專案…
-        </p>
+        <p className="studio-pages__loading">正在載入…</p>
       </main>
     );
   }
@@ -293,7 +285,7 @@ export function StudioWorkspacePage({
     );
   }
 
-  const { workspace, projects } = currentResource.value;
+  const { workspace } = currentResource.value;
   const content = sectionContent[section];
 
   return (
@@ -311,12 +303,6 @@ export function StudioWorkspacePage({
       <header className="studio-pages__header">
         <div className="studio-pages__heading">
           <h1>{content.label}</h1>
-          <p>{content.description}</p>
-        </div>
-        <div className="studio-pages__stat" aria-label="目前頁面的專案數">
-          <span>目前頁面</span>
-          <strong>{projects.length}</strong>
-          <small>個專案</small>
         </div>
       </header>
 

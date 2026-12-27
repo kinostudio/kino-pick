@@ -17,10 +17,10 @@
   gap: 4px;
 }
 .studio-shell .studio-workbench .workspace-card-tools > button {
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
-  min-height: 32px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
   padding: 6px;
   border: 0;
   background: transparent;
@@ -30,19 +30,21 @@
 }
 .studio-shell .studio-workbench {
   max-width: 72rem;
-  padding: clamp(2rem, 4vw, 3.5rem) clamp(1.25rem, 3vw, 2.5rem) 4rem;
+  padding: clamp(1.5rem, 3vw, 2rem) clamp(1rem, 3vw, 2rem) 4rem;
 }
 
 .studio-shell .studio-workbench > header {
   max-width: 48rem;
   margin: 0 0 1.5rem;
-  padding-bottom: 1.5rem;
-  border-bottom: 1px solid #e3e3e3;
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .studio-shell .studio-workbench > header h1 {
+  font-family: inherit;
+  font-weight: 600;
   color: #2a2a2a;
-  font-size: clamp(2rem, 3.4vw, 2.75rem);
+  font-size: 28px;
   line-height: 1.2;
 }
 
@@ -99,7 +101,7 @@
 }
 
 .studio-shell .studio-workbench .workspace-card-list {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
   align-items: stretch;
   gap: 1rem;
   margin-top: 1.1rem;
@@ -108,79 +110,46 @@
 .studio-shell .studio-workbench .workspace-card-list > li {
   position: relative;
   display: flex;
-  min-height: 11rem;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 1.5rem;
-  overflow: hidden;
-  border: 1px solid #e5e5e5;
-  border-radius: 1rem;
-  background: linear-gradient(145deg, #fff 30%, #f8f8f8 100%);
-  box-shadow: 0 5px 18px rgb(46 46 46 / 5%);
+  min-width: 0;
+  min-height: 100px;
+  border: 1px solid #dedede;
+  border-radius: 12px;
+  background: #fff;
   transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease,
-    transform 150ms ease;
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-
-.studio-shell .studio-workbench .workspace-card-list > li::before {
-  position: absolute;
-  inset: 0 auto auto 1.5rem;
-  width: 2.25rem;
-  height: 2px;
-  background: #c7ac7b;
-  content: '';
+.studio-shell .studio-workbench .workspace-card-list > li:focus-within,
+.studio-shell .studio-workbench .workspace-card-list > li:hover {
+  border-color: #9babc9;
+  background: #fafafa;
 }
-
+.workspace-card-icon {
+  display: grid;
+  flex: 0 0 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 12px;
+  background: #f3f3f3;
+  color: #24498a;
+}
+.workspace-card-copy {
+  min-width: 0;
+  flex: 1;
+}
 .studio-shell .studio-workbench .workspace-card-list > li h3 {
-  max-width: 100%;
-  margin-top: 0.25rem;
-  color: #373737;
-  font-size: 1.1rem;
+  margin: 0;
+  color: #1a1b1b;
+  font-size: 16px;
+  font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-
 .studio-shell .studio-workbench .workspace-card-list > li p {
-  margin-top: 0.65rem;
-  padding: 0.25rem 0.6rem;
-  border-radius: 999px;
-  background: #f1f1f1;
-  color: #656565;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.studio-shell .studio-workbench .workspace-card-list > li > a {
-  display: inline-flex;
-  min-height: 2.5rem;
-  align-items: center;
-  gap: 0.6rem;
-  margin-top: auto;
-  padding: 0.55rem 0.9rem;
-  border-radius: 0.65rem;
-  background: #3a5585;
-  color: #fff;
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-decoration: none;
-  transition: background-color 150ms ease;
-}
-
-.studio-shell .studio-workbench .workspace-card-list > li > a::after {
-  content: '→';
-}
-
-.studio-shell .studio-workbench .workspace-card-list > li > a:hover {
-  background: #2c426a;
-  text-decoration: none;
-}
-
-.studio-shell .studio-workbench .workspace-card-list > li:focus-within,
-.studio-shell .studio-workbench .workspace-card-list > li:hover {
-  border-color: #d5d5d5;
-  box-shadow: 0 12px 28px rgb(46 46 46 / 9%);
-  transform: translateY(-2px);
+  margin: 4px 0 0;
+  color: #626664;
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .studio-shell .studio-workbench > section[aria-labelledby='create-title'] {
@@ -265,16 +234,16 @@
   + .studio-content-card-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
   align-items: stretch;
-  gap: 1.1rem;
+  gap: 16px;
 }
 
 .studio-shell .studio-project-card {
   height: 100%;
-  gap: 0.85rem;
-  padding: 0.85rem;
+  gap: 12px;
+  padding: 12px;
   border-color: #e4e4e4;
   border-radius: 1rem;
-  box-shadow: 0 5px 18px rgb(46 46 46 / 5%);
+  box-shadow: none;
   transition:
     border-color 150ms ease,
     box-shadow 150ms ease,
@@ -283,13 +252,12 @@
 
 .studio-shell .studio-project-card:hover {
   border-color: #d5d5d5;
-  box-shadow: 0 12px 28px rgb(46 46 46 / 9%);
-  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgb(46 46 46 / 5%);
 }
 
 @media (min-width: 1100px) {
   .studio-shell .studio-workbench .workspace-card-list {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
   }
 }
 
@@ -387,7 +355,6 @@
   font-size: 0.85rem;
 }
 .studio-shell .studio-workbench .workspace-card-list > li {
-  max-width: 24rem;
   width: 100%;
   padding: 0;
 }
@@ -397,33 +364,88 @@
   > li
   > .workspace-card-link {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  height: 100%;
-  min-height: 12rem;
-  margin: 0;
-  padding: 1.5rem;
-  background: transparent;
-  color: #3a5585;
+  min-height: 100px;
+  padding: 16px;
+  color: #24498a;
+  text-decoration: none;
+  border-radius: 12px;
 }
 .studio-shell
   .studio-workbench
   .workspace-card-list
-  > li
-  > .workspace-card-link::after {
-  content: none;
+  > li:has(.workspace-card-tools)
+  > .workspace-card-link {
+  padding-bottom: 64px;
 }
 .workspace-card-action {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: auto;
-  padding-top: 1rem;
-  font-size: 0.8rem;
+  flex: none;
+}
+.workspace-card-tools {
+  top: auto;
+  bottom: 8px;
+  right: 8px;
+  gap: 4px;
 }
 @media (max-width: 600px) {
   .studio-shell .studio-workbench-heading {
     flex-wrap: wrap;
   }
+}
+
+/* Project name is the primary label; keep cover photos uncluttered. */
+.studio-shell
+  .studio-project-card.kino-content-card
+  h3.kino-content-card__name {
+  position: static;
+  margin: 10px 2px 0;
+  color: #1a1b1b;
+  font-size: 16px;
+  font-weight: 600;
+  text-shadow: none;
+  pointer-events: auto;
+}
+.studio-shell .studio-project-card .kino-content-card__cover::after {
+  background: linear-gradient(180deg, transparent 55%, rgb(19 19 19 / 38%));
+}
+.studio-project-card .kino-icon-button {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+}
+.studio-workbench-create {
+  background: #24498a;
+  color: #fff;
+  border-color: #24498a;
+}
+.studio-workbench-create:hover {
+  background: #203f76;
+}
+.studio-workbench-create:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.studio-workbench-create:focus-visible,
+.workspace-card-link:focus-visible {
+  outline: 2px solid #24498a;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-workbench-create:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+.studio-shell .studio-page.studio-projects-page h1,
+.studio-shell .studio-page.studio-workbench h1 {
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 28px;
+  letter-spacing: normal;
+}
+.studio-shell .studio-workbench .workspace-list-heading {
+  justify-content: flex-end;
 }

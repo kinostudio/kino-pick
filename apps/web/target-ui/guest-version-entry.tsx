@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useState, type Ref } from 'react';
 import { StudioIcon } from './studio-icons';
+import { VersionComparisonTabs } from './version-comparison-tabs';
+import type { CompareMode } from './version-comparison-canvas';
 import { z } from 'zod';
 import { guestAlbumAccessSchema } from '../../../packages/contracts/src/guest-access';
 import { guestVersionComparisonCapabilitiesSchema } from '../../../packages/contracts/src/guest-versions';
@@ -17,7 +19,7 @@ export function GuestVersionComparisonButton({
   albumId: string;
   photoId: string;
   opened: boolean;
-  onOpen: () => void;
+  onOpen: (mode: CompareMode) => void;
   onClose: () => void;
   buttonRef: Ref<HTMLButtonElement>;
 }) {
@@ -64,6 +66,18 @@ export function GuestVersionComparisonButton({
     };
   }, [albumId, key]);
   if (allowed !== key) return null;
+  if (!opened)
+    return (
+      <VersionComparisonTabs
+        value="off"
+        onChange={(choice) => {
+          if (choice !== 'off') onOpen(choice);
+        }}
+        testPrefix="guest-compare-mode-"
+        entryTestId="guest-compare-open"
+        entryRef={buttonRef}
+      />
+    );
   return (
     <button
       ref={buttonRef}
@@ -72,7 +86,7 @@ export function GuestVersionComparisonButton({
       aria-expanded={opened}
       aria-label={opened ? '返回單張預覽' : '比較版本'}
       title={opened ? '返回單張預覽' : '比較版本'}
-      onClick={opened ? onClose : onOpen}
+      onClick={onClose}
       className="rounded border border-white/30 px-3 py-2 text-sm text-white hover:bg-white/10"
     >
       <StudioIcon name="projects" width={22} height={22} />

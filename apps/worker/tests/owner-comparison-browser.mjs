@@ -402,10 +402,6 @@ export async function runOwnerComparisonBrowserChecks({
         .getByRole('group', { name: '照片操作' })
         .getByRole('button', { name: '版本', exact: true })
         .click();
-      await dialog
-        .locator('summary')
-        .filter({ hasText: /^比較版本$/u })
-        .click();
       const entry = page.getByTestId('owner-version-comparison-entry');
       await expect(entry).toBeVisible();
       await entry.click();
@@ -414,6 +410,14 @@ export async function runOwnerComparisonBrowserChecks({
       const pair = page.getByTestId('owner-version-comparison-pair');
       const versionSelect = page.getByTestId('owner-version-comparison-select');
       await expect(canvas).toBeVisible();
+      await expect(
+        dialog
+          .locator('.kino-photo-detail-stage')
+          .getByTestId('owner-compare-canvas'),
+      ).toBeVisible();
+      await expect(
+        dialog.getByRole('group', { name: '照片詳細分類' }),
+      ).toBeVisible();
       await expect(pair).toContainText(`第 ${historicalVersionNo} 版`);
       await expect(pair).toContainText('第 1 版');
       await expect(versionSelect).toHaveValue(historicalVersionId);
@@ -543,11 +547,6 @@ export async function runOwnerComparisonBrowserChecks({
         .getByRole('dialog')
         .getByRole('group', { name: '照片操作' })
         .getByRole('button', { name: '版本', exact: true })
-        .click();
-      await page
-        .getByRole('dialog')
-        .locator('summary')
-        .filter({ hasText: /^比較版本$/u })
         .click();
       const reopenedEntry = page.getByTestId('owner-version-comparison-entry');
       await expect(reopenedEntry).toBeVisible();

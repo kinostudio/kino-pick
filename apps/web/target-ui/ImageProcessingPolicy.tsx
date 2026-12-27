@@ -316,7 +316,7 @@ export function ImageProcessingPolicy({
             id={savedLabelId}
             className="mt-1 text-xs leading-relaxed text-stone-600"
           >
-            只影響新上傳的照片；上傳中暫時不能更改。
+            僅套用新照片。上傳時無法變更。
           </p>
         </div>
       </header>
@@ -341,8 +341,7 @@ export function ImageProcessingPolicy({
                 : '舊版處理方式'}
           </p>
           <p className="text-xs text-stone-600">
-            本機處理會保留原圖。若瀏覽器處理失敗，Cloudflare 會接手。每張最多約
-            16.8 MB。
+            保留原圖；本機處理失敗時改用 Cloudflare（每張上限約 16.8 MB）。
           </p>
 
           {current.processingEnabled === false && (

@@ -51,6 +51,7 @@ export type VersionUploadPanelProps = {
   current: PhotoVersionHead;
   versioningMode: VersioningMode;
   onPendingChange?: (pending: boolean) => void;
+  onAvailabilityChange?: (status: CapabilityState['status']) => void;
   onCompleted?: () => void;
 };
 
@@ -193,6 +194,7 @@ export function VersionUploadPanel({
   current,
   versioningMode,
   onPendingChange,
+  onAvailabilityChange,
   onCompleted,
 }: VersionUploadPanelProps) {
   const resourceKey = [workspaceId, projectId, albumId, photoId].join(':');
@@ -233,6 +235,9 @@ export function VersionUploadPanel({
     capabilityRecord?.resourceKey === resourceKey
       ? capabilityRecord.value
       : ({ status: 'loading' } as const);
+  useEffect(() => {
+    onAvailabilityChange?.(capability.status);
+  }, [capability.status, onAvailabilityChange]);
   const currentJournal =
     journalRecord?.resourceKey === resourceKey ? journalRecord : null;
   const journalState = currentJournal?.state ?? 'loading';

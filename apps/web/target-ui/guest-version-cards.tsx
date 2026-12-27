@@ -128,6 +128,10 @@ export function GuestVersionCards({
     <section
       className="kino-version-panel kino-guest-version-cards"
       aria-label="所有版本"
+      data-compare-available={
+        state.status === 'ready' &&
+        (state.versions.length > 1 || state.cursor !== null)
+      }
     >
       <h2 className="text-base font-semibold">所有版本</h2>
       {state.status === 'loading' && <p role="status">正在載入版本…</p>}
