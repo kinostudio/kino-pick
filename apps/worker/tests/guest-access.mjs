@@ -846,11 +846,11 @@ export async function guestAccessChecks({
       const requestId = randomUUID();
       assert.equal((await revoke(target, requestId)).status, 200);
       for (const table of tables) {
-        // V2 reservations/workflows intentionally check a live photo before
-        // replay, so historical archived V2 rows are not valid collision fixtures.
+        // V2 and resolved reservations check live targets before conflicts.
+        // Use ordinary upload rows for the symmetric namespace assertion.
         const scope =
           table === 'upload_requests'
-            ? " AND NOT (operation='upload.reserved' AND COALESCE(json_type(payload_json,'$.versionTarget'),'')='object')"
+            ? " AND NOT (operation='upload.reserved' AND (COALESCE(json_type(payload_json,'$.versionTarget'),'')='object' OR json_type(payload_json,'$.resolution') IS NOT NULL))"
             : table === 'upload_workflow_requests'
               ? ' AND NOT EXISTS (SELECT 1 FROM upload_version_targets t WHERE t.upload_session_id=upload_workflow_requests.upload_session_id)'
               : '';

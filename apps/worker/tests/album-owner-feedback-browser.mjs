@@ -45,7 +45,18 @@ async function ensureDisclosureOpen(dialog, label) {
   const summary = dialog.locator('summary').filter({ hasText: label });
   await expect(summary).toHaveCount(1);
   const details = summary.locator('xpath=..');
-  if ((await details.getAttribute('open')) === null) await summary.click();
+  if (label === '留言與註記') {
+    const tabs = dialog.getByRole('group', { name: '照片詳細分類' });
+    const controls = (await tabs.isVisible())
+      ? tabs
+      : dialog.getByRole('group', { name: '照片操作' });
+    const button = controls.getByRole('button', { name: '留言', exact: true });
+    if ((await button.getAttribute('aria-pressed')) !== 'true')
+      await button.click();
+    await expect(details).toHaveAttribute('open', '');
+  } else if ((await details.getAttribute('open')) === null) {
+    await summary.click();
+  }
 }
 
 async function waitForMutation(state, albumId, operation, photoId, versionId) {
@@ -90,9 +101,10 @@ async function waitForObservedRequest(state, afterIndex, method, pathname) {
 }
 
 async function assertCanvasNavigationDoesNotOverlap(dialog, role) {
+  await expect(dialog.locator('.kino-photo-detail-navigation')).toBeHidden();
   const layout = await dialog.evaluate((element) => {
     const canvas = element.querySelector('[data-testid="annotation-canvas"]');
-    const navigation = element.querySelector('.kino-photo-detail-navigation');
+    const navigation = element.querySelector('.kino-photo-detail-tools');
     const rect = (target) => {
       if (!(target instanceof Element)) return null;
       const bounds = target.getBoundingClientRect();
@@ -131,7 +143,7 @@ async function assertCanvasNavigationDoesNotOverlap(dialog, role) {
   assert.equal(
     layout.intersects,
     false,
-    `${role} annotation canvas and photo navigation must not overlap: ` +
+    `${role} annotation canvas and visible tools must not overlap: ` +
       JSON.stringify(layout),
   );
 }
@@ -818,6 +830,9 @@ export async function runAlbumOwnerFeedbackBrowserChecks({
     });
     await expect(previousButton).toBeDisabled();
     await expect(nextButton).toBeDisabled();
+    await expect(
+      dialog.getByRole('button', { name: '收起詳細' }),
+    ).toBeDisabled();
     const mutationCountBeforeCancel =
       ownerState.observations.ownerMutations.length;
     await commentPanel
@@ -832,6 +847,8 @@ export async function runAlbumOwnerFeedbackBrowserChecks({
       mutationCountBeforeCancel,
       'Canceling the local comment draft sends no command',
     );
+    await dialog.getByRole('button', { name: '收起詳細' }).click();
+    await expect(nextButton).toBeVisible();
     await nextButton.click();
     assert.equal(
       new URL(ownerState.page.url()).searchParams.get('photoId'),
@@ -865,6 +882,9 @@ export async function runAlbumOwnerFeedbackBrowserChecks({
     ).toBeVisible();
     await expect(previousButton).toBeDisabled();
     await expect(nextButton).toBeDisabled();
+    await expect(
+      dialog.getByRole('button', { name: '收起詳細' }),
+    ).toBeDisabled();
     await nextCommentPanel
       .getByRole('button', { name: '取消', exact: true })
       .click();
@@ -872,6 +892,8 @@ export async function runAlbumOwnerFeedbackBrowserChecks({
       dialog.getByText('請先儲存或取消攝影師意見草稿。', { exact: true }),
     ).toHaveCount(0);
     await expect(previousButton).toBeEnabled();
+    await dialog.getByRole('button', { name: '收起詳細' }).click();
+    await expect(previousButton).toBeVisible();
     assert.equal(
       ownerState.observations.ownerMutations.length,
       mutationCountBeforeCancel,
