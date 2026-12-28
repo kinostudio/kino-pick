@@ -235,7 +235,7 @@ test('batch upload: 20 photos in one commit, cron settles a half-finished batch'
     };
     assert.equal(listed.photos.length, 20);
     assert.ok(listed.photos.every((p) => p.thumbnailUrl));
-    const locators = (
+    const locators: Array<{ id: number; resource_id: string }> = (
       await raw
         .prepare(
           "SELECT l.id, l.resource_id FROM content_link_ids l JOIN photos p ON p.id=l.resource_id WHERE l.kind='photo' AND p.album_id=?",
