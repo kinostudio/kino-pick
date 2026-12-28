@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { guestAlbumHeadingSchema } from '../../../packages/contracts/src/guest-heading';
-import { KinoLogo } from './kino-logo';
+import { guestAlbumPath } from './content-links';
+import { StudioIcon } from './studio-icons';
 import './guest-album-hero.css';
 
 type Heading = ReturnType<typeof guestAlbumHeadingSchema.parse>;
@@ -24,6 +25,17 @@ export function GuestAlbumHero({
 }) {
   const [heading, setHeading] = useState<Heading | null>(null);
   const [coverFailed, setCoverFailed] = useState(false);
+  const heroRef = useRef<HTMLElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    if (!heroRef.current) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setScrolled(!entry?.isIntersecting),
+      { rootMargin: '-56px 0px 0px 0px' },
+    );
+    observer.observe(heroRef.current);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     void fetch(
@@ -47,30 +59,49 @@ export function GuestAlbumHero({
     heading?.cover && !coverFailed
       ? `/api/guest/photos/${heading.cover.photoId}/versions/${heading.cover.versionId}/assets/preview`
       : null;
-  const source = chosen ?? (heading ? fallbackSrc : null);
+  const source = chosen ?? fallbackSrc;
+  const current = heading?.albums?.find((album) => album.id === albumId);
+  const showAlbums = current && (heading?.albums?.length ?? 0) > 1;
   return (
-    <header className="guest-hero">
-      {source && (
-        <img src={source} alt="" onError={() => setCoverFailed(true)} />
-      )}
-      <div className="guest-hero-top">
+    <>
+      <header className={'guest-hero-top' + (scrolled ? ' is-scrolled' : '')}>
         <h1>
-          <span aria-hidden="true">
-            <KinoLogo className="guest-hero-logo" />
+          {showAlbums && (
+            <a
+              className="guest-hero-back"
+              href={guestAlbumPath(current.linkId) + '/albums'}
+              aria-label="回到所有相簿"
+            >
+              <StudioIcon
+                name="chevronDown"
+                className="guest-hero-back-arrow"
+              />
+              <span>所有相簿</span>
+            </a>
+          )}
+          <span
+            className="guest-hero-workspace"
+            title={heading?.workspace ?? title}
+          >
+            {heading?.workspace ?? title}
           </span>
-          {title}
         </h1>
         <div>{actions}</div>
-      </div>
-      <div className="guest-hero-title">
-        {heading && (
-          <>
-            <p>{heading.project}</p>
-            <h2>{heading.album}</h2>
-          </>
+      </header>
+      <section className="guest-hero" ref={heroRef}>
+        {source && (
+          <img src={source} alt="" onError={() => setCoverFailed(true)} />
         )}
-        <div className="guest-hero-meta">{meta}</div>
-      </div>
-    </header>
+        <div className="guest-hero-title">
+          {heading && (
+            <>
+              <p>{heading.project}</p>
+              <h2>{heading.album}</h2>
+            </>
+          )}
+          <div className="guest-hero-meta">{meta}</div>
+        </div>
+      </section>
+    </>
   );
 }

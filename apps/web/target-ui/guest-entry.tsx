@@ -1,3 +1,4 @@
+import { guestAlbumPath } from './content-links';
 import './guest-studio.css';
 import './access-page.css';
 import { HomePage } from './home-page';
@@ -43,9 +44,10 @@ const guestDeniedResponseSchema = z
 export function consumeGuestEntryFragment(): GuestEntryCredential {
   if (typeof window === 'undefined') return { token: null, invalid: false };
 
-  const isExactEntryRoute = /^\/guest\/albums\/[^/]+\/enter$/.test(
-    window.location.pathname,
-  );
+  const isExactEntryRoute =
+    /^(?:\/guest\/albums\/[^/]+\/enter|\/s\/[0-9a-z]{6,11})$/.test(
+      window.location.pathname,
+    );
   if (!isExactEntryRoute) return { token: null, invalid: false };
 
   const credential = parseGuestEntryFragment(window.location.hash);
@@ -62,9 +64,11 @@ type AccessCheckState = 'idle' | 'checking' | 'denied' | 'failed';
 
 export function GuestEntryPage({
   albumId,
+  albumLinkId,
   credential,
 }: {
   albumId: string;
+  albumLinkId?: number;
   credential: GuestEntryCredential;
 }) {
   const titleId = useId();
@@ -200,7 +204,11 @@ export function GuestEntryPage({
       window.removeEventListener('beforeunload', handler);
       beforeUnloadHandler.current = null;
     }
-    window.location.replace('/guest/albums/' + encodeURIComponent(albumId));
+    window.location.replace(
+      albumLinkId
+        ? guestAlbumPath(albumLinkId)
+        : '/guest/albums/' + encodeURIComponent(albumId),
+    );
   }
 
   async function submitExchange(event: FormEvent<HTMLFormElement>) {

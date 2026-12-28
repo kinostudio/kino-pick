@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
@@ -212,7 +213,7 @@ async function openOwnerPhoto({
   assert.ok(cardTestId?.startsWith('album-card-'));
   await openAlbum.click();
   assert.equal(
-    new URL(page.url()).searchParams.get('albumId'),
+    await currentContentId(page, 'album'),
     cardTestId.slice('album-card-'.length),
   );
   await page

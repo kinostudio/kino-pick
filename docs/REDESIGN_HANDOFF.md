@@ -309,3 +309,17 @@ $env:KINO_REVIEW_PORT=4188; node apps/worker/tools/studio-review-server.mjs
 ### 2026-12-28 08:10 final CI feedback interaction
 
 - PR CI 52189724322 passed the fixed invite conflict check and full Cloudflare suite, but standalone album Owner feedback native/Chromium failed. Reproduced locally: a successful posted photographer comment was not visible because the disclosure closed when pending became false. Keep explicit open state, retain the pending close guard and automatically open for recovery, preserve manual collapse. Worker dry-run build and standalone native D1/R2 + Chromium checks passed after this fix. Re-run release CI. No schema changes.
+
+## 2026-12-28 第三輪：短網址、導覽一致性（本機，尚未發布）
+
+- 正式站第二輪 PR #4 已合併，但 main CI 52195846787 擋住版本上傳中斷復原入口；修復另在 redesign-batch-2-recovery 測試。此第三輪不等於正式上線。
+- 原型 prototypes/album-pages.html、home-directions.html，規範 DESIGN_HANDBOOK.md。攝影師共用 232px 中性灰導覽、單一目前項目、帳號/登出底部，行動裝置側滑選單不擠壓內容。工作空間、專案、相簿、分享連結、活動、設定、帳號：本機 1440/390/320px 共 21 組操作及畫面無水平溢出；桌面關閉按鈕誤現巨大 X 已修並複測。證據 `.local/whole-ui-audit.log` 及分頁截圖。
+- /a/六位、/p/六位、/s/六位、/s/p/六位為正式新路徑設計，共享 ACL/UUID，不把短碼當憑證；256-bit 分享憑證改 base64url 43 字元、仍在 fragment。0077 D1 插入穩定短碼映射，保留原資料，禁止更改/刪除/替換映射；正式採用前須獨立核准及正式 migration evidence。未動 production D1/R2。
+- 既有本機資料：owner/guest 直接載入、切換照片保持同一燈箱、關閉回相簿、重新整理及未登入拒絕通過 `.local/short-url-accept.log`；雙相簿 invite 僅列實際授權相簿，單相簿不顯示多餘導覽、未授權與未登入拒絕，`.local/guest-album-index-accept.log`。相簿列表封面、歷史及共享審查回鏈的最後修正需重複驗收；不將初驗當完整驗收。
+- 早先單元 1114、整合 61 項通過；另增短碼 migration 測試。完整最新 lint/format/types/unit/Cloudflare 尚待跑完；未推送、未合併、未部署。新導覽照片/相簿短網址需取得本人確認正式 migration 再發布。
+
+### 2026-12-28 09:56 本機完整驗收
+
+- 第二輪正式發布：PR #5 合併 SHA 5809e82，主分支 CI 52202776662、Cloudflare B 正式部署 52205529355 與 postdeploy 收據全部通過，正式首頁 HTTP 200、health 正常。正式測試相簿目前登入已過期，未宣稱已實測正式相簿。第三輪未包含在這次發布。
+- 第三輪 R6 Cloudflare 378/378 通過（實際本機 D1/R2/Chromium，未測遠端 OAuth 或正式資料），單元 1115、整合 61、scoped 格式/lint/typecheck 與實際短網址／客戶多相簿 ACL／320、390、1440px 固定導覽及通知面板皆通過。短碼 alias 與 album DTO 一致；邀請測試證實 256-bit bearer 的編碼、原始 token hash 與防洩漏。
+- 完整測試的舊 UUID query、舊訪客標題與舊 hex fragment 斷言已改成精確驗證新版路徑／授權資料／編碼，不移除原有功能或安全測試。稽核資料仍保持原樣。0077 尚未採用至 production D1，正式 migration 需 Aaron 本人獨立核准；不推送、合併或部署第三輪前先做最新版本複驗。

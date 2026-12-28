@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { activateDraftAlbumFixture } from './activate-album-fixture.mjs';
@@ -388,23 +388,51 @@ export async function runInviteCreateUiChecks({
       .getAttribute('href');
     ensure(!!shareHref, 'The winning invocation must show one share URL.');
     const shareUrl = new URL(shareHref);
+    const { id: linkId } = await db
+      .prepare(
+        "SELECT id FROM content_link_ids WHERE kind='album' AND resource_id=?",
+      )
+      .bind(albumId)
+      .first();
+    const expectedPath = '/s/' + linkId.toString(36).padStart(6, '0');
     ensure(
       shareUrl.origin === new URL(base).origin &&
-        shareUrl.pathname === `/guest/albums/${albumId}/enter` &&
+        shareUrl.pathname === expectedPath &&
         shareUrl.search === '' &&
-        /^#token=[a-f0-9]{64}$/.test(shareUrl.hash),
+        /^#[A-Za-z0-9_-]{43}$/.test(shareUrl.hash),
       'The share token must be placed only in the URL fragment.',
     );
-    const linkToken = shareUrl.hash.slice('#token='.length);
+    const linkToken = shareUrl.hash.slice(1);
+    const linkBearer = Buffer.from(linkToken, 'base64url').toString('hex');
+    assert.equal(
+      Buffer.from(linkBearer, 'hex').toString('base64url'),
+      linkToken,
+    );
+    const tokenHash = (bearer) =>
+      createHash('sha256')
+        .update('kino-pic:guest-invite-token:v1:' + bearer)
+        .digest('hex');
+    const checkToken = async (id, bearer) => {
+      assert.match(bearer, /^[a-f0-9]{64}$/);
+      const invite = await db
+        .prepare(
+          'SELECT i.token_hash AS hash FROM guest_invites i JOIN invite_creation_commands c ON c.invite_id=i.id WHERE c.request_id=?',
+        )
+        .bind(id)
+        .first();
+      assert.equal(tokenHash(bearer), invite.hash);
+    };
+    await checkToken(linkOnlyId, linkBearer);
     ensure(
       (await page.getByTestId('invite-generated-password').count()) === 0,
       'Link-only mode must not display a generated password.',
     );
-    await assertNoBrowserSecretStorage(page, [linkToken]);
+    await assertNoBrowserSecretStorage(page, [linkToken, linkBearer]);
     ensure(
       (await page.evaluate(
-        (token) => document.body.innerText.includes(token),
-        linkToken,
+        (tokens) =>
+          tokens.some((token) => document.body.innerText.includes(token)),
+        [linkToken, linkBearer],
       )) === false,
       'The token must not be printed as page text.',
     );
@@ -448,9 +476,19 @@ export async function runInviteCreateUiChecks({
       !!generatedShareHref,
       'Generated-password mode must show a share URL.',
     );
-    const generatedToken = new URL(generatedShareHref).hash.slice(
-      '#token='.length,
+    const generatedUrl = new URL(generatedShareHref);
+    assert.equal(generatedUrl.pathname, expectedPath);
+    assert.equal(generatedUrl.search, '');
+    const generatedToken = generatedUrl.hash.slice(1);
+    assert.match(generatedToken, /^[A-Za-z0-9_-]{43}$/);
+    const generatedBearer = Buffer.from(generatedToken, 'base64url').toString(
+      'hex',
     );
+    assert.equal(
+      Buffer.from(generatedBearer, 'hex').toString('base64url'),
+      generatedToken,
+    );
+    await checkToken(generatedRequestId, generatedBearer);
     const passwordLinkToggle = page.getByRole('switch', {
       name: '將密碼加入分享連結',
     });
@@ -472,18 +510,26 @@ export async function runInviteCreateUiChecks({
     );
     await assertNoBrowserSecretStorage(page, [
       generatedToken,
+      generatedBearer,
       generatedPassword,
     ]);
     const generatedLeaks = await page.evaluate(
-      ({ token, password }) => ({
-        tokenInText: document.body.innerText.includes(token),
-        tokenInUrl: window.location.href.includes(token),
+      ({ tokens, password }) => ({
+        tokenInText: tokens.some((token) =>
+          document.body.innerText.includes(token),
+        ),
+        tokenInUrl: tokens.some((token) =>
+          window.location.href.includes(token),
+        ),
         passwordInStorage: [
           ...Object.values(localStorage),
           ...Object.values(sessionStorage),
         ].some((value) => value.includes(password)),
       }),
-      { token: generatedToken, password: generatedPassword },
+      {
+        tokens: [generatedToken, generatedBearer],
+        password: generatedPassword,
+      },
     );
     ensure(
       !generatedLeaks.tokenInText &&

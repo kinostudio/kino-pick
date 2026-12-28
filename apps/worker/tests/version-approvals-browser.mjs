@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import { applyMigration } from './apply-migration.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -224,10 +225,7 @@ async function openOwnerLightbox(page, fixture) {
       exact: true,
     });
   await openAlbum.click();
-  assert.equal(
-    new URL(page.url()).searchParams.get('albumId'),
-    fixture.albumId,
-  );
+  assert.equal(await currentContentId(page, 'album'), fixture.albumId);
   await page
     .getByRole('button', {
       name: '開啟照片預覽：' + fixture.sourceFilename,

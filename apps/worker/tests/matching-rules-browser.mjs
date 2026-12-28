@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -1198,10 +1199,7 @@ export async function runMatchingRulesBrowserChecks({
       exact: true,
     });
     await openAlbum.click();
-    assert.equal(
-      new URL(page.url()).searchParams.get('albumId'),
-      fixture.album.id,
-    );
+    assert.equal(await currentContentId(page, 'album'), fixture.album.id);
     await albumCard.getByLabel('更多相簿功能', { exact: true }).click();
     const advancedAlbumControls = albumCard.getByText('進階相簿整理', {
       exact: true,

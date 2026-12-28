@@ -1,3 +1,4 @@
+import { galleryContentLinks } from './content-links';
 import { z } from 'zod';
 import {
   invitePageSchema,
@@ -89,6 +90,15 @@ export class D1InviteRepository {
       };
     });
     const parsed = invitePageSchema.parse({ invites, nextCursor: null });
+    const links = await galleryContentLinks(
+      this.db,
+      'album',
+      parsed.invites.flatMap((invite) =>
+        invite.albums.map((album) => album.id),
+      ),
+    );
+    for (const invite of parsed.invites)
+      for (const album of invite.albums) album.linkId = links.get(album.id);
     const last = parsed.invites.at(-1);
     return {
       ...parsed,
@@ -166,6 +176,13 @@ export class D1InviteRepository {
         projectName: z.string().parse(projectName),
       };
     });
+    const links = await galleryContentLinks(
+      this.db,
+      'album',
+      invites.flatMap((invite) => invite.albums.map((album) => album.id)),
+    );
+    for (const invite of invites)
+      for (const album of invite.albums) album.linkId = links.get(album.id);
     const last = invites.at(-1);
     return {
       invites,

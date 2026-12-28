@@ -257,9 +257,7 @@ async function openGuestLightbox(page, base, albumId, filename) {
     { waitUntil: 'networkidle' },
   );
   assert.equal(document?.status(), 200);
-  await expect(
-    page.getByRole('heading', { name: /^Kino Pick (?:線上挑片|相簿)$/u }),
-  ).toBeVisible();
+  await expect(page.locator('.guest-hero-top h1')).toBeVisible();
 
   const openPhoto = targetPhotoButton(page, filename);
   await expect(openPhoto).toBeVisible();

@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -259,7 +260,7 @@ async function openPhoto({
   assert.ok(cardTestId?.startsWith('album-card-'));
   await openGallery.click();
   assert.equal(
-    new URL(page.url()).searchParams.get('albumId'),
+    await currentContentId(page, 'album'),
     cardTestId.slice('album-card-'.length),
   );
   const openPreview = page.getByRole('button', {

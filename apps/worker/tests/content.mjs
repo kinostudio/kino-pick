@@ -206,6 +206,14 @@ export async function contentChecks({
       assert.equal(album.revision, 1);
       assert.equal(album.isPinned, false);
       assert.equal(album.legalHold, false);
+      assert.ok(Number.isSafeInteger(album.linkId) && album.linkId > 0);
+      const link = await db
+        .prepare(
+          "SELECT id FROM content_link_ids WHERE kind='album' AND resource_id=?",
+        )
+        .bind(album.id)
+        .first();
+      assert.equal(album.linkId, link.id);
       r = await send('POST', '/api/v1/projects/' + project.id + '/albums', {
         name: 'selects',
         requestId,

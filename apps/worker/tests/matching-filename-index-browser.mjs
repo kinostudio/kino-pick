@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdir } from 'node:fs/promises';
@@ -205,7 +206,7 @@ async function openGallery(page, albumId, albumName) {
     exact: true,
   });
   await openAlbum.click();
-  assert.equal(new URL(page.url()).searchParams.get('albumId'), albumId);
+  assert.equal(await currentContentId(page, 'album'), albumId);
   await card.getByLabel('更多相簿功能', { exact: true }).click();
   const advancedAlbumControls = card.getByText('進階相簿整理', { exact: true });
   await expect(advancedAlbumControls).toBeVisible();
@@ -390,7 +391,7 @@ export async function runMatchingFilenameIndexBrowserChecks({
     const tabs = page.getByRole('navigation', { name: '切換同專案相簿' });
     await expect(tabs).toBeVisible();
     await tabs.getByRole('button', { name: '全部相簿', exact: true }).click();
-    assert.equal(new URL(page.url()).searchParams.has('albumId'), false);
+    assert.equal((await currentContentId(page, 'album')) !== null, false);
     await openGallery(page, blockerScope.album.id, blockerScope.album.name);
     const blockerPanel = page.getByTestId('matching-filename-index-panel');
     await expect(blockerPanel).toBeVisible();

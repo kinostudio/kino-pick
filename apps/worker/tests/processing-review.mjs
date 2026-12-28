@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { R2ProcessingReviewStore } from '../src/processing-review-storage.ts';
@@ -677,10 +678,7 @@ export async function processingReviewChecks({
             exact: true,
           });
         await openAlbum.click();
-        assert.equal(
-          new URL(page.url()).searchParams.get('albumId'),
-          context.album.id,
-        );
+        assert.equal(await currentContentId(page, 'album'), context.album.id);
         await page
           .getByRole('button', { name: '檢視處理問題', exact: true })
           .click();

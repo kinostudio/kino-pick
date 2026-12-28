@@ -106,13 +106,13 @@ main > section {
 
 /* Shared presentation from the reviewed prototype; data and permissions stay in existing components. */
 .studio-shell {
-  --studio-bg: #f5f5f5;
-  --studio-ink: #2b2b2b;
-  --studio-muted: #838383;
-  --studio-line: #e5e5e5;
+  --studio-bg: #f3f3f3;
+  --studio-ink: #1a1b1b;
+  --studio-muted: #626664;
+  --studio-line: #0000001f;
   --studio-teal: #24498a;
   display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
+  grid-template-columns: 232px minmax(0, 1fr);
   min-height: 100vh;
   background: var(--studio-bg);
   color: var(--studio-ink);
@@ -796,8 +796,8 @@ main > section {
   }
 }
 .studio-shell .studio-page h1 {
-  font-family: Georgia, 'Noto Serif TC', serif;
-  font-weight: 500;
+  font-family: inherit;
+  font-weight: 600;
 }
 .studio-create-dialog {
   width: min(560px, calc(100vw - 32px));

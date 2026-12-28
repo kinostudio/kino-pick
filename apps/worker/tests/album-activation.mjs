@@ -580,9 +580,23 @@ try {
       assert.equal(event.action, 'album.activated');
       assert.equal(event.request_id, activationRequestId);
       assert.ok(Number.isFinite(Date.parse(event.occurred_at_utc)));
-      assert.deepEqual(JSON.parse(event.after_json), album);
+      const { linkId, ...auditAlbum } = album;
+      if (linkId !== undefined) {
+        assert.equal(
+          linkId,
+          (
+            await appDb
+              .prepare(
+                "SELECT id FROM content_link_ids WHERE kind='album' AND resource_id=?",
+              )
+              .bind(album.id)
+              .first()
+          ).id,
+        );
+      }
+      assert.deepEqual(JSON.parse(event.after_json), auditAlbum);
       assert.deepEqual(JSON.parse(event.before_json), {
-        ...album,
+        ...auditAlbum,
         state: 'draft',
         revision: 1,
       });
@@ -656,7 +670,21 @@ try {
         )
         .bind('album-activation:' + ownerId + ':' + activationRequestId)
         .first();
-      assert.deepEqual(JSON.parse(event.after_json), originalActivation.album);
+      const { linkId, ...auditAlbum } = originalActivation.album;
+      if (linkId !== undefined) {
+        assert.equal(
+          linkId,
+          (
+            await appDb
+              .prepare(
+                "SELECT id FROM content_link_ids WHERE kind='album' AND resource_id=?",
+              )
+              .bind(originalActivation.album.id)
+              .first()
+          ).id,
+        );
+      }
+      assert.deepEqual(JSON.parse(event.after_json), auditAlbum);
       assert.equal(JSON.parse(event.before_json).state, 'draft');
       assert.equal(event.session_id, sessionId);
       assert.equal(event.request_id, activationRequestId);

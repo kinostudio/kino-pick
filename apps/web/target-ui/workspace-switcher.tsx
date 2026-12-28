@@ -68,13 +68,12 @@ export function WorkspaceSwitcher({
         if (event.currentTarget.open) load();
       }}
     >
-      <summary className="studio-workspace-label">
+      <summary className="studio-workspace-label" aria-label="切換工作空間">
         <div className="studio-workspace-mark">
           <StudioIcon name="projects" />
         </div>
         <span>
-          <b title={workspaceName}>{workspaceName ?? '載入工作區…'}</b>
-          <small>切換工作空間</small>
+          <b title={workspaceName}>{workspaceName ?? '工作空間'}</b>
         </span>
         <span className="studio-workspace-caret" aria-hidden="true">
           ▾

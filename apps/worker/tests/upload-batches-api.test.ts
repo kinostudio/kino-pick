@@ -235,6 +235,20 @@ test('batch upload: 20 photos in one commit, cron settles a half-finished batch'
     };
     assert.equal(listed.photos.length, 20);
     assert.ok(listed.photos.every((p) => p.thumbnailUrl));
+    const locators: Array<{ id: number; resource_id: string }> = (
+      await raw
+        .prepare(
+          "SELECT l.id, l.resource_id FROM content_link_ids l JOIN photos p ON p.id=l.resource_id WHERE l.kind='photo' AND p.album_id=?",
+        )
+        .bind(album.id)
+        .all<{ id: number; resource_id: string }>()
+    ).results;
+    assert.equal(locators.length, 20);
+    assert.equal(new Set(locators.map((l) => l.id)).size, 20);
+    assert.deepEqual(
+      locators.map((l) => l.resource_id).sort(),
+      listed.photos.map((p) => p.id).sort(),
+    );
     const first = listed.photos[0]!;
     const thumb = await gallery.asset(first.id, first.versionId, 'thumbnail');
     assert.ok(await bucket.head(thumb.object_key));
@@ -315,8 +329,13 @@ test('batch upload: 20 photos in one commit, cron settles a half-finished batch'
     const report = `reserve=${reserveRows} commit=${commitRows} perPhoto=${((reserveRows + commitRows) / 20).toFixed(1)}`;
     if (process.env.MEASURE_OUT)
       await writeFile(process.env.MEASURE_OUT, report);
-    // Old per-photo flow wrote about 164 rows per photo.
-    assert.ok((reserveRows + commitRows) / 20 < 50, report);
+    // The verified pre-0077 batch used reserve=5, commit=940. The new
+    // immutable locator adds exactly three writes per photo (table, unique
+    // index and AUTOINCREMENT sequence). Retain the original budget and
+    // additionally cap total writes at that measured baseline + locator cost.
+    const locatorWrites = locators.length * 3;
+    assert.ok((reserveRows + commitRows - locatorWrites) / 20 < 50, report);
+    assert.ok(reserveRows + commitRows <= 945 + locatorWrites, report);
   } finally {
     await mf.dispose();
   }

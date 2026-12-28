@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -817,7 +818,7 @@ export async function processingChecks({
           });
         await openAlbum.click();
         assert.equal(
-          new URL(page.url()).searchParams.get('albumId'),
+          await currentContentId(page, 'album'),
           galleryContext.album.id,
         );
         await expect(page.getByTestId('gallery-next-page')).toBeVisible();
@@ -881,7 +882,7 @@ export async function processingChecks({
         });
         await page.reload({ waitUntil: 'networkidle' });
         assert.equal(
-          new URL(page.url()).searchParams.get('albumId'),
+          await currentContentId(page, 'album'),
           galleryContext.album.id,
         );
         await expect(page.getByTestId('gallery-next-page')).toBeVisible();
@@ -992,7 +993,7 @@ export async function processingChecks({
             }),
           ).toBeVisible();
           assert.equal(
-            new URL(page.url()).searchParams.get('photoId'),
+            await currentContentId(page, 'photo'),
             readySecond.photoId,
           );
           await page.keyboard.press('ArrowLeft');

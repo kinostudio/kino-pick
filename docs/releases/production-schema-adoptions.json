@@ -183,6 +183,47 @@
       "dataParityMethod": "Rehearsed on the fresh pre-apply live export: every pre-existing table hash unchanged, new upload_batches table empty, no trigger lost, FK 0. Live exports include concurrent traffic and are not claimed row-identical.",
       "foreignKeyViolations": 0,
       "ledgerRecorded": true
+    },
+    {
+      "name": "0077_content_link_ids.sql",
+      "sha256": "d84f1506b02cb33c23c7b91905c89c91dc427b564c6e9de0f034a4a4f2cb189b",
+      "databaseId": "65d2286e-f2ac-4ad2-90e2-4b31e2f24251",
+      "approvedBy": "Explicit user approval 2026-12-28 13:44 Asia/Taipei (Sentinel_3a3694220eb08191868f95a08ead38f3)",
+      "appliedAt": "2026-12-28T05:46:40.151Z",
+      "schemaSha256Before": "08220f71156726b65b83b6604ae7982c049bc97e18c4604d9ee49ca7fc6fc702",
+      "schemaSha256After": "bc5b6da0f1095d97c47ef9a984e5c910276c6c48ff2c3f2187abf9d9bd90d052",
+      "productSchemaObjectCountAfter": 1280,
+      "localRehearsalSchemaSha256After": "bc5b6da0f1095d97c47ef9a984e5c910276c6c48ff2c3f2187abf9d9bd90d052",
+      "timeTravelBookmarkBefore": "00001c2a-00000000-0000514f-62ff574376e14b4b36af4f626cb12e05",
+      "preExistingTableDataUnchanged": true,
+      "dataParityMethod": "Fresh live export rehearsed: every pre-existing product table hash unchanged, exactly one locator per album/photo, no missing mappings, FK 0. Live exports may include concurrent traffic and are not claimed row-identical.",
+      "foreignKeyViolations": 0,
+      "ledgerRecorded": true,
+      "backupSha256": "66dd440c1543cf91e945fb029f1b9bcb2e2f5cdc9305ec1ae7cf1e3347112f98",
+      "rehearsalMappings": {
+        "album": {
+          "total": 26,
+          "mapped": 26,
+          "missing": 0
+        },
+        "photo": {
+          "total": 2080,
+          "mapped": 2080,
+          "missing": 0
+        }
+      },
+      "liveMappings": {
+        "album": {
+          "total": 26,
+          "mapped": 26,
+          "missing": 0
+        },
+        "photo": {
+          "total": 2080,
+          "mapped": 2080,
+          "missing": 0
+        }
+      }
     }
   ]
 }
