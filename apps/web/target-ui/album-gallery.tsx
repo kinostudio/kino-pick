@@ -579,13 +579,12 @@ export function AlbumGallery({
     albumCommentPending ||
     albumAnnotationPending ||
     ownerAnnotationPending;
-  const nonFeedbackPending =
-    versionPending ||
+  const otherPending =
     deliveryPending ||
     recommendationPending ||
     pinPendingPhotoIds.size > 0 ||
     pinStateUncertain;
-  const anyPending = feedbackPending || nonFeedbackPending;
+  const anyPending = feedbackPending || versionPending || otherPending;
   const versionPendingRef = useRef(false);
   const onVersionPendingChange = useCallback((pending: boolean) => {
     versionPendingRef.current = pending;
@@ -776,9 +775,11 @@ export function AlbumGallery({
     url: string;
   } | null>(null);
   function isLightboxPanelBlocked(panel: 'info' | 'comments' | 'versions') {
-    // Entering feedback exposes recovery controls; do not unlock any other pending operation.
+    // Recovery must remain reachable without unlocking other pending operations.
     return (
-      nonFeedbackPending ||
+      otherPending ||
+      (versionPending &&
+        (panel !== 'versions' || lightboxPanel === 'versions')) ||
       (feedbackPending &&
         (panel !== 'comments' || lightboxPanel === 'comments'))
     );
