@@ -303,14 +303,14 @@ export function RetentionPreview({ workspaceId }: { workspaceId: string }) {
             保留期限試算
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-stone-600">
-            只做試算，不會刪除任何照片。全站自動清理：關閉。
+            試算不會刪除照片。自動清理已關閉。
           </p>
         </div>
       </header>
 
       <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={submit}>
         <label htmlFor={inputId} className="grid gap-1 text-sm">
-          暫時以統一天數試算（選填）
+          保留天數（選填）
           <input
             id={inputId}
             type="number"

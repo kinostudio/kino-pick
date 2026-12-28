@@ -272,7 +272,13 @@ function HomeAlbumDemo() {
   );
 }
 
-export function HomePage({ notFound }: { notFound: boolean }) {
+export function HomePage({
+  notFound = false,
+  notice,
+}: {
+  notFound?: boolean;
+  notice?: string;
+}) {
   const [link, setLink] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -285,9 +291,9 @@ export function HomePage({ notFound }: { notFound: boolean }) {
           </p>
           <a href="/dashboard">攝影師登入</a>
         </header>
-        {notFound && (
+        {(notice || notFound) && (
           <p role="alert" className="home-notice">
-            找不到這個頁面。可能是網址少了幾個字。
+            {notice || '找不到這個頁面。可能是網址少了幾個字。'}
           </p>
         )}
         <Scene>

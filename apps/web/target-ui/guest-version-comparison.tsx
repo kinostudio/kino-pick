@@ -1,4 +1,5 @@
 'use client';
+import { VersionComparisonTabs } from './version-comparison-tabs';
 import { GuestAnnotationsPanel } from './guest-annotations';
 import { GuestCommentsPanel } from './guest-comments';
 import { photoDisplayName } from './photo-filename';
@@ -105,6 +106,7 @@ async function requestVersionPage(
 function createReadyView(
   scopeKey: string,
   page: GuestPhotoVersionsPage,
+  initialMode: CompareMode,
 ): ReadyView | null {
   const versions = mergeGuestPhotoVersions(page.currentVersion, page.versions);
   if (versions === null) return null;
@@ -121,7 +123,7 @@ function createReadyView(
       versions,
       page.head.versionId,
     ),
-    mode: 'slider',
+    mode: initialMode,
     splitPosition: 50,
     opacity: 50,
     manualOverlayMode: null,
@@ -259,6 +261,7 @@ export function GuestVersionComparison({
   albumId,
   photoId,
   filename,
+  initialMode = 'slider',
   onClose,
   onPendingChange,
   onUnauthorized,
@@ -266,6 +269,7 @@ export function GuestVersionComparison({
   albumId: string;
   photoId: string;
   filename: string;
+  initialMode?: CompareMode;
   onClose: () => void;
   onPendingChange?: (pending: boolean) => void;
   onUnauthorized?: () => void;
@@ -327,7 +331,7 @@ export function GuestVersionComparison({
           return;
         }
 
-        const readyView = createReadyView(scopeKey, page);
+        const readyView = createReadyView(scopeKey, page, initialMode);
         if (!readyView) {
           becomeTerminal('stale');
           return;
@@ -347,7 +351,7 @@ export function GuestVersionComparison({
           setView({ scopeKey, status: 'error' });
         }
       });
-  }, [albumId, onUnauthorized, photoId, scopeKey]);
+  }, [albumId, onUnauthorized, photoId, scopeKey, initialMode]);
 
   const retryInitialRead = useCallback(() => {
     setView({ scopeKey, status: 'loading' });
@@ -615,12 +619,6 @@ export function GuestVersionComparison({
     }));
   };
 
-  const modeButtonClass = (active: boolean) =>
-    'min-h-10 rounded-md border px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ' +
-    (active
-      ? 'border-amber-300 bg-amber-300/15 text-amber-100'
-      : 'border-white/20 hover:bg-white/10');
-
   if (currentView.status === 'denied') return null;
 
   return (
@@ -810,39 +808,15 @@ export function GuestVersionComparison({
                     </p>
                   )}
 
-                  <div
-                    role="group"
-                    aria-label="比較方式"
-                    className="flex min-w-0 flex-wrap gap-2"
-                  >
-                    <button
-                      type="button"
-                      data-testid="compare-mode-slider"
-                      aria-pressed={ready.mode === 'slider'}
-                      onClick={() => setMode('slider')}
-                      className={modeButtonClass(ready.mode === 'slider')}
-                    >
-                      拉桿
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="compare-mode-side"
-                      aria-pressed={ready.mode === 'side'}
-                      onClick={() => setMode('side')}
-                      className={modeButtonClass(ready.mode === 'side')}
-                    >
-                      並排
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="compare-mode-overlay"
-                      aria-pressed={ready.mode === 'overlay'}
-                      onClick={() => setMode('overlay')}
-                      className={modeButtonClass(ready.mode === 'overlay')}
-                    >
-                      疊合
-                    </button>
-                  </div>
+                  <VersionComparisonTabs
+                    value={ready.mode}
+                    onChange={(choice) => {
+                      if (choice === 'off') {
+                        if (!annotationPendingRef.current) onClose();
+                      } else setMode(choice);
+                    }}
+                    testPrefix="compare-mode-"
+                  />
 
                   {selectedPreviewFailed ? (
                     <div

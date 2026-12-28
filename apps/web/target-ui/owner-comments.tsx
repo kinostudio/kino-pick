@@ -1857,25 +1857,8 @@ export function OwnerCommentsPanel({
   return (
     <section
       aria-label={'照片留言討論串：' + filename}
-      className="min-w-0 rounded-xl bg-stone-50 p-3 text-stone-900 shadow-sm sm:p-4"
+      className="kino-comment-panel min-w-0"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold">留言討論串</h2>
-          <p className="mt-1 break-words text-sm text-stone-700">
-            {photoDisplayName(filename)}
-          </p>
-          <p className="mt-1 text-sm text-stone-600">
-            請先選擇單一客戶邀請，再查看這張照片與版本的留言；回覆只會寫入該邀請。
-          </p>
-        </div>
-        {owner && (
-          <span className="shrink-0 rounded-full bg-stone-200 px-2.5 py-1 text-xs font-medium text-stone-800">
-            攝影師帳號已確認
-          </span>
-        )}
-      </div>
-
       {activeJournal.kind === 'blocked' && (
         <div
           className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-red-950"
@@ -2202,7 +2185,7 @@ export function OwnerCommentsPanel({
                     key={item.commentId}
                     data-testid={'owner-comment-item-' + item.commentId}
                     tabIndex={-1}
-                    className="min-w-0 rounded-lg border border-stone-300 bg-white p-3"
+                    className="kino-comment-item min-w-0"
                   >
                     <article
                       aria-label={ownerItemLabel(item)}
@@ -2223,7 +2206,7 @@ export function OwnerCommentsPanel({
                         </span>
                       </div>
                       {item.body !== null && (
-                        <p className="mt-3 whitespace-pre-wrap break-words text-sm text-stone-900">
+                        <p className="kino-comment-body mt-2 whitespace-pre-wrap break-words">
                           {item.body}
                         </p>
                       )}

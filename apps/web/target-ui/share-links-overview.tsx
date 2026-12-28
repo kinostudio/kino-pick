@@ -66,10 +66,7 @@ export function ShareLinksOverview({ workspaceId }: { workspaceId: string }) {
     <section className="share-links-overview" aria-label="分享連結總覽">
       <div className="share-links-overview__head">
         <div>
-          <h2>分享連結</h2>
-          <p>
-            這裡列出所有專案的分享連結，可確認到期與使用次數並撤銷；新的連結請在相簿的「分享相簿」建立。
-          </p>
+          <p>新增連結：前往相簿的「分享相簿」。</p>
         </div>
         <div
           className="share-links-overview__scope"
@@ -90,7 +87,7 @@ export function ShareLinksOverview({ workspaceId }: { workspaceId: string }) {
             aria-pressed={scope === 'all'}
             onClick={() => changeScope('all')}
           >
-            全部（含已撤銷、到期）
+            全部
           </Button>
         </div>
       </div>
@@ -105,9 +102,7 @@ export function ShareLinksOverview({ workspaceId }: { workspaceId: string }) {
       )}
       {state.status === 'ready' && state.page.invites.length === 0 && (
         <p className="share-links-overview__empty">
-          {scope === 'active'
-            ? '目前沒有有效的分享連結。'
-            : '這個工作空間還沒有分享連結。'}
+          {scope === 'active' ? '目前沒有有效的分享連結。' : '尚無分享連結。'}
         </p>
       )}
       {state.status === 'ready' && state.page.invites.length > 0 && (
@@ -122,6 +117,7 @@ export function ShareLinksOverview({ workspaceId }: { workspaceId: string }) {
                   <a href={'/dashboard/projects/' + invite.projectId}>
                     {invite.projectName}
                   </a>
+                  {invite.albums.length === 0 && <span>尚無授權相簿</span>}
                   {invite.albums.map((album) => (
                     <a
                       key={album.id}

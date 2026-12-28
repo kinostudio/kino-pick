@@ -256,9 +256,6 @@ export function OracleStorageSettings() {
           <h2 id={id + '-title'} className="m-0 text-[17px]">
             照片儲存空間
           </h2>
-          <p className="mt-1 text-xs leading-relaxed text-stone-600">
-            新照片先存入 R2；空間不足時才使用 Oracle。
-          </p>
         </div>
       </header>
       <StorageCapacitySummary capacity={policy.capacity} />
@@ -308,11 +305,8 @@ export function OracleStorageSettings() {
               onChange={(event) => setEnabled(event.currentTarget.checked)}
             />
           </label>
-          <p className="workspace-setting__field-note">
-            先用 R2；只有達到容量上限時才改用 Oracle。
-          </p>
           <div className="workspace-setting__capacity">
-            <label htmlFor={id + '-quota'}>Oracle 容量上限（GB，可調整）</label>
+            <label htmlFor={id + '-quota'}>Oracle 容量上限</label>
             <div className="workspace-setting__capacity-input">
               <input
                 id={id + '-quota'}

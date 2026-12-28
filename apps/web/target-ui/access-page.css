@@ -1,0 +1,138 @@
+.kino-access-page {
+  min-height: calc(100dvh - 64px);
+  display: grid;
+  place-items: center;
+  padding: 48px 16px;
+  background: #f3f3f3;
+  color: #1a1b1b;
+}
+.kino-access-card {
+  width: min(100%, 440px);
+  padding: 32px;
+  border: 1px solid #0000001f;
+  border-radius: 16px;
+  background: #fff;
+}
+.kino-access-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.kino-access-logo {
+  width: 44px;
+  height: 44px;
+}
+.kino-access-title {
+  margin: 0;
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+.kino-access-lead,
+.kino-access-note {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 22px;
+  color: #626664;
+}
+.kino-access-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+}
+.kino-access-actions:empty {
+  display: none;
+}
+.kino-access-card :is(button, a) {
+  min-height: 44px;
+  transition:
+    background-color 160ms,
+    color 160ms,
+    transform 60ms;
+}
+.kino-access-card button:not(:disabled):active {
+  transform: translateY(1px);
+}
+.kino-access-card input {
+  border-radius: 10px;
+  font-size: 16px;
+}
+.kino-access-card button:focus-visible,
+.kino-access-card a:focus-visible,
+.kino-access-card input:focus-visible {
+  outline: 2px solid #24498a;
+  outline-offset: 2px;
+}
+.kino-access-password {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+}
+.kino-access-password input {
+  padding-inline-end: 104px;
+}
+.kino-access-password-toggle {
+  position: absolute;
+  inset-inline-end: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #434645;
+}
+.kino-access-password-toggle:hover {
+  background: #e9e9e9;
+}
+.kino-access-error {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #fdf3f1;
+  color: #b3261e;
+  font-size: 14px;
+  line-height: 22px;
+}
+.kino-access-back {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 16px;
+  color: #24498a;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.guest-studio.kino-access-page {
+  background: #f3f3f3;
+  color: #1a1b1b;
+  min-height: calc(100dvh - 64px);
+}
+@media (max-width: 480px) {
+  .kino-access-page {
+    place-items: start center;
+    padding: 48px 16px;
+  }
+  .kino-access-card {
+    padding: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kino-access-card :is(button, a) {
+    transition: none;
+  }
+  .kino-access-card button:not(:disabled):active {
+    transform: none;
+  }
+}
+
+.kino-access-card .guest-primary-action,
+.kino-access-actions button {
+  border-radius: 10px;
+}

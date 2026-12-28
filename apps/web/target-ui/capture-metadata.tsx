@@ -89,3 +89,44 @@ export function CaptureMetadataDetails({ url }: { url: string }) {
     </>
   );
 }
+
+export function LightboxPhotoFacts({
+  url,
+  filename,
+  width,
+  height,
+}: {
+  url: string;
+  filename: string;
+  width: number | null;
+  height: number | null;
+}) {
+  return (
+    <section
+      className="kino-info-section"
+      data-lightbox-panel="info"
+      aria-label="檔案資訊"
+    >
+      <h3>檔案資訊</h3>
+      <dl className="kino-photo-detail-facts">
+        <div>
+          <dt>檔名</dt>
+          <dd>{filename}</dd>
+        </div>
+        <div>
+          <dt>尺寸</dt>
+          <dd>
+            {width !== null && height !== null
+              ? width + ' × ' + height + ' px'
+              : '—'}
+          </dd>
+        </div>
+        <div>
+          <dt>拍攝時間</dt>
+          <dd>—</dd>
+        </div>
+        <CaptureMetadataDetails url={url} />
+      </dl>
+    </section>
+  );
+}

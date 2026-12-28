@@ -147,7 +147,7 @@ export function ProjectCover({
       key={'project:' + projectId}
       load={(signal) => loadProjectCover(projectId, signal)}
       alt={name + ' 專案封面'}
-      emptyText="尚未建立相簿"
+      emptyText="尚無封面"
       label="開啟專案"
     />
   );
@@ -294,16 +294,11 @@ export function AlbumCoverControl({
   return (
     <section className="kino-cover-control" aria-label="相簿封面">
       <p className="kino-photo-detail-eyebrow">COVER</p>
-      <h3>相簿封面</h3>
-      <p className="kino-cover-control-hint">
-        {state === null
-          ? '正在讀取封面設定…'
-          : isCover
-            ? '這張照片是目前的相簿封面。'
-            : state.photoId
-              ? '相簿已指定其他照片為封面。'
-              : '自動：置頂照片 → 攝影師推薦 → 第一張照片。'}
-      </p>
+      {(state === null || isCover) && (
+        <p className="kino-cover-control-hint">
+          {state === null ? '載入中…' : '目前相簿封面'}
+        </p>
+      )}
       <div className="kino-cover-control-actions">
         {!isCover && (
           <button

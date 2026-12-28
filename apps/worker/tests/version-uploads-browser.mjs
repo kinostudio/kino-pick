@@ -34,6 +34,8 @@ async function openPhoto({
   projectName,
   albumName,
   filename,
+  restoring = false,
+  uploadAvailable = true,
 }) {
   const document = await page.goto(
     base + '/dashboard/projects/' + encodeURIComponent(projectId),
@@ -81,6 +83,18 @@ async function openPhoto({
     .getByRole('group', { name: '照片操作' })
     .getByRole('button', { name: '版本', exact: true })
     .click();
+  if (restoring) {
+    await expect(
+      dialog.locator('.kino-version-upload-trigger'),
+    ).toHaveAttribute('aria-expanded', 'true');
+    await expect(
+      dialog.locator('[data-photo-version-upload-panel]'),
+    ).toBeVisible();
+  } else if (uploadAvailable) {
+    await dialog
+      .getByRole('button', { name: '上傳新版本', exact: true })
+      .click();
+  }
   return dialog;
 }
 
@@ -638,6 +652,7 @@ export async function runVersionUploadsBrowserChecks({
     try {
       const page = disabled.page;
       const dialog = await openPhoto({
+        uploadAvailable: false,
         page,
         base,
         projectId: baseline.projectId,
@@ -649,6 +664,9 @@ export async function runVersionUploadsBrowserChecks({
       const uploadPanel = page.locator('[data-photo-version-upload-panel]');
       await expect(uploadPanel).toBeVisible();
       await expect(uploadPanel.getByText('版本上傳目前未開放。')).toBeVisible();
+      await expect(
+        dialog.getByRole('button', { name: '上傳新版本', exact: true }),
+      ).toHaveCount(0);
       await expect(uploadPanel.locator('input[type="file"]')).toHaveCount(0);
       await expect(
         uploadPanel.getByRole('button', {
@@ -790,6 +808,7 @@ export async function runVersionUploadsBrowserChecks({
 
       await page.reload({ waitUntil: 'domcontentloaded' });
       const restoredDialog = await openPhoto({
+        restoring: true,
         page,
         base,
         projectId: baseline.projectId,

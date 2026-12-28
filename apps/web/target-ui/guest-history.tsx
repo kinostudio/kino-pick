@@ -1,5 +1,7 @@
 'use client';
 
+import './management-refinement.css';
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { z } from 'zod';
@@ -382,13 +384,13 @@ function ActivityItem({ event }: { event: GuestHistoryEvent }) {
         ? '相簿活動'
         : '照片活動';
   return (
-    <li className="min-w-0 rounded-lg border border-stone-200 bg-white p-4 sm:p-5">
-      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+    <li className="guest-history__event min-w-0">
+      <div className="guest-history__event-head">
         <div className="min-w-0">
           <h2 className="break-words font-medium text-stone-900">
             {actionLabel(event)}
           </h2>
-          <p className="mt-1 text-sm text-stone-600">{photoLabel}</p>
+          <p className="guest-history__category">{photoLabel}</p>
         </div>
         <time
           dateTime={event.occurredAt}
@@ -397,7 +399,7 @@ function ActivityItem({ event }: { event: GuestHistoryEvent }) {
           {formatOccurredAt(event.occurredAt)}
         </time>
       </div>
-      <p className="mt-3 break-words text-sm leading-6 text-stone-700">
+      <p className="guest-history__detail break-words text-sm leading-6 text-stone-700">
         {detailText(event)}
       </p>
     </li>
@@ -738,14 +740,13 @@ export function GuestHistoryPage({
   }
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
+    <main className="guest-history mx-auto min-h-screen w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
       <header className="mb-6">
-        <p className="mt-3 text-sm text-stone-600">Kino Pick 奇諾選圖</p>
         <h1 className="mt-1 text-2xl font-semibold text-stone-900">
           你的活動紀錄
         </h1>
         <p className="mt-2 max-w-prose text-sm leading-6 text-stone-600">
-          只顯示目前訪客身分自己的操作；共同挑片項目會清楚標示。
+          你的操作與共同挑片紀錄。
         </p>
       </header>
 
@@ -803,7 +804,7 @@ export function GuestHistoryPage({
               目前沒有可顯示的活動紀錄。
             </p>
           ) : (
-            <ol className="space-y-3">
+            <ol className="guest-history__list">
               {visibleSnapshot.items.map((event) => (
                 <ActivityItem key={event.eventId} event={event} />
               ))}

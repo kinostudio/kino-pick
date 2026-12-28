@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { VersionComparisonTabs } from './version-comparison-tabs';
 import {
   ownerPhotoVersionsPageSchema,
   photoVersionsCapabilitiesSchema,
@@ -174,6 +176,7 @@ export type OwnerVersionComparisonPanelProps = {
   photoId: string;
   filename: string;
   expectedCurrentVersionId: string;
+  canvasTarget?: HTMLElement | null;
   onUnauthorized?: (status: 401 | 403) => void;
   onHeadChanged?: () => void;
   onGateHidden?: () => void;
@@ -184,6 +187,7 @@ export function OwnerVersionComparisonPanel({
   photoId,
   filename,
   expectedCurrentVersionId,
+  canvasTarget,
   onUnauthorized,
   onHeadChanged,
   onGateHidden,
@@ -569,7 +573,15 @@ export function OwnerVersionComparisonPanel({
     );
     return () => window.cancelAnimationFrame(frame);
   }, [canCompare, expanded]);
-  if (!showGateContent) return null;
+  if (
+    !showGateContent ||
+    (activeRead &&
+      currentVersionIsReady &&
+      candidateVersions.length === 0 &&
+      !activeRead.page.nextCursor &&
+      !expanded)
+  )
+    return null;
 
   const isChecking =
     capability.scopeKey !== scopeKey || capability.status === 'checking';
@@ -582,7 +594,7 @@ export function OwnerVersionComparisonPanel({
       tabIndex={-1}
       aria-busy={isChecking || stateForScope?.status === 'loading'}
       data-owner-version-comparison
-      className="mt-3 min-w-0 rounded-xl border border-stone-200 bg-white p-3 text-stone-900 sm:p-4"
+      className="kino-owner-compare-panel min-w-0"
     >
       {isChecking || stateForScope?.status === 'loading' ? (
         <p className="text-sm text-stone-600" role="status">
@@ -686,97 +698,70 @@ export function OwnerVersionComparisonPanel({
         </div>
       ) : activeRead && selectedVersion && currentVersion ? (
         <>
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-base font-semibold">比較目前版本</h2>
-              <p className="mt-1 text-xs text-stone-600">
-                只讀取此登入工作階段可存取且已完成處理的預覽。
-              </p>
-            </div>
-            <button
-              ref={entryButtonRef}
-              type="button"
-              data-testid="owner-version-comparison-entry"
-              aria-expanded={expanded}
-              aria-controls={panelId}
-              onClick={() => setExpanded((value) => !value)}
-              className="min-h-11 rounded-md bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-            >
-              {expanded ? '收起版本比較' : '開啟版本比較'}
-            </button>
-          </div>
+          <VersionComparisonTabs
+            value={expanded ? mode : 'off'}
+            onChange={(choice) => {
+              if (choice === 'off') setExpanded(false);
+              else {
+                setMode(choice);
+                setExpanded(true);
+              }
+            }}
+            testPrefix="owner-version-comparison-mode-"
+            entryTestId="owner-version-comparison-entry"
+            entryRef={entryButtonRef}
+          />
+          {expanded && (
+            <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+              <div className="min-w-0">
+                <label
+                  htmlFor={versionSelectId}
+                  className="mb-1 block text-xs font-medium text-stone-700"
+                >
+                  對照版本
+                </label>
+                <select
+                  id={versionSelectId}
+                  data-testid="owner-version-comparison-select"
+                  value={selectedVersion.id}
+                  onChange={(event) =>
+                    onSelectVersion(event.currentTarget.value)
+                  }
+                  className="min-h-11 w-full min-w-0 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  {candidateVersions.map((version) => (
+                    <option key={version.id} value={version.id}>
+                      第 {version.versionNo} 版 ·{' '}
+                      {formatDate(version.createdAt)}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-            <div className="min-w-0">
-              <label
-                htmlFor={versionSelectId}
-                className="mb-1 block text-xs font-medium text-stone-700"
-              >
-                對照版本
-              </label>
-              <select
-                id={versionSelectId}
-                data-testid="owner-version-comparison-select"
-                value={selectedVersion.id}
-                onChange={(event) => onSelectVersion(event.currentTarget.value)}
-                className="min-h-11 w-full min-w-0 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-              >
-                {candidateVersions.map((version) => (
-                  <option key={version.id} value={version.id}>
-                    第 {version.versionNo} 版 · {formatDate(version.createdAt)}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-0 rounded-md bg-stone-50 p-2 text-xs">
+                <p className="font-medium">
+                  目前版本 · 第 {currentVersion.versionNo} 版
+                </p>
+                <p className="mt-1 text-stone-600">
+                  {formatDate(currentVersion.createdAt)}
+                  {currentVersion.width !== null &&
+                  currentVersion.height !== null
+                    ? ' · ' +
+                      currentVersion.width.toLocaleString('zh-TW') +
+                      ' × ' +
+                      currentVersion.height.toLocaleString('zh-TW') +
+                      ' px'
+                    : ''}
+                </p>
+              </div>
             </div>
-
-            <div className="min-w-0 rounded-md bg-stone-50 p-2 text-xs">
-              <p className="font-medium">
-                目前版本 · 第 {currentVersion.versionNo} 版
-              </p>
-              <p className="mt-1 text-stone-600">
-                {formatDate(currentVersion.createdAt)}
-                {currentVersion.width !== null && currentVersion.height !== null
-                  ? ' · ' +
-                    currentVersion.width.toLocaleString('zh-TW') +
-                    ' × ' +
-                    currentVersion.height.toLocaleString('zh-TW') +
-                    ' px'
-                  : ''}
-              </p>
-            </div>
-          </div>
-
+          )}
           {expanded && canCompare && (
             <div
               id={panelId}
               className="mt-4 min-w-0 space-y-3"
               data-owner-version-comparison-expanded
             >
-              <div
-                className="flex min-w-0 flex-wrap gap-2"
-                role="group"
-                aria-label="比較顯示方式"
-              >
-                {(
-                  [
-                    ['slider', '滑桿'],
-                    ['side', '並排'],
-                    ['overlay', '透明疊合'],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    data-testid={'owner-version-comparison-mode-' + value}
-                    aria-pressed={mode === value}
-                    onClick={() => setMode(value)}
-                    className="min-h-11 rounded-md border border-stone-400 px-3 py-2 text-sm font-medium hover:bg-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:border-stone-900 aria-pressed:bg-stone-900 aria-pressed:text-white"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
               <p
                 data-testid="owner-version-comparison-pair"
                 className="text-sm font-medium text-stone-700"
@@ -785,74 +770,78 @@ export function OwnerVersionComparisonPanel({
                 {currentVersion.versionNo} 版
               </p>
 
-              <VersionComparisonCanvas
-                scopeKey={
-                  'owner:' +
-                  albumId +
-                  ':' +
-                  photoId +
-                  ':' +
-                  activeRead.page.current.versionId +
-                  ':' +
-                  activeRead.page.current.revision +
-                  ':' +
-                  selectedVersion.id +
-                  ':' +
-                  activeRead.generation
-                }
-                mode={mode}
-                before={{
-                  id: selectedVersion.id,
-                  src: selectedVersion.previewUrl!,
-                  alt:
-                    filename +
-                    '，對照版本第 ' +
-                    selectedVersion.versionNo +
-                    ' 版',
-                  caption:
-                    '對照版本 · 第 ' +
-                    selectedVersion.versionNo +
-                    ' 版 · ' +
-                    formatDate(selectedVersion.createdAt),
-                  label: '對照版本',
-                  retryKey:
-                    activeRead.generation +
-                    ':' +
-                    activeRead.page.current.revision,
-                  badge: '對照',
-                }}
-                after={{
-                  id: currentVersion.id,
-                  src: currentVersion.previewUrl!,
-                  alt:
-                    filename +
-                    '，目前版本第 ' +
-                    currentVersion.versionNo +
-                    ' 版',
-                  caption:
-                    '目前版本 · 第 ' +
-                    currentVersion.versionNo +
-                    ' 版 · ' +
-                    formatDate(currentVersion.createdAt),
-                  label: '目前版本',
-                  retryKey:
-                    activeRead.generation +
-                    ':' +
-                    activeRead.page.current.revision,
-                  badge: '目前',
-                }}
-                splitPosition={splitPosition}
-                onSplitPositionChange={setSplitPosition}
-                zoom={zoom}
-                panX={panX}
-                panY={panY}
-                opacity={opacity}
-                manualOverlayMode={manualOverlayMode}
-                onImageError={handleImageError}
-                testIdPrefix="owner-compare"
-                ariaLabel="Owner 照片版本比較畫布"
-                maxWidthClassName="max-w-[56vh]"
-              />
+              {canvasTarget &&
+                createPortal(
+                  <VersionComparisonCanvas
+                    scopeKey={
+                      'owner:' +
+                      albumId +
+                      ':' +
+                      photoId +
+                      ':' +
+                      activeRead.page.current.versionId +
+                      ':' +
+                      activeRead.page.current.revision +
+                      ':' +
+                      selectedVersion.id +
+                      ':' +
+                      activeRead.generation
+                    }
+                    mode={mode}
+                    before={{
+                      id: selectedVersion.id,
+                      src: selectedVersion.previewUrl!,
+                      alt:
+                        filename +
+                        '，對照版本第 ' +
+                        selectedVersion.versionNo +
+                        ' 版',
+                      caption:
+                        '對照版本 · 第 ' +
+                        selectedVersion.versionNo +
+                        ' 版 · ' +
+                        formatDate(selectedVersion.createdAt),
+                      label: '對照版本',
+                      retryKey:
+                        activeRead.generation +
+                        ':' +
+                        activeRead.page.current.revision,
+                      badge: '對照',
+                    }}
+                    after={{
+                      id: currentVersion.id,
+                      src: currentVersion.previewUrl!,
+                      alt:
+                        filename +
+                        '，目前版本第 ' +
+                        currentVersion.versionNo +
+                        ' 版',
+                      caption:
+                        '目前版本 · 第 ' +
+                        currentVersion.versionNo +
+                        ' 版 · ' +
+                        formatDate(currentVersion.createdAt),
+                      label: '目前版本',
+                      retryKey:
+                        activeRead.generation +
+                        ':' +
+                        activeRead.page.current.revision,
+                      badge: '目前',
+                    }}
+                    splitPosition={splitPosition}
+                    onSplitPositionChange={setSplitPosition}
+                    zoom={zoom}
+                    panX={panX}
+                    panY={panY}
+                    opacity={opacity}
+                    manualOverlayMode={manualOverlayMode}
+                    onImageError={handleImageError}
+                    testIdPrefix="owner-compare"
+                    ariaLabel="Owner 照片版本比較畫布"
+                    maxWidthClassName="max-w-none"
+                  />,
+                  canvasTarget,
+                )}
 
               {mode === 'side' && (
                 <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">

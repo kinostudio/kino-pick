@@ -383,17 +383,16 @@ export async function openOwnerPhoto({
       .filter({ hasText: /^留言與註記$/u })
       .locator('..'),
   ).toHaveAttribute('open', '');
-  await dialog
+  const replyDisclosure = dialog
     .locator('summary')
-    .filter({ hasText: /^客戶回覆$/u })
-    .click();
+    .filter({ hasText: /^客戶回覆$/u });
+  if ((await replyDisclosure.locator('..').getAttribute('open')) === null)
+    await replyDisclosure.click();
   const panel = page.locator(
     'section[aria-label="照片留言討論串：' + filename + '"]',
   );
   await expect(panel).toBeVisible();
-  await expect(
-    panel.getByText('攝影師帳號已確認', { exact: true }),
-  ).toBeVisible();
+  await expect(panel.getByLabel('客戶邀請', { exact: true })).toBeVisible();
   return { dialog, panel };
 }
 

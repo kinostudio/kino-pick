@@ -508,8 +508,17 @@ export async function inviteIssuanceChecks({
         'processing_review_commands',
         'invite_revocation_commands',
       ]) {
+        // V2 uploads can reference deleted photos; their live-target guard precedes the ID conflict.
+        const originalUploadOnly =
+          table === 'upload_requests'
+            ? " AND json_type(payload_json,'$.versionTarget') IS NOT 'object'"
+            : table === 'upload_workflow_requests'
+              ? ' AND NOT EXISTS (SELECT 1 FROM upload_version_targets t WHERE t.upload_session_id=upload_workflow_requests.upload_session_id)'
+              : '';
         const row = await db
-          .prepare(`SELECT * FROM ${table} WHERE actor_id=? LIMIT 1`)
+          .prepare(
+            `SELECT * FROM ${table} WHERE actor_id=?${originalUploadOnly} ORDER BY request_id LIMIT 1`,
+          )
           .bind(owner)
           .first();
         assert.ok(row, table);
@@ -528,6 +537,7 @@ export async function inviteIssuanceChecks({
             .bind(...values)
             .run(),
           /REQUEST_ID_CONFLICT/,
+          table,
         );
       }
       await assert.rejects(

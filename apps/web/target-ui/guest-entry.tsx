@@ -1,4 +1,6 @@
 import './guest-studio.css';
+import './access-page.css';
+import { HomePage } from './home-page';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   guestAlbumAccessSchema,
@@ -51,6 +53,9 @@ export function consumeGuestEntryFragment(): GuestEntryCredential {
   return credential;
 }
 
+const guestDeniedMessage =
+  '無法驗證目前提供的資訊。請確認完整連結與密碼，或向攝影師索取新的連結。';
+
 type CapabilityState = 'loading' | 'enabled' | 'disabled' | 'unavailable';
 type AttemptState = 'idle' | 'pending' | 'unknown' | 'denied' | 'success';
 type AccessCheckState = 'idle' | 'checking' | 'denied' | 'failed';
@@ -68,8 +73,9 @@ export function GuestEntryPage({
   const [capability, setCapability] = useState<CapabilityState>(
     albumIdIsValid ? 'loading' : 'unavailable',
   );
+  const [retryKey, setRetryKey] = useState(0);
   const [entryResult, setEntryInfo] = useState<
-    | { albumId: string; token: string; status: 'unavailable' }
+    | { albumId: string; token: string; status: 'unavailable' | 'failed' }
     | {
         albumId: string;
         token: string;
@@ -121,7 +127,7 @@ export function GuestEntryPage({
         if (!controller.signal.aborted) setCapability('unavailable');
       });
     return () => controller.abort();
-  }, [albumIdIsValid]);
+  }, [albumIdIsValid, retryKey]);
 
   useEffect(() => {
     if (
@@ -147,6 +153,11 @@ export function GuestEntryPage({
       signal: controller.signal,
     })
       .then(async (response) => {
+        if (response.status >= 400 && response.status < 500) {
+          if (!controller.signal.aborted)
+            setEntryInfo({ albumId, token, status: 'unavailable' });
+          return;
+        }
         if (!response.ok) throw new Error('ENTRY_UNAVAILABLE');
         const info = guestEntryInfoSchema.parse(await response.json());
         if (!controller.signal.aborted)
@@ -154,7 +165,7 @@ export function GuestEntryPage({
       })
       .catch(() => {
         if (!controller.signal.aborted)
-          setEntryInfo({ albumId, token, status: 'unavailable' });
+          setEntryInfo({ albumId, token, status: 'failed' });
       });
     return () => controller.abort();
   }, [
@@ -163,6 +174,7 @@ export function GuestEntryPage({
     capability,
     credential.token,
     credential.invalid,
+    retryKey,
   ]);
 
   useEffect(() => {
@@ -260,9 +272,7 @@ export function GuestEntryPage({
           submitLock.current = false;
           setPassword('');
           setAttemptState('denied');
-          setAttemptMessage(
-            '無法驗證目前提供的資訊。請確認名稱與密碼後再試一次。',
-          );
+          setAttemptMessage(guestDeniedMessage);
           return;
         }
         setAttemptState('unknown');
@@ -280,9 +290,7 @@ export function GuestEntryPage({
         submitLock.current = false;
         setPassword('');
         setAttemptState('denied');
-        setAttemptMessage(
-          '無法驗證目前提供的資訊。請確認名稱與密碼後再試一次。',
-        );
+        setAttemptMessage(guestDeniedMessage);
         return;
       }
 
@@ -396,23 +404,32 @@ export function GuestEntryPage({
   const showAccessCheck =
     !credential.token || credential.invalid || attemptState === 'unknown';
 
+  function retryEntry() {
+    setCapability('loading');
+    setEntryInfo(null);
+    setRetryKey((key) => key + 1);
+  }
+  if (
+    hasCredential &&
+    capability === 'enabled' &&
+    entryInfo.status === 'unavailable'
+  )
+    return <HomePage notice={guestDeniedMessage} />;
+
   return (
-    <main className="guest-studio guest-entry min-h-screen bg-stone-50 px-4 py-8 sm:px-6 sm:py-12">
+    <main className="guest-studio guest-entry kino-access-page">
       <section
         aria-labelledby={titleId}
-        className="guest-entry-card mx-auto w-full max-w-lg rounded-xl border border-stone-200 bg-white p-5 shadow-sm sm:p-8"
+        className="guest-entry-card kino-access-card"
       >
-        <div className="guest-entry-brand">
-          <KinoLogo className="guest-entry-logo" />
+        <div className="kino-access-brand">
+          <KinoLogo className="kino-access-logo" /> <span>Kino Pick</span>
         </div>
-        <h1
-          id={titleId}
-          className="guest-entry-title mt-2 text-2xl font-semibold tracking-tight text-stone-900"
-        >
+        <h1 id={titleId} className="kino-access-title">
           開啟受邀相簿
         </h1>
-        <p className="guest-entry-lead mt-3 text-sm leading-6 text-stone-600">
-          開啟攝影師分享的連結，即可進入相簿。
+        <p className="kino-access-lead">
+          使用攝影師提供的分享連結進入。不用註冊，即可挑選與查看照片。
         </p>
 
         {!albumIdIsValid && (
@@ -462,7 +479,14 @@ export function GuestEntryPage({
             role="alert"
             className="mt-5 rounded-md bg-amber-50 p-3 text-sm leading-6 text-amber-900"
           >
-            目前無法確認訪客入口是否可用。請稍後重新開啟連結。
+            目前無法確認訪客入口是否可用，請稍後再試。
+            <button
+              type="button"
+              className="kino-access-back"
+              onClick={retryEntry}
+            >
+              再試一次
+            </button>
           </p>
         )}
 
@@ -475,10 +499,13 @@ export function GuestEntryPage({
           )}
         {hasCredential &&
           capability === 'enabled' &&
-          entryInfo.status === 'unavailable' && (
-            <p role="alert" className="mt-5 text-sm text-stone-600">
-              此連結目前無法使用，請重新開啟完整分享連結或聯絡攝影師。
-            </p>
+          entryInfo.status === 'failed' && (
+            <div role="alert" className="kino-access-error">
+              <p>暫時無法連線。請再試一次。</p>
+              <Button type="button" variant="outline" onClick={retryEntry}>
+                再試一次
+              </Button>
+            </div>
           )}
         {hasCredential &&
           capability === 'enabled' &&
@@ -495,29 +522,33 @@ export function GuestEntryPage({
                   >
                     邀請密碼
                   </label>
-                  <input
-                    id={passwordId}
-                    type={showPassword ? 'text' : 'password'}
-                    spellCheck={false}
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    value={password}
-                    required
-                    autoComplete="off"
-                    disabled={!canSubmit}
-                    onChange={(event) => setPassword(event.currentTarget.value)}
-                    className="min-h-11 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-base text-stone-900 shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-amber-700 disabled:bg-stone-100"
-                    aria-describedby="guest-entry-password-help"
-                  />
-                  <button
-                    type="button"
-                    className="mt-2 inline-flex items-center gap-1 text-sm"
-                    aria-pressed={showPassword}
-                    onClick={() => setShowPassword((value) => !value)}
-                  >
-                    <StudioIcon name="eye" width={16} height={16} />
-                    {showPassword ? '隱藏密碼' : '顯示密碼'}
-                  </button>
+                  <div className="kino-access-password">
+                    <input
+                      id={passwordId}
+                      type={showPassword ? 'text' : 'password'}
+                      spellCheck={false}
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                      value={password}
+                      required
+                      autoComplete="off"
+                      disabled={!canSubmit}
+                      onChange={(event) =>
+                        setPassword(event.currentTarget.value)
+                      }
+                      className="min-h-11 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-base text-stone-900 shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-amber-700 disabled:bg-stone-100"
+                      aria-describedby="guest-entry-password-help"
+                    />
+                    <button
+                      type="button"
+                      className="kino-access-password-toggle"
+                      aria-pressed={showPassword}
+                      onClick={() => setShowPassword((value) => !value)}
+                    >
+                      <StudioIcon name="eye" width={16} height={16} />
+                      {showPassword ? '隱藏密碼' : '顯示密碼'}
+                    </button>
+                  </div>
                   <p
                     id="guest-entry-password-help"
                     className="mt-1 text-xs leading-5 text-stone-500"
@@ -591,6 +622,11 @@ export function GuestEntryPage({
               {accessCheckState === 'checking' ? '正在檢查…' : '確認登入狀態'}
             </Button>
           </div>
+        )}
+        {attemptState !== 'pending' && attemptState !== 'unknown' && (
+          <a className="kino-access-back" href="/">
+            重新輸入相簿連結
+          </a>
         )}
       </section>
     </main>
