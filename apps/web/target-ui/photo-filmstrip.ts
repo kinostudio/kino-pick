@@ -14,7 +14,8 @@ export function photoFilmstripWindow<T>(
 
   const visibleCount =
     Number.isFinite(capacity) && capacity >= 1 ? Math.floor(capacity) : 1;
-  const count = Math.min(visibleCount, photos.length);
+  // Prototype: five neighbors on either side, even on an ultrawide screen.
+  const count = Math.min(11, visibleCount, photos.length);
   const start = Math.max(
     0,
     Math.min(activeIndex - Math.floor((count - 1) / 2), photos.length - count),

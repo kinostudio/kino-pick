@@ -19,6 +19,13 @@ describe('photo filmstrip window', () => {
     ).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
+  it('caps a wide filmstrip at the prototype limit of eleven photos and centers the active one', () => {
+    const large = Array.from({ length: 30 }, (_, index) => index);
+    expect(
+      photoFilmstripWindow(large, 14, 30).map(({ index }) => index),
+    ).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+  });
+
   it('shows every photo in a small album that fits', () => {
     expect(photoFilmstripWindow(photos.slice(0, 4), 2, 6)).toEqual([
       { photo: 'photo-0', index: 0 },

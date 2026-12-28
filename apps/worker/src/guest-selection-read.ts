@@ -19,7 +19,7 @@ const legacySelectionCursorSchema = selectionCursorPositionSchema
   .strict();
 const selectionCursorSchema = selectionCursorPositionSchema
   .extend({
-    source: z.enum(['system', 'project', 'album']),
+    source: z.enum(['system', 'project', 'album', 'invite']),
     albumRevision: z.number().int().nonnegative(),
     projectRevision: z.number().int().nonnegative().optional(),
   })
@@ -90,7 +90,7 @@ type PageRow = {
   policyMinimum: number;
   policyMaximum: number | null;
   policyRevision: number;
-  policySource: 'system' | 'project' | 'album';
+  policySource: 'system' | 'project' | 'album' | 'invite';
   policyProjectRevision: number;
   policyAlbumRevision: number;
   guestSelectionMarker: number;
@@ -110,9 +110,12 @@ export class D1GuestSelectionReader {
           SELECT s.id AS sessionId,g.id AS guestId,i.id AS inviteId,i.workspace_id AS workspaceId,
             i.project_id AS projectId,ia.album_id AS albumId,COALESCE(r.round_no,1) AS roundNo,
             COALESCE(r.selection_revision,0) AS selectionRevision,COALESCE(r.status,'open') AS roundStatus,
-            (i.permissions_mask & 512)=512 AS canSubmit,COALESCE(effective_policy.minimum,1) AS policyMinimum,effective_policy.maximum AS policyMaximum,
-            COALESCE(effective_policy.revision,0) AS policyRevision,COALESCE(effective_policy.source,'system') AS policySource,
-            COALESCE(effective_policy.project_revision,0) AS policyProjectRevision,COALESCE(effective_policy.album_revision,0) AS policyAlbumRevision,
+            (i.permissions_mask & 512)=512 AS canSubmit,COALESCE(json_extract(c.payload_json,'$.pickRange.minimum'),effective_policy.minimum,1) AS policyMinimum,
+            COALESCE(json_extract(c.payload_json,'$.pickRange.maximum'),effective_policy.maximum) AS policyMaximum,
+            CASE WHEN c.invite_id IS NULL THEN COALESCE(effective_policy.revision,0) ELSE 0 END AS policyRevision,
+            CASE WHEN c.invite_id IS NULL THEN COALESCE(effective_policy.source,'system') ELSE 'invite' END AS policySource,
+            CASE WHEN c.invite_id IS NULL THEN COALESCE(effective_policy.project_revision,0) ELSE 0 END AS policyProjectRevision,
+            CASE WHEN c.invite_id IS NULL THEN COALESCE(effective_policy.album_revision,0) ELSE 0 END AS policyAlbumRevision,
             CASE WHEN r.submitted_at_ms IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%fZ',r.submitted_at_ms/1000.0,'unixepoch') END AS submittedAt
           FROM guest_sessions s
           JOIN guest_identities g ON g.id=s.guest_id AND g.invite_id=s.invite_id
@@ -123,6 +126,7 @@ export class D1GuestSelectionReader {
           JOIN projects p ON p.id=i.project_id AND p.workspace_id=i.workspace_id AND p.status NOT IN('archived','deleting','deleted')
           JOIN workspaces w ON w.id=i.workspace_id
           JOIN owners o ON o.user_id=w.owner_user_id AND o.enabled=1
+          LEFT JOIN invite_creation_commands c ON c.invite_id=i.id AND json_type(c.payload_json,'$.pickRange')='object'
           LEFT JOIN effective_selection_policy effective_policy
             ON effective_policy.album_id=ia.album_id AND effective_policy.workspace_id=i.workspace_id AND effective_policy.project_id=i.project_id
           LEFT JOIN guest_selection_round_state r ON r.invite_id=i.id AND r.guest_id=g.id AND r.album_id=ia.album_id

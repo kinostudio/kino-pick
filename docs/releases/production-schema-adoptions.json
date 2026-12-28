@@ -224,6 +224,33 @@
           "missing": 0
         }
       }
+    },
+    {
+      "name": "0078_invite_pick_bounds.sql",
+      "sha256": "2513f2fd0d4aad0882bbfbd4a3a3f2847774d84d05b8b4b2a538a13c7b848afa",
+      "databaseId": "65d2286e-f2ac-4ad2-90e2-4b31e2f24251",
+      "approvedBy": "Explicit user approval 2026-12-29 01:18 Asia/Taipei (Sentinel_7f1fc45b08408191bfe5fe964c83231b)",
+      "appliedAt": "2026-12-28T17:20:53.898Z",
+      "schemaSha256Before": "bc5b6da0f1095d97c47ef9a984e5c910276c6c48ff2c3f2187abf9d9bd90d052",
+      "schemaSha256After": "6dd1befb02858050dcea557f800e38ce465c1b6966171b70d067995eeb33c43e",
+      "productSchemaObjectCountAfter": 1282,
+      "localRehearsalSchemaSha256After": "6dd1befb02858050dcea557f800e38ce465c1b6966171b70d067995eeb33c43e",
+      "timeTravelBookmarkBefore": "00001c78-00000000-0000514f-ae54ac963fa0a2884646e937f9c9f553",
+      "preExistingTableDataUnchanged": true,
+      "dataParityMethod": "Fresh live export rehearsed: every pre-existing product table hash unchanged, all existing invitation/album scopes covered and every inherited policy unchanged, FK 0. Live exports may include concurrent traffic and are not claimed row-identical.",
+      "foreignKeyViolations": 0,
+      "ledgerRecorded": true,
+      "backupSha256": "41f0c06d57b5132d7e91dbcb1a06e869d9392875123865567cd3bb93d2259b24",
+      "rehearsalBounds": {
+        "total": 33,
+        "covered": 33,
+        "mismatches": 0
+      },
+      "liveBounds": {
+        "total": 33,
+        "covered": 33,
+        "mismatches": 0
+      }
     }
   ]
 }

@@ -11,6 +11,8 @@ import { useContentCounts } from './content-counts';
 import { ProjectMatchingRulesConfiguration } from './project-matching-rules';
 import { ResolvedBatchAlbumUpload } from './resolved-batch-upload';
 import { ProjectVersioningConfiguration } from './project-versioning';
+import { GuestHeroCover } from './guest-album-hero';
+import { GuestDeliveryNotifications } from './delivery-notifications';
 import { GuestHistoryPage } from './guest-history';
 import { GuestSharedReviewPage } from './shared-review-guest';
 import { AlbumSharedReviews } from './shared-review-owner';
@@ -1585,14 +1587,25 @@ function GuestAlbumIndex({ link }: { link: ResolvedLink }) {
   if (resource.status === 'error') return <LoadError code={resource.code} />;
   return (
     <main className="guest-studio guest-album-index">
-      <header>
+      <header className="guest-album-index-top">
         <a href={guestAlbumPath(link.albumLinkId)} aria-label="返回相簿">
-          <StudioIcon name="chevronDown" className="guest-hero-back-arrow" />{' '}
+          <StudioIcon name="chevronDown" className="guest-hero-back-arrow" />
           返回相簿
         </a>
-        <h1>{resource.value.project}</h1>
+        <GuestDeliveryNotifications albumId={link.albumId} />
       </header>
-      <h2>所有相簿</h2>
+      <GuestHeroCover
+        titleAs="h1"
+        source={
+          resource.value.cover
+            ? `/api/guest/photos/${resource.value.cover.photoId}/versions/${resource.value.cover.versionId}/assets/preview`
+            : null
+        }
+        eyebrow={resource.value.workspace}
+        heading={resource.value.project}
+        meta={`${resource.value.albums?.length ?? 0} 本相簿`}
+      />
+      <h2 className="sr-only">所有相簿</h2>
       <ul>
         {resource.value.albums?.map((album) => (
           <li key={album.id}>

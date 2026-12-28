@@ -376,6 +376,57 @@ try {
   );
   groups++;
   let page = await call(policyPath, 200);
+  // A photographer may recommend photos before enabling customer badges.
+  assert.equal(page.policy.visible, false);
+  const ownerPhotoPath = '/api/v1/albums/' + fixture.albumId + '/photos';
+  const guestPhotoPath = '/api/guest/albums/' + fixture.albumId + '/photos';
+  const guestHeaders = { Cookie: 'kino_guest=' + fixture.viewGuest.cookie };
+  const ownerRecommendation = async () => {
+    const result = await call(ownerPhotoPath, 200);
+    return result.photos.find((row) => row.id === fixture.photoId)
+      ?.photographerRecommended;
+  };
+  const guestRecommendation = async () => {
+    const response = await request(guestPhotoPath, { headers: guestHeaders });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    return result.photos.find((row) => row.id === fixture.photoId)
+      ?.photographerRecommended;
+  };
+  const changeDecision = async (decision) => {
+    const current = await call(photoPath, 200);
+    return await call(photoPath, 200, {
+      requestId: randomUUID(),
+      versionId: fixture.versionId,
+      expectedRevision: current.revision,
+      expectedHeadRevision: current.headRevision,
+      rating:
+        current.rating.manual.state === 'set'
+          ? current.rating.manual
+          : { state: current.rating.manual.state },
+      label:
+        current.label.manual.state === 'set'
+          ? current.label.manual
+          : { state: current.label.manual.state },
+      decision,
+    });
+  };
+  await changeDecision('recommend');
+  assert.equal(
+    await ownerRecommendation(),
+    true,
+    'manual recommendation must survive a gallery reload without a policy',
+  );
+  assert.equal(
+    await guestRecommendation(),
+    false,
+    'no guest badge before recommendation visibility is enabled',
+  );
+  await changeDecision('exclude');
+  assert.equal(await ownerRecommendation(), false);
+  await changeDecision('inherit');
+  assert.equal(await ownerRecommendation(), false);
+  groups++;
   const policyIntent = {
     requestId: randomUUID(),
     expectedRevision: page.policy.revision,
@@ -429,7 +480,6 @@ try {
   await db.prepare(pinGuard.sql).run();
   await call(photoPath, 409, { ...setIntent, requestId: randomUUID() });
   groups++;
-  const guestHeaders = { Cookie: 'kino_guest=' + fixture.viewGuest.cookie };
   const guestPage = await request(
     '/api/guest/albums/' + fixture.albumId + '/photos',
     { headers: guestHeaders },
@@ -455,8 +505,8 @@ try {
   assert.equal(
     ownerHiddenGallery.photos.find((row) => row.id === fixture.photoId)
       ?.photographerRecommended,
-    false,
-    'the hidden recommendation policy must suppress the Owner gallery badge',
+    true,
+    'the owner must retain criteria recommendations when guest badges are hidden',
   );
   const hiddenJson = await (
     await request('/api/guest/albums/' + fixture.albumId + '/photos', {
@@ -468,6 +518,16 @@ try {
       .photographerRecommended,
     false,
   );
+  await changeDecision('recommend');
+  assert.equal(await ownerRecommendation(), true);
+  assert.equal(await guestRecommendation(), false);
+  await changeDecision('exclude');
+  assert.equal(
+    await ownerRecommendation(),
+    false,
+    'manual exclude overrides a matching rating',
+  );
+  assert.equal(await guestRecommendation(), false);
   groups++;
   await call(photoPath, 403, { ...setIntent, requestId: randomUUID() }, 'PUT', {
     Origin: 'https://invalid.example',

@@ -109,10 +109,7 @@ export function LightboxPhotoFacts({
     >
       <h3>檔案資訊</h3>
       <dl className="kino-photo-detail-facts">
-        <div>
-          <dt>檔名</dt>
-          <dd>{filename}</dd>
-        </div>
+        <CaptureMetadataDetails url={url} />
         <div>
           <dt>尺寸</dt>
           <dd>
@@ -125,7 +122,10 @@ export function LightboxPhotoFacts({
           <dt>拍攝時間</dt>
           <dd>—</dd>
         </div>
-        <CaptureMetadataDetails url={url} />
+        <div>
+          <dt>檔名</dt>
+          <dd>{filename}</dd>
+        </div>
       </dl>
     </section>
   );

@@ -1,10 +1,40 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type Ref, type ReactNode } from 'react';
 import { guestAlbumHeadingSchema } from '../../../packages/contracts/src/guest-heading';
 import { guestAlbumPath } from './content-links';
 import { StudioIcon } from './studio-icons';
 import './guest-album-hero.css';
 
 type Heading = ReturnType<typeof guestAlbumHeadingSchema.parse>;
+
+/** Both project and album shares use the same cover, scrim and title geometry. */
+export function GuestHeroCover({
+  source,
+  eyebrow,
+  heading,
+  meta,
+  sectionRef,
+  onImageError,
+  titleAs: Title = 'h2',
+}: {
+  source: string | null;
+  eyebrow?: string | undefined;
+  heading?: string | undefined;
+  meta: ReactNode;
+  titleAs?: 'h1' | 'h2';
+  sectionRef?: Ref<HTMLElement>;
+  onImageError?: () => void;
+}) {
+  return (
+    <section className="guest-hero" ref={sectionRef}>
+      {source && <img src={source} alt="" onError={onImageError} />}
+      <div className="guest-hero-title">
+        {eyebrow && <p>{eyebrow}</p>}
+        {heading && <Title>{heading}</Title>}
+        <div className="guest-hero-meta">{meta}</div>
+      </div>
+    </section>
+  );
+}
 
 /**
  * Cover picture with the project and album names. It is decoration around the
@@ -89,27 +119,21 @@ export function GuestAlbumHero({
                 <StudioIcon name="chevronRight" width={16} height={16} />
                 <b>{heading.album}</b>
               </>
-            ) : showAlbums ? null : (
+            ) : (
               (heading?.workspace ?? title)
             )}
           </span>
         </h1>
         <div>{actions}</div>
       </header>
-      <section className="guest-hero" ref={heroRef}>
-        {source && (
-          <img src={source} alt="" onError={() => setCoverFailed(true)} />
-        )}
-        <div className="guest-hero-title">
-          {heading && (
-            <>
-              <p>{heading.project}</p>
-              <h2>{heading.album}</h2>
-            </>
-          )}
-          <div className="guest-hero-meta">{meta}</div>
-        </div>
-      </section>
+      <GuestHeroCover
+        sectionRef={heroRef}
+        source={source}
+        onImageError={() => setCoverFailed(true)}
+        eyebrow={heading?.project}
+        heading={heading?.album}
+        meta={meta}
+      />
     </>
   );
 }

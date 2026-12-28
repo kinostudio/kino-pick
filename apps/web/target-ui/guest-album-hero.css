@@ -1,4 +1,15 @@
 /* 客戶頁版面（手冊 6.3 與定案原型）：頁首疊在封面上，第一排照片在第一個畫面。 */
+.guest-studio:is(.guest-gallery-page, .guest-album-index) {
+  --guest-bg: #f3f3f3;
+  --guest-ink: #1a1b1b;
+  --guest-line: #0000001f;
+  font:
+    15px/1.6 'PingFang TC',
+    'Microsoft JhengHei',
+    'Noto Sans TC',
+    system-ui,
+    sans-serif;
+}
 .guest-hero {
   position: relative;
   display: flex;
@@ -52,12 +63,11 @@
 .guest-hero-top > div {
   display: flex;
   align-items: center;
-  gap: 8px;
 }
 .guest-studio .guest-hero-top h1 {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   color: inherit;
   font-size: 15px;
   font-weight: 600;
@@ -87,7 +97,7 @@
   font-size: 16px;
   font-weight: 500;
 }
-.guest-studio .guest-hero h2 {
+.guest-studio .guest-hero :is(h1, h2) {
   color: #fff;
   font-size: clamp(28px, 4vw, 44px);
   font-weight: 600;
@@ -162,15 +172,45 @@
   height: 13px;
 }
 /* 浮動的送出列 */
-.guest-studio .guest-selection-bar {
+.guest-studio.guest-gallery-page .guest-selection-bar {
   right: auto;
-  bottom: 12px;
+  bottom: max(16px, env(safe-area-inset-bottom));
   left: 50%;
-  width: min(520px, calc(100% - 24px));
+  width: min(560px, calc(100vw - 24px));
   transform: translateX(-50%);
-  border: 1px solid var(--guest-line);
-  border-radius: 14px;
-  box-shadow: 0 8px 28px rgb(14 26 51 / 18%);
+  padding: 10px 10px 10px 20px;
+  border: 0;
+  border-radius: 16px;
+  background: white;
+  box-shadow:
+    0 0 0 1px #0000001a,
+    0 12px 32px #0003;
+}
+.guest-gallery-page .guest-selection-bar-content {
+  min-height: 44px;
+}
+.guest-gallery-page
+  .guest-selection-bar-content
+  > div:first-child
+  p:first-child {
+  font-size: 17px;
+  line-height: 1.4;
+}
+.guest-gallery-page .guest-selection-bar-content > div:first-child p + p {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.guest-gallery-page .guest-selection-bar .guest-submit-button {
+  border-radius: 10px;
+  min-width: 0;
+  padding: 0 16px;
+  font: inherit;
+  font-weight: 500;
+}
+@media (max-width: 480px) {
+  .guest-studio.guest-gallery-page .guest-selection-bar {
+    padding-left: 14px;
+  }
 }
 
 .guest-hero-back {
@@ -187,50 +227,45 @@
   height: 20px;
   transform: rotate(90deg);
 }
-.guest-album-index {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 24px 16px;
+.guest-album-index-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  margin-bottom: -56px;
+  padding: 0 max(16px, 2vw);
+  color: white;
 }
-.guest-album-index header a {
+.guest-album-index-top a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
   gap: 4px;
-}
-.guest-album-index h1 {
-  margin: 12px 0 20px;
-  font-size: clamp(24px, 4vw, 36px);
-  font-weight: 600;
+  min-height: 44px;
 }
 .guest-album-index ul {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-  gap: 12px;
-  margin-top: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 24px 16px;
+  padding: 24px max(16px, 2vw);
 }
 .guest-album-index li a {
   display: grid;
-  gap: 10px;
-  padding: 10px;
-  border: 1px solid var(--kp-line);
-  border-radius: 12px;
-  background: #fff;
   text-decoration: none;
-  transition:
-    background 160ms,
-    transform 60ms;
-}
-.guest-album-index li a:active {
-  transform: translateY(1px);
+  color: inherit;
 }
 .guest-album-index-cover {
   display: grid;
   place-items: center;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 3 / 2;
   overflow: hidden;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--kp-tray);
+  transition: opacity 0.16s;
+}
+.guest-album-index li a:hover .guest-album-index-cover {
+  opacity: 0.88;
 }
 .guest-album-index-cover img {
   width: 100%;
@@ -244,6 +279,8 @@
 .guest-album-index li a > span {
   overflow-wrap: anywhere;
   font-weight: 600;
+  font-size: 18px;
+  margin-top: 10px;
 }
 @media (max-width: 600px) {
   .guest-hero-back span {
@@ -321,4 +358,11 @@
 }
 .guest-hero-top.is-scrolled .guest-hero-back > span {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guest-hero-top,
+  .guest-album-index-cover {
+    transition: none;
+  }
 }
