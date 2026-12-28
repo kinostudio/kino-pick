@@ -1086,6 +1086,9 @@ export async function runGuestAnnotationsBrowserChecks({
           throw new Error('Guest filmstrip is missing its lightbox stage');
         const railBounds = rail.getBoundingClientRect();
         const stageBounds = stage.getBoundingClientRect();
+        const navigation = dialog.querySelector(
+          '.kino-photo-detail-navigation',
+        );
         const style = getComputedStyle(rail);
         const number = (value) => Number.parseFloat(value) || 0;
         const contentLeft =
@@ -1140,6 +1143,9 @@ export async function runGuestAnnotationsBrowserChecks({
                   control.getAttribute('aria-label') ?? control.tagName,
               ),
           },
+          navigationGridRow: navigation
+            ? getComputedStyle(navigation).gridRowStart
+            : null,
           minimumStageHeight:
             dialog.classList.contains('guest-photo-detail-dialog') &&
             dialog.closest('.guest-gallery-page') !== null &&
@@ -1288,6 +1294,7 @@ export async function runGuestAnnotationsBrowserChecks({
     await dialog.locator('.kino-photo-detail-header').hover();
     await expect(thumbnailRail).toBeVisible();
     const clickThenLeave = await inspectRail();
+    assert.equal(clickThenLeave.navigationGridRow, 'stage');
     assert.equal(
       clickThenLeave.stage.height,
       expandedNarrowRail.stage.height,
