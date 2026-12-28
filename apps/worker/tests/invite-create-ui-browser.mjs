@@ -389,6 +389,76 @@ export async function runInviteCreateUiChecks({
       fullPage: true,
     });
 
+    if (process.env.KINO_SHARE_PARITY_SHOTS === '1') {
+      const prototype = await context.newPage();
+      // Only the local checked-in prototype and synthetic owner fixture are captured.
+      await prototype.goto(
+        new URL('../../../prototypes/album-pages.html#owner', import.meta.url)
+          .href,
+      );
+      await prototype.locator('#act').click();
+      const reference = prototype.locator('#sh');
+      await expect(reference).toBeVisible();
+      for (const [name, width, height] of [
+        ['mobile', 375, 812],
+        ['desktop', 1280, 900],
+      ]) {
+        await page.setViewportSize({ width, height });
+        await prototype.setViewportSize({ width, height });
+        await inviteDialog.screenshot({
+          path: `.local/share-${name}-candidate.png`,
+          animations: 'disabled',
+        });
+        await reference.screenshot({
+          path: `.local/share-${name}-prototype.png`,
+          animations: 'disabled',
+        });
+      }
+      const topPositions = async (dialog, selectors) =>
+        dialog.evaluate(
+          (node, selectors) =>
+            selectors.map((sel) => {
+              const el = node.querySelector(sel);
+              return (
+                el.getBoundingClientRect().top -
+                node.getBoundingClientRect().top
+              );
+            }),
+          selectors,
+        );
+      const actual = await topPositions(inviteDialog, [
+        'h3',
+        '.share-invite-subtitle',
+        'legend',
+        '.prototype-share-seg',
+        'small',
+        '.prototype-share-range input',
+        '.share-recipient-label',
+        '.prototype-share-password-note',
+        '.share-invite-permission-set',
+        '.share-invite-submit-row',
+      ]);
+      const expected = await topPositions(reference, [
+        'h2',
+        'p',
+        'legend',
+        '#sc',
+        '#sn',
+        '#mn',
+        'label[for=wh]',
+        '#pn',
+        'details',
+        '.act',
+      ]);
+      for (let i = 0; i < expected.length; i++)
+        assert.ok(
+          Math.abs(actual[i] - expected[i]) <= 1,
+          'Share modal prototype vertical alignment at control ' + i,
+        );
+      await prototype.close();
+      await page.setViewportSize({ width: 375, height: 812 });
+    }
+
     const advancedPermissions = page.getByTestId('invite-advanced-permissions');
     ensure(
       !(await advancedPermissions.evaluate((node) => node.open)),
@@ -455,6 +525,30 @@ export async function runInviteCreateUiChecks({
         !(await selectPermission.isChecked()),
       'Selection and submission permissions must default to disabled.',
     );
+    // Single album: limits control the pick workflow, and 0/0 must not grant it.
+    const minimum = inviteDialog.getByRole('spinbutton', {
+      name: '最少送出幾張',
+    });
+    const maximum = inviteDialog.getByRole('spinbutton', {
+      name: '最多送出幾張',
+    });
+    await expect(minimum).toHaveValue('0');
+    await expect(maximum).toHaveValue('0');
+    await expect(selectPermission).toBeDisabled();
+    await expect(submitPermission).toBeDisabled();
+    await minimum.fill('3');
+    await maximum.fill('2');
+    await expect(create).toBeDisabled();
+    await maximum.fill('5');
+    await expect(selectPermission).toBeChecked();
+    await expect(submitPermission).toBeChecked();
+    await expect(create).toBeEnabled();
+    // Custom album sets retain the existing independent permission controls.
+    await inviteDialog
+      .getByRole('button', { name: '自己選', exact: true })
+      .click();
+    await expect(minimum).toHaveCount(0);
+    await expect(selectPermission).not.toBeChecked();
     await submitPermission.check();
     ensure(
       !(await selectPermission.isChecked()),

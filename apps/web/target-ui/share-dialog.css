@@ -11,7 +11,7 @@
 
 dialog.share-invite-dialog {
   box-sizing: border-box;
-  width: min(480px, calc(100vw - 36px));
+  width: min(480px, calc(100vw - 24px));
   max-width: none;
   max-height: calc(100dvh - 24px);
   overflow: auto;
@@ -21,7 +21,13 @@ dialog.share-invite-dialog {
   border: 0;
   border-radius: 16px;
   background: #fff;
-  color: #363636;
+  color: #434645;
+  font:
+    15px/1.6 'PingFang TC',
+    'Microsoft JhengHei',
+    'Noto Sans TC',
+    system-ui,
+    sans-serif;
   box-shadow: 0 24px 64px #0006;
 }
 dialog.share-invite-dialog::backdrop {
@@ -39,17 +45,21 @@ dialog.share-invite-dialog::backdrop {
   padding: 0;
   border: none;
 }
-.share-invite-title {
+.share-invite-dialog .share-invite-card h3.share-invite-title {
   margin: 0 0 6px;
   font: inherit;
   font-size: 21px;
-  font-weight: 650;
-  line-height: 1.3;
+  font-weight: 700;
+  line-height: 1.6;
+  color: #1a1b1b;
 }
-.share-invite-subtitle,
+.share-invite-dialog .share-invite-subtitle {
+  color: #434645;
+  line-height: 1.6;
+}
 .share-invite-fields small {
-  color: #666;
-  line-height: 1.5;
+  color: #626664;
+  line-height: 1.6;
 }
 .share-invite-dialog [hidden] {
   display: none !important;
@@ -65,13 +75,13 @@ dialog.share-invite-dialog::backdrop {
   padding: 0;
   margin: 0;
 }
-.share-invite-form.space-y-5 > :not([hidden]) ~ :not([hidden]),
-.share-invite-fields.space-y-5 > :not([hidden]) ~ :not([hidden]) {
-  margin-top: 0;
+.share-invite-dialog .share-invite-form {
+  margin-top: 18px;
 }
-.share-invite-fields > legend {
+.share-invite-dialog .share-invite-fields > legend {
   margin: 0 0 6px;
   font-weight: 500;
+  color: #1a1b1b;
 }
 .share-invite-fields small {
   font-size: 13px;
@@ -82,7 +92,7 @@ dialog.share-invite-dialog::backdrop {
   min-width: 0;
   width: 100%;
   border-radius: 12px;
-  background: #efefef;
+  background: #e9e9e9;
   padding: 3px;
   gap: 2px;
 }
@@ -94,8 +104,8 @@ dialog.share-invite-dialog::backdrop {
   border-radius: 9px;
   background: none;
   padding: 0 6px;
-  color: #444;
-  font-size: 14px;
+  color: #434645;
+  font-size: inherit;
 }
 .prototype-share-seg button:disabled {
   opacity: 0.45;
@@ -117,18 +127,22 @@ dialog.share-invite-dialog::backdrop {
   align-content: start;
   gap: 6px;
   margin: 0;
-  font-size: 14px;
+  color: #1a1b1b;
+  font-size: 15px;
   font-weight: 500;
 }
-.prototype-share-two input,
-.prototype-share-two select {
+dialog.share-invite-dialog
+  .share-invite-card
+  .share-invite-fields
+  .prototype-share-two
+  :is(input:not([type='checkbox']), select) {
   width: 100%;
   min-width: 0;
   height: 44px;
   margin: 0;
-  padding: 0 10px;
-  border: 1px solid #d6d6d6;
-  border-radius: 8px;
+  padding: 0 12px;
+  border: 1px solid #7c8081;
+  border-radius: 10px;
   background: #fff;
   color: inherit;
   font: inherit;
@@ -138,10 +152,28 @@ dialog.share-invite-dialog::backdrop {
   border: 0;
   padding: 0;
 }
-.share-invite-permission-set > summary {
+.share-invite-dialog .share-invite-permission-set > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  color: #1a1b1b;
   cursor: pointer;
-  min-height: 40px;
-  align-content: center;
+}
+.share-invite-dialog .share-invite-permission-set > summary::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin: 0 4px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.share-invite-dialog .share-invite-permission-set[open] > summary::before {
+  transform: rotate(45deg);
+}
+.share-invite-dialog .share-invite-permission-set {
+  min-height: 50px;
 }
 .share-invite-submit-row {
   display: flex;
@@ -162,4 +194,60 @@ dialog.share-invite-dialog::backdrop {
 }
 .share-invite-secret a {
   overflow-wrap: anywhere;
+}
+
+.prototype-share-range > p:not(.sr-only),
+.prototype-share-password-note {
+  margin: 6px 0 0;
+  color: #626664;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.share-invite-dialog .share-invite-form,
+.share-invite-dialog .share-invite-fields {
+  gap: 18px;
+}
+.share-invite-dialog .prototype-share-password-note {
+  margin-top: 18px;
+  color: #434645;
+}
+.share-invite-dialog h4 + .prototype-share-seg {
+  margin-top: 6px;
+}
+.share-invite-dialog .prototype-share-seg button[aria-pressed='true'] {
+  color: #1a1b1b;
+}
+.share-invite-dialog .share-invite-submit-row button {
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 500;
+  transition:
+    background 0.16s,
+    transform 0.06s;
+}
+.share-invite-dialog .share-invite-submit-row button[type='button'] {
+  border-color: transparent;
+  background: transparent;
+  color: #1a1b1b;
+}
+.share-invite-dialog .share-invite-submit-row button[type='button']:hover {
+  background: #e9e9e9;
+}
+.share-invite-dialog .share-invite-submit-row button[type='submit'] {
+  background: #24498a;
+  color: white;
+}
+.share-invite-dialog
+  .share-invite-submit-row
+  button[type='submit']:not(:disabled):hover {
+  background: #1d3c73;
+}
+.share-invite-dialog .share-invite-submit-row button:not(:disabled):active {
+  transform: translateY(1px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .share-invite-dialog .share-invite-submit-row button {
+    transition: none;
+  }
 }

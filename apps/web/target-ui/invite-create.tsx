@@ -27,6 +27,7 @@ import {
 import { Button } from '@kino-pic/ui';
 import {
   createInviteSchema,
+  invitePickRangeSchema,
   createdInviteSchema,
   inviteCapabilitiesSchema,
   inviteCreationResponseSchema,
@@ -348,6 +349,14 @@ function InviteCreateForm({
   const [scopeMode, setScopeMode] = useState<'one' | 'pick' | 'project'>(
     'pick',
   );
+  const [pickMinimum, setPickMinimum] = useState('0');
+  const [pickMaximum, setPickMaximum] = useState('0');
+  const singleAlbum = scopeMode === 'one' && shareAlbumSnapshot !== null;
+  const parsedRange = invitePickRangeSchema.safeParse({
+    minimum: /^\d+$/.test(pickMinimum) ? Number(pickMinimum) : NaN,
+    maximum: /^\d+$/.test(pickMaximum) ? Number(pickMaximum) : NaN,
+  });
+  const pickingEnabled = parsedRange.success && parsedRange.data.maximum > 0;
   const [shareNotice, setShareNotice] = useState('');
   const handledShareSequence = useRef<number | null>(null);
   const [clientLabel, setClientLabel] = useState('');
@@ -560,6 +569,8 @@ function InviteCreateForm({
         return;
       }
       const albumName = currentAlbum?.name ?? album.name;
+      setPickMinimum('0');
+      setPickMaximum('0');
       setScopeMode('one');
       setSelectedAlbumIds([album.id]);
       setShareAlbumSnapshot({
@@ -597,8 +608,17 @@ function InviteCreateForm({
     albumPages.at(-1)?.nextCursor === null &&
     projectAlbumIds.length > 0 &&
     projectAlbumIds.length <= (capability?.maxAlbums ?? 24);
+  const effectivePermissions = singleAlbum
+    ? { ...permissions, can_select: pickingEnabled, can_submit: pickingEnabled }
+    : permissions;
+  const rangeAvailable =
+    capability?.selectionEnabled === true &&
+    validationPermission('can_select') &&
+    validationPermission('can_submit');
   const canCreate =
     !formLocked &&
+    (!singleAlbum ||
+      (parsedRange.success && (!pickingEnabled || rangeAvailable))) &&
     (!validationScope ||
       ((validationScope.managedAlbums ||
         projectId === validationScope.projectId) &&
@@ -606,7 +626,7 @@ function InviteCreateForm({
         (validationScope.managedAlbums ||
           selectedAlbumIds[0] === validationScope.albumId) &&
         (mode === 'link_only' || validationScope.passwordModes === true) &&
-        Object.entries(permissions).every(
+        Object.entries(effectivePermissions).every(
           ([name, value]) => !value || validationPermission(name),
         ))) &&
     capability?.issuanceEnabled === true &&
@@ -984,6 +1004,8 @@ function InviteCreateForm({
         ? 'link_only'
         : 'generated_password',
     );
+    setPickMinimum('0');
+    setPickMaximum('0');
     setPermissions({ ...permissionsDefault });
     if (advancedPermissionsRef.current)
       advancedPermissionsRef.current.open = false;
@@ -1024,7 +1046,10 @@ function InviteCreateForm({
       accessMode: mode,
       ...(clientLabel.trim() ? { clientLabel: clientLabel.trim() } : {}),
       ...(mode === 'custom_password' ? { password: customPassword } : {}),
-      permissions: { ...permissions, can_view: true },
+      ...(singleAlbum && parsedRange.success
+        ? { pickRange: parsedRange.data }
+        : {}),
+      permissions: { ...effectivePermissions, can_view: true },
       expiresAt: new Date(expiry).toISOString(),
       maxUses: null,
     };
@@ -1113,8 +1138,12 @@ function InviteCreateForm({
           <input
             type="checkbox"
             data-testid={`invite-permission-${permission}`}
-            checked={permissions[permission]}
-            disabled={!!validationScope && !validationPermission(permission)}
+            checked={effectivePermissions[permission]}
+            disabled={
+              (singleAlbum &&
+                (permission === 'can_select' || permission === 'can_submit')) ||
+              (!!validationScope && !validationPermission(permission))
+            }
             onChange={(event) =>
               changePermission(permission, event.currentTarget.checked)
             }
@@ -1214,13 +1243,10 @@ function InviteCreateForm({
 
       <form
         hidden={!!resolved}
-        className="share-invite-form mt-4 min-w-0 space-y-5"
+        className="share-invite-form min-w-0"
         onSubmit={handleSubmit}
       >
-        <fieldset
-          disabled={formLocked}
-          className="share-invite-fields min-w-0 space-y-5"
-        >
+        <fieldset disabled={formLocked} className="share-invite-fields min-w-0">
           <legend className="font-medium">分享範圍</legend>
           <PrototypeSegment
             className="prototype-share-seg"
@@ -1262,12 +1288,18 @@ function InviteCreateForm({
             <small
               data-testid={'invite-preselected-album-' + shareAlbumSnapshot.id}
             >
-              {shareAlbumSnapshot.name}
+              客戶只會看到「{shareAlbumSnapshot.name}」
+              {pickingEnabled ? '，可以挑片。' : '，兩欄為 0 時不開放挑片。'}
             </small>
           )}
           {scopeMode === 'project' && (
             <small>
               本次分享目前的 {selectedCount} 本相簿，不含日後新增的相簿。
+            </small>
+          )}
+          {scopeMode === 'pick' && (
+            <small>
+              客戶只會看到你勾選的相簿。每本相簿沿用各自的張數設定。
             </small>
           )}
           <div hidden={scopeMode !== 'pick' && !albumError}>
@@ -1365,8 +1397,65 @@ function InviteCreateForm({
               )}
             </div>
           </div>
+          {singleAlbum && (
+            <div className="prototype-share-range">
+              <div className="prototype-share-two">
+                <label>
+                  最少送出幾張
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={100000}
+                    step={1}
+                    required
+                    disabled={!rangeAvailable}
+                    value={pickMinimum}
+                    aria-describedby="invite-range-help"
+                    aria-invalid={!parsedRange.success}
+                    onChange={(event) =>
+                      setPickMinimum(event.currentTarget.value)
+                    }
+                  />
+                </label>
+                <label>
+                  最多送出幾張
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={100000}
+                    step={1}
+                    required
+                    disabled={!rangeAvailable}
+                    value={pickMaximum}
+                    aria-describedby="invite-range-help"
+                    aria-invalid={!parsedRange.success}
+                    onChange={(event) =>
+                      setPickMaximum(event.currentTarget.value)
+                    }
+                  />
+                </label>
+              </div>
+              <p
+                id="invite-range-help"
+                role="status"
+                className={
+                  parsedRange.success && rangeAvailable ? 'sr-only' : undefined
+                }
+              >
+                {!rangeAvailable
+                  ? '目前未開放訪客挑片。'
+                  : !parsedRange.success
+                    ? '請填 0／0 關閉挑片，或填 1–100,000 的整數，最多張數不能小於最少張數。'
+                    : pickingEnabled
+                      ? '這條連結允許客戶挑片並送出。'
+                      : '兩欄皆為 0，這條連結不開放挑片。'}
+              </p>
+            </div>
+          )}
           <div className="prototype-share-two">
-            <label className="mb-5 block text-sm font-medium">
+            <label className="share-recipient-label">
               分享對象（選填）
               <input
                 type="text"
@@ -1477,6 +1566,13 @@ function InviteCreateForm({
                 </button>
               ))}
             </PrototypeSegment>
+            {mode !== 'custom_password' && (
+              <p className="prototype-share-password-note">
+                {mode === 'generated_password'
+                  ? '系統會產生 5 位數字密碼。'
+                  : '客戶只需完整連結，不必輸入密碼。'}
+              </p>
+            )}
             {mode === 'custom_password' && (
               <div className="mt-3 min-w-0">
                 <label
@@ -1509,7 +1605,9 @@ function InviteCreateForm({
           <details className="share-invite-permission-set min-w-0">
             <summary className="font-medium">客戶可以做什麼</summary>
             <p className="mt-1 text-sm text-stone-600">
-              挑片與提交挑片分開設定。
+              {singleAlbum
+                ? '這條連結是否開放挑片與送出，由上方張數決定。'
+                : '挑片與提交挑片分開設定。'}
             </p>
             <fieldset
               className="share-invite-permission-subset mt-3 min-w-0 rounded border border-stone-200 p-3"
@@ -1539,7 +1637,8 @@ function InviteCreateForm({
           </details>
         </fieldset>
 
-        {permissions.can_select || selectionPolicyPendingIds.size > 0 ? (
+        {(!singleAlbum && permissions.can_select) ||
+        selectionPolicyPendingIds.size > 0 ? (
           selectionPolicyAlbums.length === 0 ? (
             <p className="break-words rounded border border-stone-200 bg-stone-50 p-3 text-sm text-stone-700">
               選擇相簿後即可設定該相簿的挑片張數。

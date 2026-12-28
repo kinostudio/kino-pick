@@ -147,12 +147,6 @@ export function StudioShell({
   const notifications = workspaceId && (
     <OwnerDeliveryNotifications workspaceId={workspaceId} />
   );
-  const signOutButton = (
-    <button type="button" disabled={signingOut} onClick={onSignOut}>
-      <StudioIcon name="logout" width={16} height={16} />
-      {signingOut ? '登出中…' : '登出'}
-    </button>
-  );
 
   return (
     <AlbumHeaderSlots.Provider
@@ -265,7 +259,10 @@ export function StudioShell({
               <StudioIcon name="account" />
               <span>帳號</span>
             </a>
-            <div className="studio-signout">{signOutButton}</div>
+            <button type="button" disabled={signingOut} onClick={onSignOut}>
+              <StudioIcon name="logout" />
+              <span>{signingOut ? '登出中…' : '登出'}</span>
+            </button>
           </div>
         </aside>
         <div className="studio-content" inert={menuOpen}>

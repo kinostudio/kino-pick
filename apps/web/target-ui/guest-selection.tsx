@@ -1409,6 +1409,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                   <GallerySortSelect
                     value={gallerySort}
                     onChange={setGallerySort}
+                    hasMore={nextCursor !== null}
                   />
                   <PrototypeSegment
                     className="gallery-view-switch"
@@ -1565,6 +1566,8 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                     <>
                       <ul
                         ref={setMasonryList}
+                        data-multi={downloadSelectionMode || undefined}
+                        data-locked={roundStatus === 'submitted' || undefined}
                         className={
                           'guest-photo-grid ' +
                           (galleryView === 'masonry'
@@ -1599,7 +1602,16 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                             >
                               <button
                                 type="button"
-                                onClick={() => openLightbox(photo)}
+                                onClick={() =>
+                                  downloadSelectionMode
+                                    ? toggleDownloadSelection(photo.id)
+                                    : openLightbox(photo)
+                                }
+                                aria-pressed={
+                                  downloadSelectionMode
+                                    ? isDownloadSelected
+                                    : undefined
+                                }
                                 style={{
                                   aspectRatio:
                                     galleryView === 'list'
@@ -1609,7 +1621,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                                         : '4 / 3',
                                 }}
                                 className="guest-photo-preview w-full overflow-hidden bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-700"
-                                aria-label={`檢視大圖 ${photo.filename}`}
+                                aria-label={`${downloadSelectionMode ? '勾選下載' : '檢視大圖'} ${photo.filename}`}
                               >
                                 {photo.thumbnailUrl ? (
                                   <TrackedPhotoImage
@@ -1656,7 +1668,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                                   <span>攝影師推薦</span>
                                 )}
                               </span>
-                              {canSelect && (
+                              {canSelect && !downloadSelectionMode && (
                                 <label
                                   className="guest-pick-control"
                                   data-selected={isSelected}
@@ -1693,35 +1705,26 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                                     {photoDisplayName(photo.filename)}
                                   </span>
                                 </span>
-
-                                <div className="flex shrink-0 items-center gap-1.5">
-                                  {downloadSelectionMode && (
-                                    <label
-                                      className={`inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium ${
-                                        isDownloadSelected
-                                          ? 'border-emerald-700 bg-emerald-100 text-emerald-950'
-                                          : 'border-stone-300 bg-white text-stone-700'
-                                      }`}
-                                      title={
-                                        isDownloadSelected
-                                          ? '取消下載勾選'
-                                          : '勾選下載'
-                                      }
-                                    >
-                                      <input
-                                        type="checkbox"
-                                        checked={isDownloadSelected}
-                                        onChange={() =>
-                                          toggleDownloadSelection(photo.id)
-                                        }
-                                        aria-label={`選取下載 ${photo.filename}`}
-                                        className="h-4 w-4 rounded border-stone-300 accent-emerald-700"
-                                      />
-                                      <span>下載</span>
-                                    </label>
-                                  )}
-                                </div>
                               </div>
+                              {downloadSelectionMode && (
+                                <label className="guest-download-choice">
+                                  <input
+                                    type="checkbox"
+                                    checked={isDownloadSelected}
+                                    onChange={() =>
+                                      toggleDownloadSelection(photo.id)
+                                    }
+                                    aria-label={`選取下載 ${photo.filename}`}
+                                  />
+                                  <i aria-hidden="true">
+                                    <StudioIcon
+                                      name="check"
+                                      width={18}
+                                      height={18}
+                                    />
+                                  </i>
+                                </label>
+                              )}
                               <div className="guest-tile-controls">
                                 <GuestFeedbackControls
                                   photo={photo}
@@ -2060,10 +2063,10 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                         className="kino-photo-detail-tools guest-photo-tools"
                       >
                         <div className="kino-lightbox-panel-header">
-                          <div
+                          <PrototypeSegment
                             className="kino-lightbox-panel-tabs"
-                            role="group"
-                            aria-label="照片詳細分類"
+                            label="照片詳細分類"
+                            value={lightboxPanel ?? 'closed'}
                           >
                             {(['info', 'comments', 'versions'] as const).map(
                               (panel) => (
@@ -2085,7 +2088,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                                 </button>
                               ),
                             )}
-                          </div>
+                          </PrototypeSegment>
                           <button
                             type="button"
                             className="kino-lightbox-panel-close"
@@ -2405,6 +2408,10 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                             className="kino-photo-detail-thumbnail"
                             aria-label={`切換至第 ${index + 1} 張：${photo.filename}`}
                             title={`${index + 1}. ${photoDisplayName(photo.filename)}`}
+                            data-picked={
+                              (canSelect && selectedMap.has(photo.id)) ||
+                              undefined
+                            }
                             aria-current={
                               photo.id === activePhoto.id ? 'true' : undefined
                             }
@@ -2416,7 +2423,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                                 src={photo.thumbnailUrl}
                                 className="kino-photo-detail-thumbnail-image"
                                 alt=""
-                                loading="lazy"
+                                loading="eager"
                                 draggable={false}
                                 onContextMenu={(event) =>
                                   event.preventDefault()

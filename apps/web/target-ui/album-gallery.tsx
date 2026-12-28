@@ -1076,7 +1076,7 @@ export function AlbumGallery({
   ]);
 
   const refreshFirstPagePreservingPhoto = useCallback(
-    async (keepLoadedPages = false) => {
+    async (keepLoadedPages = false, refreshLoadedPages = false) => {
       const current = galleryRef.current;
       if (current.albumId !== albumId) return;
       const preservePhotoId = activePhotoIdRef.current;
@@ -1093,6 +1093,23 @@ export function AlbumGallery({
 
       try {
         const result = await fetchAlbumPhotos(albumId, null, controller.signal);
+        let photos = result.photos;
+        let nextCursor = result.nextCursor;
+        // Policy changes affect every loaded photo, not just the first page.
+        if (refreshLoadedPages) {
+          const seen = new Set<string>();
+          while (nextCursor !== null && photos.length < current.photos.length) {
+            if (seen.has(nextCursor)) throw new GalleryProtocolError();
+            seen.add(nextCursor);
+            const page = await fetchAlbumPhotos(
+              albumId,
+              nextCursor,
+              controller.signal,
+            );
+            photos = mergePhotos(photos, page.photos);
+            nextCursor = page.nextCursor;
+          }
+        }
         if (controller.signal.aborted || generation !== requestSequence.current)
           return;
         const latest = galleryRef.current;
@@ -1102,17 +1119,19 @@ export function AlbumGallery({
         commitGallery({
           albumId,
           photos: deduplicatePhotos([
-            ...result.photos,
-            ...(keepLoadedPages && latest.photos.length > 24
+            ...photos,
+            ...(keepLoadedPages &&
+            !refreshLoadedPages &&
+            latest.photos.length > 24
               ? latest.photos
               : preserve
                 ? [preserve]
                 : []),
           ]),
           nextCursor:
-            keepLoadedPages && latest.photos.length > 24
+            keepLoadedPages && !refreshLoadedPages && latest.photos.length > 24
               ? latest.nextCursor
-              : result.nextCursor,
+              : nextCursor,
           loading: false,
           loadingMore: false,
           error: null,
@@ -1436,8 +1455,11 @@ export function AlbumGallery({
   }, [pendingProcessing, lightboxOpen, refreshFirstPagePreservingPhoto]);
 
   useEffect(() => {
-    const refreshRecommendations = () => {
-      void refreshFirstPagePreservingPhoto(true);
+    const refreshRecommendations = (event: Event) => {
+      void refreshFirstPagePreservingPhoto(
+        true,
+        event instanceof CustomEvent && event.detail === 'policy',
+      );
     };
     window.addEventListener(
       'kino-pick:photographer-changed',
@@ -1742,7 +1764,11 @@ export function AlbumGallery({
             </PrototypeSegment>
           </div>
           <div className="owner-gallery-tools">
-            <GallerySortSelect value={gallerySort} onChange={setGallerySort} />
+            <GallerySortSelect
+              value={gallerySort}
+              onChange={setGallerySort}
+              hasMore={galleryForRender.nextCursor !== null}
+            />
             <PrototypeSegment
               className="gallery-view-switch"
               label="圖庫顯示方式"
@@ -1960,9 +1986,15 @@ export function AlbumGallery({
           (galleryForRender.nextCursor === null || !mayFindMore) &&
           galleryForRender.photos.length > 0 &&
           visiblePhotos.length === 0 && (
-            <p className="owner-gallery-review-status" role="status">
-              沒有符合篩選的照片。
-            </p>
+            <div className="owner-gallery-filter-empty">
+              <p role="status">
+                <strong>這裡還沒有照片</strong>
+              </p>
+              <p>換一個篩選條件看看。</p>
+              <button type="button" onClick={() => setPhotoFilter('all')}>
+                看全部照片
+              </button>
+            </div>
           )}
 
         {visiblePhotos.length > 0 && (
@@ -2087,7 +2119,7 @@ export function AlbumGallery({
                             }
                           />
                         </span>
-                        <span className="gallery-photo-filename block min-w-0 break-all px-2 py-2 text-sm font-medium group-hover:underline">
+                        <span className="gallery-photo-filename block min-w-0 break-all px-2 py-2 text-sm font-medium">
                           {displayFilename}
                         </span>
                       </button>
@@ -2150,9 +2182,14 @@ export function AlbumGallery({
                       )}
                     </div>
                   )}
-                  {review?.selected && (
+                  {review?.selected && galleryView !== 'list' && (
                     <span className="owner-photo-review-selected">
-                      <StudioIcon name="check" width={16} height={16} />
+                      <StudioIcon
+                        name="check"
+                        width={18}
+                        height={18}
+                        strokeWidth={3}
+                      />
                       <span className="sr-only">客戶已選</span>
                     </span>
                   )}
@@ -2174,7 +2211,8 @@ export function AlbumGallery({
                         }}
                       />
                     )}
-                  {(photo.isPinned ||
+                  {(galleryView === 'list' ||
+                    photo.isPinned ||
                     (galleryView === 'masonry' && (rating || label)) ||
                     photo.photographerRecommended ||
                     (review &&
@@ -2217,6 +2255,11 @@ export function AlbumGallery({
                       {review?.delivered && (
                         <span className="owner-photo-review-delivered">
                           成品<span className="sr-only">已交付</span>
+                        </span>
+                      )}
+                      {galleryView === 'list' && review?.selected && (
+                        <span className="owner-photo-selected-tag">
+                          客戶已選
                         </span>
                       )}
                     </div>
@@ -2463,10 +2506,10 @@ export function AlbumGallery({
                 }}
               >
                 <div className="kino-lightbox-panel-header">
-                  <div
+                  <PrototypeSegment
                     className="kino-lightbox-panel-tabs"
-                    role="group"
-                    aria-label="照片詳細分類"
+                    label="照片詳細分類"
+                    value={lightboxPanel ?? 'closed'}
                   >
                     {(['info', 'comments', 'versions'] as const).map(
                       (panel) => (
@@ -2488,7 +2531,7 @@ export function AlbumGallery({
                         </button>
                       ),
                     )}
-                  </div>
+                  </PrototypeSegment>
                   <button
                     type="button"
                     className="kino-lightbox-panel-close"
@@ -2503,15 +2546,6 @@ export function AlbumGallery({
                   data-photo-version-panel
                   className="kino-photo-detail-panels"
                 >
-                  {lightboxPanel === 'info' && (
-                    <LightboxPhotoFacts
-                      key={`${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
-                      filename={activePhoto.filename}
-                      width={activePhoto.width}
-                      height={activePhoto.height}
-                      url={`/api/v1/photos/${encodeURIComponent(activePhoto.id)}/versions/${encodeURIComponent(activePhoto.versionId)}/capture-metadata`}
-                    />
-                  )}
                   {uploadContext && (
                     <section
                       data-lightbox-panel="info"
@@ -2528,8 +2562,18 @@ export function AlbumGallery({
                         versionId={activePhoto.versionId}
                         toolbarTarget={photographerToolbar}
                         onPendingChange={onRecommendationPendingChange}
+                        onSaved={markSaved}
                       />
                     </section>
+                  )}
+                  {lightboxPanel === 'info' && (
+                    <LightboxPhotoFacts
+                      key={`${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
+                      filename={activePhoto.filename}
+                      width={activePhoto.width}
+                      height={activePhoto.height}
+                      url={`/api/v1/photos/${encodeURIComponent(activePhoto.id)}/versions/${encodeURIComponent(activePhoto.versionId)}/capture-metadata`}
+                    />
                   )}
                   <section
                     data-lightbox-panel="info"
@@ -2925,6 +2969,9 @@ export function AlbumGallery({
                     type="button"
                     aria-label={`切換至第 ${index + 1} 張：${photo.filename}`}
                     title={`${index + 1}. ${photoDisplayName(photo.filename)}`}
+                    data-picked={
+                      reviewSummary?.photos[photo.id]?.selected || undefined
+                    }
                     aria-current={
                       photo.id === activePhoto.id ? 'true' : undefined
                     }
@@ -2947,7 +2994,7 @@ export function AlbumGallery({
                         versionId={photo.versionId}
                         src={photo.thumbnailUrl ?? undefined}
                         alt=""
-                        loading="lazy"
+                        loading="eager"
                         decoding="async"
                         className="kino-photo-detail-thumbnail-image"
                       />

@@ -13,6 +13,7 @@ export function PrototypeSegment({
   value: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const positioned = useRef(false);
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node) return;
@@ -20,12 +21,24 @@ export function PrototypeSegment({
       const selected = node.querySelector<HTMLElement>(
         'button[aria-pressed=true]',
       );
-      if (!selected) return;
+      if (!selected || !node.offsetWidth) {
+        node.style.setProperty('--pill-visible', '0');
+        positioned.current = false;
+        return;
+      }
+      const firstPosition = !positioned.current;
+      if (firstPosition) node.classList.add('pill-jump');
       const bounds = node.getBoundingClientRect();
       const item = selected.getBoundingClientRect();
       node.style.setProperty('--pill-x', item.left - bounds.left + 'px');
       node.style.setProperty('--pill-width', item.width + 'px');
       node.style.setProperty('--pill-visible', '1');
+      if (firstPosition) {
+        // Match the prototype: no travel from the left on first placement.
+        void node.offsetWidth;
+        node.classList.remove('pill-jump');
+        positioned.current = true;
+      }
     };
     move();
     const observer = new ResizeObserver(move);

@@ -60,9 +60,10 @@ const mf = new Miniflare(
 try {
   const db = await mf.getD1Database('DB', 'app'),
     storage = await mf.getR2Bucket('PRIMARY_STORAGE', 'app');
-  for (const name of (await readdir('migrations'))
+  const migrationNames = (await readdir('migrations'))
     .filter((x) => /^\d{4}.*\.sql$/.test(x))
-    .sort())
+    .sort();
+  for (const name of migrationNames)
     await applyMigration(db, await readFile('migrations/' + name, 'utf8'));
   await db
     .prepare(
@@ -94,6 +95,113 @@ try {
     fixtureOnly: true,
   });
   console.log('Invite creation synthetic fixture ready');
+  // Use the same-album fixture twice: the new link must not grant changes to the other.
+  const api = (path, method, headers, body) =>
+    app.fetch(
+      new Request(base + path, {
+        method,
+        headers: {
+          Origin: base,
+          'Content-Type': 'application/json',
+          ...headers,
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
+    );
+  for (const enabled of [false, true]) {
+    const permissions = Object.fromEntries(
+      [
+        'view',
+        'download_preview',
+        'download_original',
+        'select',
+        'rate',
+        'favorite',
+        'tag',
+        'annotate',
+        'comment',
+        'submit',
+        'view_own_history',
+        'compare_versions',
+      ].map((x) => [
+        'can_' + x,
+        x === 'view' || (enabled && (x === 'select' || x === 'submit')),
+      ]),
+    );
+    const pickRange = enabled
+      ? { minimum: 2, maximum: 3 }
+      : { minimum: 0, maximum: 0 };
+    const grant = await api(
+      '/api/v1/projects/' + fixture.projectId + '/invites',
+      'POST',
+      { Cookie: cookie },
+      {
+        requestId: randomUUID(),
+        albumIds: [fixture.albumId],
+        permissions,
+        pickRange,
+        accessMode: 'link_only',
+        maxUses: null,
+        expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      },
+    );
+    const issued = await grant.json();
+    assert.equal(grant.status, 200, JSON.stringify(issued.error));
+    const exchange = await api(
+      '/api/guest/exchange',
+      'POST',
+      { 'CF-Connecting-IP': enabled ? '198.51.100.248' : '198.51.100.249' },
+      {
+        requestId: randomUUID(),
+        token: issued.token,
+        displayName: 'Private fixture',
+      },
+    );
+    assert.equal(exchange.status, 200);
+    const guestCookie = exchange.headers
+      .getSetCookie()
+      .find((x) => x.startsWith('kino_guest='))
+      ?.split(';')[0];
+    assert.ok(guestCookie);
+    const guest = { Cookie: guestCookie };
+    const selection = '/api/guest/albums/' + fixture.albumId + '/selection';
+    const read = await api(selection, 'GET', guest);
+    const readBody = await read.json();
+    const written = await api(
+      '/api/guest/albums/' +
+        fixture.albumId +
+        '/photos/' +
+        fixture.photoId +
+        '/selection',
+      'PUT',
+      guest,
+      { requestId: randomUUID(), selected: true, versionId: fixture.versionId },
+    );
+    if (enabled) {
+      assert.equal(read.status, 200);
+      const policy = readBody.selectionPolicy;
+      assert.equal(policy.source, 'invite');
+      assert.equal(policy.minimum, 2);
+      assert.equal(policy.maximum, 3);
+      assert.equal(written.ok, true);
+      const selectionState = await (await api(selection, 'GET', guest)).json();
+      assert.equal(selectionState.selectedCount, 1);
+      const sub = await api(selection + '/submit', 'POST', guest, {
+        requestId: randomUUID(),
+        expectedRoundNo: selectionState.roundNo,
+        expectedRevision: selectionState.selectionRevision,
+      });
+      assert.equal((await sub.json()).error?.code, 'SELECTION_MINIMUM_NOT_MET');
+    } else {
+      assert.equal(read.status, 401);
+      assert.equal(readBody.error.code, 'GUEST_ACCESS_REQUIRED');
+      assert.equal(written.status, 401);
+      assert.equal((await written.json()).error.code, 'GUEST_ACCESS_REQUIRED');
+    }
+  }
+  console.log(
+    'Passed real guest 0/0 read/write denial and positive invite policy/minimum.',
+  );
   await runInviteCreateUiChecks({
     worker: app,
     verifyDraftActivation: true,
@@ -113,7 +221,9 @@ try {
     JSON.stringify({
       status: 'passed_isolated_invite_creation_modal',
       runner: 'runInviteCreateUiChecks',
-      schemaMigrations: 57,
+      schemaMigrations: migrationNames.length,
+      pickRange:
+        '0/0 denies guest selection; positive range enforced by API and D1',
       scope: 'fresh ephemeral D1/R2 only',
       realOAuth: false,
       remoteProvider: false,

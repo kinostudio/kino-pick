@@ -127,15 +127,16 @@ export class D1GalleryRepository {
       "CASE metadata.label_state WHEN 'set' THEN metadata.label_value WHEN 'clear' THEN NULL " +
       "ELSE CASE WHEN json_extract(metadata.imported_metadata_json,'$.label.status')='value' " +
       "THEN json_extract(metadata.imported_metadata_json,'$.label.value') END END";
+    // The owner sees their recommendation even without a public-facing
+    // recommendation policy. Only guest badge projection gates on visibility.
     const recommendedExpression =
-      'COALESCE((SELECT CASE WHEN policy.visible=1 AND (' +
-      "COALESCE(metadata.decision,'inherit')='recommend' OR " +
-      "(COALESCE(metadata.decision,'inherit')='inherit' AND (" +
+      "CASE metadata.decision WHEN 'recommend' THEN 1 WHEN 'exclude' THEN 0 " +
+      'ELSE COALESCE((SELECT CASE WHEN ' +
       `(policy.min_rating IS NOT NULL AND (${ratingExpression})>=policy.min_rating) OR ` +
       `EXISTS(SELECT 1 FROM json_each(policy.allowed_labels_json) allowed WHERE allowed.value=(${labelExpression}))` +
-      '))) THEN 1 ELSE 0 END ' +
+      ' THEN 1 ELSE 0 END ' +
       'FROM album_photographer_recommendation_policy policy ' +
-      'WHERE policy.album_id=p.album_id),0)';
+      'WHERE policy.album_id=p.album_id),0) END';
     let rows: D1Result<Record<string, unknown>>;
     try {
       rows = await this.db

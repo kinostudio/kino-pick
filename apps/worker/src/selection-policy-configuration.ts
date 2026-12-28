@@ -207,7 +207,7 @@ export class D1SelectionPolicyConfigurationRepository {
           'WHERE st.invite_id=r.invite_id AND st.guest_id=r.guest_id AND st.album_id=r.album_id)) ' +
           'FROM guest_selection_round_state r JOIN albums a ON a.id=r.album_id AND a.workspace_id=r.workspace_id AND a.project_id=r.project_id ' +
           'LEFT JOIN album_selection_policy_configurations ac ON ac.album_id=a.id ' +
-          "WHERE r.project_id=p.id AND r.status='open' AND COALESCE(ac.configuration,'inherit')='inherit'),0) AS maxOpenSelectedCount " +
+          "WHERE r.project_id=p.id AND r.status='open' AND NOT EXISTS(SELECT 1 FROM invite_creation_commands own WHERE own.invite_id=r.invite_id AND json_type(own.payload_json,'$.pickRange')='object') AND COALESCE(ac.configuration,'inherit')='inherit'),0) AS maxOpenSelectedCount " +
           'FROM owners o JOIN owner_sessions s ON s.userId=o.user_id AND s.id=? ' +
           "AND s.expiresAt>unixepoch('subsec')*1000 " +
           'JOIN workspaces w ON w.owner_user_id=o.user_id ' +
@@ -239,7 +239,7 @@ export class D1SelectionPolicyConfigurationRepository {
           'ep.album_revision AS albumRevision,ep.source,' +
           'COALESCE((SELECT MAX((SELECT count(*) FROM guest_selection_state st ' +
           'WHERE st.invite_id=r.invite_id AND st.guest_id=r.guest_id AND st.album_id=r.album_id)) ' +
-          "FROM guest_selection_round_state r WHERE r.album_id=a.id AND r.status='open'),0) AS maxOpenSelectedCount " +
+          "FROM guest_selection_round_state r WHERE r.album_id=a.id AND r.status='open' AND NOT EXISTS(SELECT 1 FROM invite_creation_commands own WHERE own.invite_id=r.invite_id AND json_type(own.payload_json,'$.pickRange')='object')),0) AS maxOpenSelectedCount " +
           'FROM owners o JOIN owner_sessions s ON s.userId=o.user_id AND s.id=? ' +
           "AND s.expiresAt>unixepoch('subsec')*1000 " +
           'JOIN workspaces w ON w.owner_user_id=o.user_id ' +

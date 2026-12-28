@@ -58,9 +58,8 @@
 }
 .studio-shell .studio-workspace-caret {
   flex: 0 0 auto;
-  color: var(--studio-muted);
+  color: inherit;
   font-size: 13px;
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .studio-shell .studio-workspace-caret svg {
   display: block;
@@ -124,6 +123,9 @@
 
 .studio-shell .studio-workspace-mark {
   flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  background: none;
   display: grid;
   place-items: center;
   color: var(--studio-ink);
@@ -136,6 +138,7 @@
 .studio-shell .studio-workspace-label b {
   overflow: hidden;
   font-size: 15px;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -148,10 +151,12 @@
   background: #0000000d;
 }
 .studio-shell .studio-sidebar nav > a,
-.studio-shell .studio-sidebar nav > .studio-nav-placeholder {
+.studio-shell .studio-sidebar nav > .studio-nav-placeholder,
+.studio-shell .studio-sidebar .studio-sidebar-footer > :is(a, button) {
   box-sizing: border-box;
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 12px;
   width: 100%;
   height: 44px;
@@ -159,13 +164,13 @@
   padding: 0 12px;
   border: 0;
   border-radius: 10px;
+  background: none;
   color: #434645;
+  font-size: 15px;
+  line-height: 1.6;
   text-align: left;
   white-space: nowrap;
   text-decoration: none;
-  transition:
-    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .studio-shell .studio-sidebar nav > .studio-nav-placeholder {
@@ -173,11 +178,7 @@
   color: #999999;
 }
 
-.studio-shell .studio-sidebar nav > a:hover {
-  background: #0000000d;
-  color: var(--studio-ink);
-}
-
+.studio-shell .studio-sidebar .studio-sidebar-footer > a[aria-current='page'],
 .studio-shell .studio-sidebar nav > a[aria-current='page'],
 .studio-shell
   .studio-sidebar
@@ -189,8 +190,17 @@
   box-shadow: 0 1px 2px #00000011;
 }
 
+.studio-shell .studio-sidebar nav > a:hover,
+.studio-shell
+  .studio-sidebar
+  .studio-sidebar-footer
+  > :is(a, button):hover:not(:disabled) {
+  background: #0000000d;
+}
+
 .studio-shell .studio-sidebar nav > a > svg,
-.studio-shell .studio-sidebar nav > .studio-nav-placeholder > svg {
+.studio-shell .studio-sidebar nav > .studio-nav-placeholder > svg,
+.studio-shell .studio-sidebar .studio-sidebar-footer > :is(a, button) > svg {
   display: block;
   flex: 0 0 20px;
   width: 20px;
@@ -206,7 +216,7 @@
   text-align: left;
   text-overflow: ellipsis;
   font-size: 15px;
-  line-height: 20px;
+  line-height: inherit;
 }
 
 .studio-shell .studio-sidebar-footer {
@@ -215,34 +225,9 @@
   border: 0;
   color: var(--studio-ink);
 }
-.studio-shell .studio-account-nav,
-.studio-shell .studio-signout button {
-  display: flex;
-  width: 100%;
-  min-height: 44px;
-  align-items: center;
-  gap: 12px;
-  padding: 0 12px;
-  border-radius: 10px;
-  font-size: 15px;
-  color: #434645;
-  text-decoration: none;
-}
-.studio-shell .studio-account-nav svg,
-.studio-shell .studio-signout button svg {
-  width: 20px;
-  height: 20px;
-  flex: none;
-}
-.studio-shell .studio-account-nav[aria-current='page'] {
-  background: #fff;
-  color: var(--studio-ink);
-  font-weight: 600;
-  box-shadow: 0 1px 2px #00000011;
-}
-.studio-shell .studio-account-nav:hover,
-.studio-shell .studio-signout button:hover:not(:disabled) {
-  background: #0000000d;
+.studio-shell .studio-sidebar :is(a, button, summary):focus-visible {
+  outline: 3px solid var(--studio-teal);
+  outline-offset: 2px;
 }
 .studio-sidebar-close,
 .studio-sidebar-backdrop {
@@ -322,7 +307,6 @@
     border-right: 1px solid var(--studio-line);
     border-bottom: 0;
     overflow-y: auto;
-    animation: studio-drawer-in 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .studio-shell .studio-sidebar:not(.is-open) {
     display: none;
@@ -360,7 +344,6 @@
     z-index: 50;
     background: #0e1a3399;
     touch-action: none;
-    animation: studio-backdrop-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .studio-shell .studio-menu {
     display: grid;
@@ -381,31 +364,5 @@
   .studio-shell .studio-topbar-actions > button {
     gap: 6px;
     padding: 8px 10px;
-  }
-}
-@keyframes studio-drawer-in {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-@keyframes studio-backdrop-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .studio-shell .studio-sidebar,
-  .studio-shell .studio-sidebar-backdrop {
-    animation: none;
-  }
-  .studio-shell .studio-sidebar nav > a,
-  .studio-shell .studio-workspace-caret {
-    transition: none;
   }
 }

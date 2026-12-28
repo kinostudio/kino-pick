@@ -56,10 +56,24 @@ export const invitePageSchema = z
   .strict();
 export type InviteSummary = z.infer<typeof inviteSummarySchema>;
 
+// Only the single-album share form submits this range. Omitted = legacy/inherited.
+export const invitePickRangeSchema = z
+  .object({
+    minimum: z.number().int().min(0).max(100000),
+    maximum: z.number().int().min(0).max(100000),
+  })
+  .strict()
+  .refine(
+    ({ minimum, maximum }) =>
+      (minimum === 0 && maximum === 0) || (minimum >= 1 && minimum <= maximum),
+    'Use 0/0 to disable selection, or provide a positive ordered range',
+  );
+
 export const createInviteSchema = z
   .object({
     requestId: z.uuid(),
     albumIds: z.array(z.uuid()).min(1).max(24),
+    pickRange: invitePickRangeSchema.optional(),
     accessMode: z.enum(['link_only', 'generated_password', 'custom_password']),
     password: z.string().max(256).optional(),
     permissions: guestPermissionsSchema,
@@ -69,6 +83,18 @@ export const createInviteSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
+    if (
+      value.pickRange !== undefined &&
+      (value.albumIds.length !== 1 ||
+        value.permissions.can_select !== value.pickRange.maximum > 0 ||
+        value.permissions.can_submit !== value.pickRange.maximum > 0)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['pickRange'],
+        message: 'Range and selection permissions disagree',
+      });
+    }
     if (new Set(value.albumIds).size !== value.albumIds.length)
       ctx.addIssue({
         code: 'custom',

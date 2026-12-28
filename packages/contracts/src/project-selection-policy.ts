@@ -27,12 +27,28 @@ export const effectiveSelectionPolicySchema = z
     { message: 'Source must have a matching persisted epoch' },
   );
 
-export const guestEffectiveSelectionPolicySchema =
-  effectiveSelectionPolicySchema
-    .safeExtend({ revision: epoch })
-    .refine((value) => value.revision === value.albumRevision, {
-      message: 'Legacy revision must equal album epoch',
-    });
+const inheritedGuestPolicySchema = effectiveSelectionPolicySchema
+  .safeExtend({ revision: epoch })
+  .refine((value) => value.revision === value.albumRevision, {
+    message: 'Legacy revision must equal album epoch',
+  });
+
+// A per-link range is immutable and does not borrow album/project revision numbers.
+export const guestEffectiveSelectionPolicySchema = z.union([
+  inheritedGuestPolicySchema,
+  z
+    .object({
+      ...bounds,
+      maximum: count,
+      mode: z.literal('private'),
+      source: z.literal('invite'),
+      revision: z.literal(0),
+      projectRevision: z.literal(0),
+      albumRevision: z.literal(0),
+    })
+    .strict()
+    .refine(coherent, boundsError),
+]);
 
 export const projectSelectionConfigurationSchema = z
   .object({

@@ -62,6 +62,7 @@ function usePhotographerResource<T>(
   url: string,
   schema: z.ZodType<T>,
   onPendingChange?: (pending: boolean) => void,
+  onSaved?: (value: T) => void,
 ) {
   const [state, setState] = useState<T | null>(null);
   const [preview, setPreview] = useState<T | null>(null);
@@ -168,6 +169,7 @@ function usePhotographerResource<T>(
       if (!mounted.current) return;
       setUncertain(false);
       setState(parsed);
+      onSaved?.(parsed);
       // Dispatch while this resource still owns the intent so it doesn't re-read itself.
       window.dispatchEvent(
         new CustomEvent('kino-pick:photographer-changed', {
@@ -526,11 +528,15 @@ export function PhotographerPhotoEditor({
   photoId,
   versionId,
   onPendingChange,
+  onSaved,
   toolbarTarget,
 }: {
   photoId: string;
   versionId: string;
   onPendingChange: (pending: boolean) => void;
+  onSaved: (
+    photo: z.infer<typeof photographerPhotoRecommendationSchema>,
+  ) => void;
   toolbarTarget?: HTMLElement | null;
 }) {
   const endpoint = `/api/v1/photos/${encodeURIComponent(photoId)}/photographer-metadata`;
@@ -538,6 +544,7 @@ export function PhotographerPhotoEditor({
     `${endpoint}?versionId=${encodeURIComponent(versionId)}`,
     photographerPhotoRecommendationSchema,
     onPendingChange,
+    onSaved,
   );
   const photo = resource.preview ?? resource.state;
   const parse = (json: unknown) => {

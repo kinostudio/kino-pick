@@ -50,7 +50,9 @@ function Scene({ children }: { children: ReactNode }) {
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const [step, setStep] = useState(still ? 3 : 1);
   const [auto, setAuto] = useState(!still);
-  const [split, setSplit] = useState(42);
+  const [split, setSplit] = useState(() =>
+    window.innerWidth <= 820 ? 30 : 42,
+  );
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
@@ -153,6 +155,7 @@ function Scene({ children }: { children: ReactNode }) {
             onClick={() => {
               setAuto(false);
               setDragging(false);
+              setSplit(window.innerWidth <= 820 ? 30 : 42);
               setStep(index + 1);
             }}
           >

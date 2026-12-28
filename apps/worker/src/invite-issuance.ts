@@ -249,6 +249,7 @@ export class D1InviteIssuance {
           mask + (value.permissions[name] ? guestPermissionBit(name) : 0),
         0,
       ),
+      ...(value.pickRange === undefined ? {} : { pickRange: value.pickRange }),
       expiresAtMs: Date.parse(value.expiresAt),
       maxUses: value.maxUses,
       ...(value.clientLabel === undefined
@@ -294,6 +295,14 @@ export class D1InviteIssuance {
       config.GUEST_INVITE_ISSUANCE_ENABLED !== 'true'
     )
       throw new WorkspaceFailure('INVITE_ISSUANCE_DISABLED', 503);
+    if (
+      value.pickRange &&
+      value.pickRange.maximum > 0 &&
+      !(await this.env.DB.prepare(
+        "SELECT 1 FROM sqlite_schema WHERE type='view' AND name='invite_pick_bounds'",
+      ).first())
+    )
+      throw new WorkspaceFailure('SELECTION_LIMITS_UNAVAILABLE', 503);
     if (
       value.clientLabel !== undefined &&
       !(await this.env.DB.prepare(
