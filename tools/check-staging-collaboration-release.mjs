@@ -1363,7 +1363,7 @@ export async function validateLocalEvidence() {
     'PHOTOGRAPHER_PROOF_STATUS',
   );
   requireThat(
-    photographer.groups === 13 &&
+    photographer.groups === 14 &&
       photographer.migrations === EXPECTED_SCHEMA_VERSION,
     'PHOTOGRAPHER_PROOF_COUNTS',
   );
