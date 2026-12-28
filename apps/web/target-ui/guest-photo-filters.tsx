@@ -1,3 +1,4 @@
+import { PrototypeSegment } from './prototype-segment';
 export type PhotoFilter = 'all' | 'selected' | 'favorite' | 'recommended';
 
 const labels: Record<PhotoFilter, string> = {
@@ -25,7 +26,7 @@ export function GuestPhotoFilters({
   counts: Record<PhotoFilter, number | null>;
 }) {
   return (
-    <div className="guest-filters" role="group" aria-label="照片篩選">
+    <PrototypeSegment className="guest-filters" label="照片篩選" value={value}>
       {(Object.keys(labels) as PhotoFilter[]).map((filter) =>
         counts[filter] === null ? null : (
           <button
@@ -38,6 +39,6 @@ export function GuestPhotoFilters({
           </button>
         ),
       )}
-    </div>
+    </PrototypeSegment>
   );
 }

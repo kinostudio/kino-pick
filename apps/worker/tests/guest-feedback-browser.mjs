@@ -504,6 +504,10 @@ async function runRightsScenario({
       waitUntil: 'networkidle',
     });
     await expect(browserState.page.locator('.guest-hero-top h1')).toBeVisible();
+    // Prototype: the wall shows favorites; inline rating is in list and large views.
+    await browserState.page
+      .getByRole('button', { name: '圖片清單', exact: true })
+      .click();
     const photoList = browserState.page.getByRole('list', {
       name: '相簿照片列表',
     });
@@ -714,7 +718,7 @@ async function runRightsScenario({
       await expect(
         firstCard.getByRole('radio', { name: '4 星' }),
       ).toBeChecked();
-      await firstCard.getByRole('button', { name: '清除評分' }).click();
+      await firstCard.getByRole('radio', { name: '4 星' }).click();
       await expect(
         firstCard.getByRole('radio', { name: '4 星' }),
       ).not.toBeChecked();

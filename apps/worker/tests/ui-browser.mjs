@@ -371,7 +371,10 @@ export async function runWorkerUiBrowserChecks({
     await expect(
       page.getByRole('heading', { name: projectName, exact: true }),
     ).toBeVisible();
-    await expect(page.getByText('草稿 · 已釘選')).toBeVisible();
+    await expect(page.getByText('已釘選', { exact: true })).toBeVisible();
+    await expect(originalAlbum.getByText('草稿', { exact: true })).toHaveCount(
+      0,
+    );
 
     if (
       (await originalAlbum
@@ -387,8 +390,12 @@ export async function runWorkerUiBrowserChecks({
     await page.getByLabel('我確認封存此相簿').check();
     await page.getByRole('button', { name: '確認封存相簿' }).click();
     await expect(page.getByText('已封存 · 已釘選')).toBeVisible();
+    // A background short-link refresh must not restore the original album URL.
+    await page.waitForLoadState('networkidle');
+    await expect(page).toHaveURL(projectUrl);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(projectUrl);
     await expect(
       page.getByRole('heading', { name: projectName }),
     ).toBeVisible();
@@ -419,7 +426,7 @@ export async function runWorkerUiBrowserChecks({
       await expect(r2).toContainText('9 GB');
       await expect(oracle).toContainText('30 GB');
       await expect(oracle).toContainText('155.8 GB');
-      const quota = page.getByLabel('Oracle 容量上限（GB，可調整）');
+      const quota = page.getByLabel('Oracle 容量上限', { exact: true });
       await quota.fill('42');
       capacityGate = new Promise((resolve) => {
         releaseCapacityRefresh = resolve;

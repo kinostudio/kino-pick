@@ -9,6 +9,7 @@ import {
 import { createPortal } from 'react-dom';
 
 import { StudioIcon } from './studio-icons';
+import { preserveLightboxNavigationFocus } from './lightbox-navigation-focus';
 
 const scales = [1, 3];
 
@@ -75,6 +76,42 @@ export function PhotoZoom({
   }
   const levelRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const dialog = scrollRef.current?.closest<HTMLElement>(
+      '.kino-redesign-lightbox',
+    );
+    if (dialog) return preserveLightboxNavigationFocus(dialog);
+  }, []);
+  // Idle chrome only fades; controls, focus, and layout stay mounted while changing photos.
+  useEffect(() => {
+    const dialog = scrollRef.current?.closest<HTMLElement>(
+      '.kino-redesign-lightbox',
+    );
+    if (!dialog || !window.matchMedia('(hover: hover)').matches) return;
+    let timer: number;
+    const wake = () => {
+      dialog.removeAttribute('data-chrome-idle');
+      window.clearTimeout(timer);
+      timer = window.setTimeout(
+        () => dialog.setAttribute('data-chrome-idle', ''),
+        3000,
+      );
+    };
+    const events = [
+      'pointermove',
+      'pointerdown',
+      'keydown',
+      'focusin',
+    ] as const;
+    for (const event of events)
+      dialog.addEventListener(event, wake, { passive: true });
+    wake();
+    return () => {
+      for (const event of events) dialog.removeEventListener(event, wake);
+      window.clearTimeout(timer);
+      dialog.removeAttribute('data-chrome-idle');
+    };
+  }, []);
   const imageRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<{
     x: number;

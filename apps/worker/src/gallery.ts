@@ -92,7 +92,7 @@ export class D1GalleryRepository {
         ? ',COALESCE(pin.is_pinned,0) AS isPinned,COALESCE(pin.revision,0) AS pinRevision'
         : '';
       const recommendation = includeRecommendation
-        ? `,${recommendedExpression} AS photographerRecommended`
+        ? `,${recommendedExpression} AS photographerRecommended,(${ratingExpression}) AS photographerRating,(${labelExpression}) AS photographerLabel`
         : '';
       const pinJoin = includePins
         ? 'LEFT JOIN photo_pin_states pin ON pin.photo_id=p.id AND pin.workspace_id=p.workspace_id AND pin.project_id=p.project_id AND pin.album_id=p.album_id'
@@ -103,6 +103,7 @@ export class D1GalleryRepository {
       JOIN owner_sessions s ON s.userId=o.user_id AND s.id=? AND s.expiresAt>unixepoch('subsec')*1000
       JOIN albums al ON al.id=p.album_id JOIN projects pr ON pr.id=p.project_id
       LEFT JOIN image_processing_jobs j ON j.id=original.id ${pinJoin}
+      ${includeRecommendation ? 'LEFT JOIN photographer_photo_metadata metadata ON metadata.photo_id=p.id AND metadata.version_id=head.version_id AND metadata.album_id=p.album_id' : ''}
       WHERE p.workspace_id=? AND p.album_id=? AND w.owner_user_id=? AND al.state NOT IN('deleting','deleted') AND pr.status NOT IN('deleting','deleted')
         AND (? IS NULL OR ${pinValue}<? OR (${pinValue}=? AND (p.created_at,p.id)<(?,?)))
       ORDER BY ${pinOrder}p.created_at DESC,p.id DESC LIMIT 25`;
@@ -134,8 +135,6 @@ export class D1GalleryRepository {
       `EXISTS(SELECT 1 FROM json_each(policy.allowed_labels_json) allowed WHERE allowed.value=(${labelExpression}))` +
       '))) THEN 1 ELSE 0 END ' +
       'FROM album_photographer_recommendation_policy policy ' +
-      'LEFT JOIN photographer_photo_metadata metadata ON metadata.photo_id=p.id ' +
-      'AND metadata.version_id=head.version_id AND metadata.album_id=p.album_id ' +
       'WHERE policy.album_id=p.album_id),0)';
     let rows: D1Result<Record<string, unknown>>;
     try {

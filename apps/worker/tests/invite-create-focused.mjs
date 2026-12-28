@@ -14,6 +14,7 @@ const base = 'http://127.0.0.1:8798',
 const secret = 'invite-create-isolated-secret-at-least-forty-characters';
 const bindings = {
   APP_ENV: 'local',
+  ALBUM_ACTIVATION_ENABLED: 'true',
   APP_URL: base,
   REGISTRATION_MODE: 'closed',
   STORAGE_AUTODELETE_ENABLED: 'false',
@@ -95,6 +96,7 @@ try {
   console.log('Invite creation synthetic fixture ready');
   await runInviteCreateUiChecks({
     worker: app,
+    verifyDraftActivation: true,
     disabledWorker: await mf.getWorker('disabled'),
     base,
     ownerCookie: cookie.slice('kino-owner.session_token='.length),

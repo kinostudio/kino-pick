@@ -17,7 +17,7 @@ import './sidebar-stability.css';
 const workspaceNavItems = [
   { icon: 'projects', label: '專案', suffix: '', section: null },
   {
-    icon: 'invites',
+    icon: 'link',
     label: '分享連結',
     suffix: '/invites',
     section: 'invites',
@@ -165,7 +165,7 @@ export function StudioShell({
             <a href={workspaceRoot ?? '/dashboard?all=1'} title={workspaceName}>
               {workspaceName ?? '工作空間'}
             </a>
-            <span>/</span>
+            <StudioIcon name="chevronRight" width={16} height={16} />
             <span>
               {window.location.pathname === '/dashboard/account'
                 ? '帳號'

@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 
-const narrowQuery = '(max-width: 720px)';
+const narrowQuery = '(max-width: 860px)';
 function subscribe(callback: () => void) {
   const media = window.matchMedia(narrowQuery);
   media.addEventListener('change', callback);

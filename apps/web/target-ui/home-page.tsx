@@ -184,20 +184,19 @@ function HomeAlbumDemo() {
   const setSelected = dense ? setDenseSelected : setNormalSelected;
   const [submitted, setSubmitted] = useState(false);
   const [limitError, setLimitError] = useState(false);
+  const [lastPicked, setLastPicked] = useState<string | null>(null);
   const photos = dense ? denseDemo : normalDemo;
   return (
     <section className="home-album-demo" aria-label="挑片互動示範">
       <header>
-        <div>
-          <h2>進到相簿，照片就在眼前</h2>
-          <p>互動示範 · 原型繪製的照片，不會傳送任何挑片資料。</p>
-        </div>
+        <h2>進到相簿，照片就在眼前</h2>
         <button
           type="button"
           className="home-demo-secondary"
           aria-pressed={dense}
           onClick={() => {
             setDense(!dense);
+            setLastPicked(null);
             setSubmitted(false);
             setLimitError(false);
           }}
@@ -213,9 +212,11 @@ function HomeAlbumDemo() {
               key={photo.file}
               aria-label={'示範照片 ' + (index + 1)}
               aria-pressed={selected.has(index)}
+              data-just-picked={lastPicked === photo.file || undefined}
               onClick={() => {
                 setSubmitted(false);
                 setLimitError(false);
+                setLastPicked(selected.has(index) ? null : photo.file);
                 setSelected((old) => {
                   const next = new Set(old);
                   if (next.has(index)) next.delete(index);
@@ -235,9 +236,18 @@ function HomeAlbumDemo() {
                 loading="lazy"
                 decoding="async"
               />
-              <span className="home-demo-check" aria-hidden="true">
-                ✓
-              </span>
+              {lastPicked === photo.file && selected.has(index) && (
+                <svg
+                  className="home-pick-ring"
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <path d={ringPath(index)} />
+                  <path d={ringPath(index)} />
+                </svg>
+              )}
+              <span className="home-demo-check" aria-hidden="true" />
             </button>
           ))}
         </div>
@@ -284,7 +294,10 @@ export function HomePage({
   const [error, setError] = useState('');
   return (
     <main className="home-page">
-      <section className="home-hero">
+      <section
+        className="home-hero"
+        data-notice={!!(notice || notFound) || undefined}
+      >
         <header>
           <p>
             <KinoLogo className="home-logo" /> Kino Pick

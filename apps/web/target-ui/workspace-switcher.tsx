@@ -70,13 +70,13 @@ export function WorkspaceSwitcher({
     >
       <summary className="studio-workspace-label" aria-label="切換工作空間">
         <div className="studio-workspace-mark">
-          <StudioIcon name="projects" />
+          <StudioIcon name="camera" />
         </div>
         <span>
           <b title={workspaceName}>{workspaceName ?? '工作空間'}</b>
         </span>
         <span className="studio-workspace-caret" aria-hidden="true">
-          ▾
+          <StudioIcon name="chevronDown" />
         </span>
       </summary>
       <div className="studio-workspace-menu">

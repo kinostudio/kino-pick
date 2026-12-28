@@ -33,6 +33,13 @@ export type StudioIconName =
   | 'restore'
   | 'trash'
   | 'album'
+  | 'wall'
+  | 'big'
+  | 'more'
+  | 'chevronRight'
+  | 'pin'
+  | 'camera'
+  | 'link'
   | 'lock';
 
 export function StudioIcon({
@@ -46,29 +53,27 @@ export function StudioIcon({
       break;
     case 'heart':
       shape = (
-        <path d="M12 20S3 14.5 3 8.5C3 3.5 9 2 12 6c3-4 9-2.5 9 2.5C21 14.5 12 20 12 20Z" />
+        <path d="M12 20C5 15.500 3.500 12 3.500 9A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 8.500 2c0 3-1.500 6.500-8.500 11z" />
       );
       break;
     case 'qr':
       shape = (
-        <>
-          <path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h-3zM21 14v7h-3M12 3v9H3M12 16v5" />
-        </>
+        <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2" />
       );
       break;
     case 'star':
       shape = (
-        <path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1.1 6.2-5.7-3-5.7 3 1.1-6.2L3.2 9.6l6.3-.9Z" />
+        <path d="M12 4l2.5 5.2 5.5.7-4 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4-3.9 5.5-.7z" />
       );
       break;
     case 'comment':
-      shape = <path d="M4 4h16v12H9l-5 4V4Z" />;
+      shape = <path d="M4 5h16v11H11l-5 4v-4H4z" />;
       break;
     case 'info':
       shape = (
         <>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 11v6M12 7v1" />
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 11v5M12 7.6v.1" />
         </>
       );
       break;
@@ -81,14 +86,7 @@ export function StudioIcon({
       );
       break;
     case 'list':
-      shape = (
-        <>
-          <path d="M8 6h13M8 12h13M8 18h13" />
-          <circle cx="3" cy="6" r=".5" />
-          <circle cx="3" cy="12" r=".5" />
-          <circle cx="3" cy="18" r=".5" />
-        </>
-      );
+      shape = <path d="M4 5h4v4H4zM4 15h4v4H4zM12 7h8M12 17h8" />;
       break;
     case 'refresh':
       shape = (
@@ -114,14 +112,7 @@ export function StudioIcon({
       );
       break;
     case 'projects':
-      shape = (
-        <>
-          <rect x="3" y="4" width="8" height="7" rx="1" />
-          <rect x="13" y="4" width="8" height="7" rx="1" />
-          <rect x="3" y="13" width="8" height="7" rx="1" />
-          <rect x="13" y="13" width="8" height="7" rx="1" />
-        </>
-      );
+      shape = <path d="M3 6h7l2 3h9v10H3z" />;
       break;
     case 'invites':
       shape = (
@@ -134,7 +125,7 @@ export function StudioIcon({
     case 'history':
       shape = (
         <>
-          <circle cx="12" cy="12" r="9" />
+          <circle cx="12" cy="12" r="8.5" />
           <path d="M12 7v5l3.5 2" />
         </>
       );
@@ -142,50 +133,36 @@ export function StudioIcon({
     case 'settings':
       shape = (
         <>
-          <path d="M10 2h4l.5 2.5 1.5.6 2.1-1.4 2.8 2.8-1.4 2.1.6 1.4L22 10v4l-2.5.5-.6 1.5 1.4 2.1-2.8 2.8-2.1-1.4-1.4.6L14 22h-4l-.5-2.5-1.5-.6-2.1 1.4-2.8-2.8 1.4-2.1-.6-1.4L2 14v-4l2.5-.5.6-1.5-1.4-2.1 2.8-2.8 2.1 1.4 1.4-.6Z" />
-          <circle cx="12" cy="12" r="3" />
+          <path d="M4 8h9M19 8h1M4 16h1M11 16h9" />
+          <circle cx="16" cy="8" r="3" />
+          <circle cx="8" cy="16" r="3" />
         </>
       );
       break;
     case 'account':
       shape = (
         <>
-          <circle cx="12" cy="8" r="3.5" />
-          <path d="M4.5 21c.7-4 3.2-6 7.5-6s6.8 2 7.5 6" />
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 20c1-4 4-6 8-6s7 2 8 6" />
         </>
       );
       break;
     case 'menu':
-      shape = <path d="M4 6h16M4 12h16M4 18h16" />;
+      shape = <path d="M4 7h16M4 12h16M4 17h16" />;
       break;
     case 'share':
       shape = (
-        <>
-          <circle cx="18" cy="5" r="2.5" />
-          <circle cx="6" cy="12" r="2.5" />
-          <circle cx="18" cy="19" r="2.5" />
-          <path d="m8.2 10.8 7.6-4.5m-7.6 7 7.6 4.5" />
-        </>
+        <path d="M15 5.500a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M4 12a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M15 18.500a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M8.700 10.800l6.600-4M8.700 13.200l6.600 4" />
       );
       break;
     case 'upload':
-      shape = (
-        <>
-          <path d="M12 16V4m-5 5 5-5 5 5" />
-          <path d="M5 15v5h14v-5" />
-        </>
-      );
+      shape = <path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4" />;
       break;
     case 'download':
-      shape = (
-        <>
-          <path d="M12 4v12m-5-5 5 5 5-5" />
-          <path d="M5 18v3h14v-3" />
-        </>
-      );
+      shape = <path d="M12 4v12M7 11l5 5 5-5M4 20h16" />;
       break;
     case 'check':
-      shape = <path d="m4 12 5 5L20 6" />;
+      shape = <path d="M5 12.5l4.5 4.5L19 7.5" />;
       break;
     case 'image':
       shape = (
@@ -197,10 +174,10 @@ export function StudioIcon({
       );
       break;
     case 'chevronDown':
-      shape = <path d="m6 9 6 6 6-6" />;
+      shape = <path d="M5 9l7 7 7-7" />;
       break;
     case 'close':
-      shape = <path d="m6 6 12 12M18 6 6 18" />;
+      shape = <path d="M6 6l12 12M18 6L6 18" />;
       break;
     case 'logout':
       shape = (
@@ -211,12 +188,7 @@ export function StudioIcon({
       );
       break;
     case 'bell':
-      shape = (
-        <>
-          <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-          <path d="M10 21h4" />
-        </>
-      );
+      shape = <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4" />;
       break;
     case 'edit':
       shape = (
@@ -244,14 +216,7 @@ export function StudioIcon({
       );
       break;
     case 'trash':
-      shape = (
-        <>
-          <path d="M4 7h16" />
-          <path d="M9 7V4h6v3" />
-          <path d="M6 7l1 13h10l1-13" />
-          <path d="M10 11v6M14 11v6" />
-        </>
-      );
+      shape = <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />;
       break;
     case 'album':
       shape = (
@@ -278,6 +243,34 @@ export function StudioIcon({
         </>
       );
       break;
+    case 'wall':
+      shape = <path d="M4 4h7v10H4zM4 17h7v3H4zM14 4h6v4h-6zM14 11h6v9h-6z" />;
+      break;
+    case 'big':
+      shape = <path d="M4 5h16v14H4z" />;
+      break;
+    case 'more':
+      shape = <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3.4" />;
+      break;
+    case 'chevronRight':
+      shape = <path d="M9 5l7 7-7 7" />;
+      break;
+    case 'pin':
+      shape = <path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6" />;
+      break;
+    case 'camera':
+      shape = (
+        <>
+          <path d="M3 7h5l2-3h4l2 3h5v13H3z" />
+          <circle cx="12" cy="13" r="4" />
+        </>
+      );
+      break;
+    case 'link':
+      shape = (
+        <path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1" />
+      );
+      break;
   }
 
   return (
@@ -287,7 +280,7 @@ export function StudioIcon({
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.4"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       {...props}

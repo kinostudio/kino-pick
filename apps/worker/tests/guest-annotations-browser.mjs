@@ -1160,9 +1160,7 @@ export async function runGuestAnnotationsBrowserChecks({
             selectedBounds.top >= railBounds.top - 1 &&
             selectedBounds.top < railBounds.bottom &&
             selectedBounds.bottom > railBounds.top,
-          selectedBorder: selected
-            ? getComputedStyle(selected).borderTopColor
-            : null,
+          selectedRing: selected ? getComputedStyle(selected).boxShadow : null,
         };
       });
 
@@ -1218,7 +1216,11 @@ export async function runGuestAnnotationsBrowserChecks({
       .toBe(true);
     const desktopRail = await inspectRail();
     assertRailLayout(desktopRail, 'desktop default filmstrip');
-    assert.equal(desktopRail.selectedBorder, 'rgb(255, 214, 92)');
+    assert.equal(desktopRail.rail.height, 66);
+    assert.equal(
+      desktopRail.selectedRing,
+      'rgb(255, 255, 255) 0px 0px 0px 2px',
+    );
     await thumbnailRail.hover({ position: { x: 20, y: 10 } });
     await dialog.locator('.kino-photo-detail-header').hover();
     const afterHover = await inspectRail();

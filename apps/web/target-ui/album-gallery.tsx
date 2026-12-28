@@ -1,4 +1,6 @@
 'use client';
+import { galleryMarkFields } from '../../../packages/contracts/src/gallery';
+import { PrototypeSegment } from './prototype-segment';
 import {
   currentPhotoId,
   ownerAlbumPath,
@@ -32,6 +34,9 @@ import { photoDisplayName } from './photo-filename';
 import {
   PhotographerRecommendationPolicy,
   PhotographerPhotoEditor,
+  GalleryMarkControls,
+  GalleryMarkSave,
+  type GalleryMarkChange,
 } from './photographer-recommendations';
 import './photo-detail.css';
 import './album-gallery-view.css';
@@ -105,6 +110,7 @@ const galleryPhotoSchema = z
     linkId: z.number().int().positive().safe().optional(),
     versionId: z.string().min(1),
     filename: z.string().min(1),
+    ...galleryMarkFields,
     photographerRecommended: z.boolean().optional(),
     isPinned: z.boolean().optional(),
     pinRevision: z.number().int().safe().min(0).optional(),
@@ -508,6 +514,7 @@ export function AlbumGallery({
   };
 }) {
   // ZIP downloads: an explicit pick mode adds a tick box to ready photos.
+  const ownerMoreRef = useRef<HTMLDetailsElement>(null);
   const [pickMode, setPickMode] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const loadAllForQuality = useCallback(
@@ -526,6 +533,10 @@ export function AlbumGallery({
     },
     [albumId],
   );
+  const [galleryMark, setGalleryMark] = useState<GalleryMarkChange | null>(
+    null,
+  );
+  const [galleryMarkError, setGalleryMarkError] = useState('');
   const [recommendationPending, setRecommendationPending] = useState(false);
   const recommendationPendingRef = useRef(false);
   const onRecommendationPendingChange = useCallback((pending: boolean) => {
@@ -624,7 +635,7 @@ export function AlbumGallery({
     );
     setGalleryView(view);
   };
-  useMasonryGrid(masonryList, galleryView === 'masonry');
+  useMasonryGrid(masonryList, galleryView === 'masonry', 290);
   const galleryRef = useRef(gallery);
   const galleryForRender = useMemo(
     () =>
@@ -785,7 +796,9 @@ export function AlbumGallery({
   const photoToolsId = instanceId + '-photo-tools';
   const [lightboxPanel, setLightboxPanel] = useState<
     'info' | 'comments' | 'versions' | null
-  >(null);
+  >(() =>
+    typeof window !== 'undefined' && window.innerWidth > 1100 ? 'info' : null,
+  );
   const photoToolsOpen = lightboxPanel !== null;
   const [markerAnnotations, setMarkerAnnotations] =
     useState<OwnerMarkerAnnotations | null>(null);
@@ -831,6 +844,38 @@ export function AlbumGallery({
     }
   }
 
+  const markSaved = useCallback(
+    (photo: {
+      photoId: string;
+      versionId: string;
+      rating: { effective: number | null };
+      label: { effective: GalleryPhoto['photographerLabel'] };
+      decision: { recommended: boolean };
+    }) => {
+      const current = galleryRef.current;
+      const next = {
+        ...current,
+        photos: current.photos.map((p) =>
+          p.id === photo.photoId && p.versionId === photo.versionId
+            ? {
+                ...p,
+                photographerRating: photo.rating.effective,
+                photographerLabel: photo.label.effective,
+                photographerRecommended: photo.decision.recommended,
+              }
+            : p,
+        ),
+      };
+      galleryRef.current = next;
+      setGallery(next);
+      setGalleryMark(null);
+    },
+    [],
+  );
+  const markFailed = useCallback((message: string) => {
+    setGalleryMarkError(message);
+    setGalleryMark(null);
+  }, []);
   const commitGallery = useCallback((next: GalleryState) => {
     galleryRef.current = next;
     setGallery(next);
@@ -1599,6 +1644,47 @@ export function AlbumGallery({
     (galleryForRender.error.status === 401 ||
       galleryForRender.error.status === 403);
 
+  const downloadControls = (
+    <ZipDownloadBar
+      className={
+        pickMode
+          ? 'owner-gallery-download is-picking'
+          : 'owner-gallery-download'
+      }
+      albumName={albumName}
+      loadAll={loadAllForQuality}
+      qualities={['preview', 'original']}
+      selectionMode={{
+        active: pickMode,
+        onStart: () => {
+          setPicked(new Set());
+          setPickMode(true);
+          if (ownerMoreRef.current) ownerMoreRef.current.open = false;
+        },
+        onCancel: () => {
+          setPicked(new Set());
+          setPickMode(false);
+        },
+      }}
+      selected={{
+        count: pickMode
+          ? galleryForRender.photos.filter(
+              (photo) =>
+                picked.has(photo.id) && photo.processing === 'succeeded',
+            ).length
+          : 0,
+        load: async (quality) =>
+          galleryForRender.photos
+            .filter(
+              (photo) =>
+                pickMode &&
+                picked.has(photo.id) &&
+                photo.processing === 'succeeded',
+            )
+            .map((photo) => ownerZipSource(photo, quality)),
+      }}
+    />
+  );
   return (
     <HumanPhotoViewsProvider
       key={'owner-views:' + albumId}
@@ -1620,10 +1706,10 @@ export function AlbumGallery({
             >
               照片
             </h4>
-            <div
+            <PrototypeSegment
               className="owner-gallery-filters"
-              role="group"
-              aria-label="照片篩選"
+              label="照片篩選"
+              value={photoFilter}
             >
               {ownerPhotoFilters.map(({ id, label }) => (
                 <button
@@ -1653,14 +1739,14 @@ export function AlbumGallery({
                   )}
                 </button>
               ))}
-            </div>
+            </PrototypeSegment>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="owner-gallery-tools">
             <GallerySortSelect value={gallerySort} onChange={setGallerySort} />
-            <div
+            <PrototypeSegment
               className="gallery-view-switch"
-              role="group"
-              aria-label="圖庫顯示方式"
+              label="圖庫顯示方式"
+              value={galleryView}
             >
               <button
                 type="button"
@@ -1669,7 +1755,7 @@ export function AlbumGallery({
                 aria-pressed={galleryView === 'masonry'}
                 onClick={() => changeGalleryView('masonry')}
               >
-                <StudioIcon name="projects" width={18} height={18} />
+                <StudioIcon name="wall" width={20} height={20} />
               </button>
               <button
                 type="button"
@@ -1678,7 +1764,7 @@ export function AlbumGallery({
                 aria-pressed={galleryView === 'list'}
                 onClick={() => changeGalleryView('list')}
               >
-                <StudioIcon name="list" width={18} height={18} />
+                <StudioIcon name="list" width={20} height={20} />
               </button>
               <button
                 type="button"
@@ -1687,51 +1773,32 @@ export function AlbumGallery({
                 aria-pressed={galleryView === 'large'}
                 onClick={() => changeGalleryView('large')}
               >
-                <StudioIcon name="image" width={18} height={18} />
+                <StudioIcon name="big" width={20} height={20} />
               </button>
-            </div>
-            {galleryForRender.photos.length > 0 && (
-              <ZipDownloadBar
-                className="owner-gallery-download"
-                albumName={albumName}
-                loadAll={loadAllForQuality}
-                qualities={['preview', 'original']}
-                selectionMode={{
-                  active: pickMode,
-                  onStart: () => {
-                    setPicked(new Set());
-                    setPickMode(true);
-                  },
-                  onCancel: () => {
-                    setPicked(new Set());
-                    setPickMode(false);
-                  },
-                }}
-                selected={{
-                  count: pickMode
-                    ? galleryForRender.photos.filter(
-                        (photo) =>
-                          picked.has(photo.id) &&
-                          photo.processing === 'succeeded',
-                      ).length
-                    : 0,
-                  load: async (quality) =>
-                    galleryForRender.photos
-                      .filter(
-                        (photo) =>
-                          pickMode &&
-                          picked.has(photo.id) &&
-                          photo.processing === 'succeeded',
-                      )
-                      .map((photo) => ownerZipSource(photo, quality)),
-                }}
-              />
-            )}
-            <details className="owner-gallery-more">
+            </PrototypeSegment>
+            <details ref={ownerMoreRef} className="owner-gallery-more">
               <summary aria-label="更多相簿功能" title="更多相簿功能">
-                ⋯
+                <StudioIcon name="more" width={20} height={20} />
               </summary>
               <div className="owner-gallery-more-panel">
+                {galleryForRender.photos.some(
+                  (p) => p.processing === 'succeeded',
+                ) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPicked(new Set());
+                      setPickMode(!pickMode);
+                      if (ownerMoreRef.current)
+                        ownerMoreRef.current.open = false;
+                    }}
+                  >
+                    {pickMode ? '結束多選' : '多選'}
+                  </button>
+                )}
+                {!pickMode &&
+                  galleryForRender.photos.length > 0 &&
+                  downloadControls}
                 <button
                   type="button"
                   aria-label={galleryForRender.loading ? '載入中…' : '重新整理'}
@@ -1772,6 +1839,41 @@ export function AlbumGallery({
           </div>
         </div>
 
+        {galleryMark && (
+          <GalleryMarkSave
+            key={galleryMark.photoId + galleryMark.versionId}
+            change={galleryMark}
+            onSaved={markSaved}
+            onFailure={markFailed}
+          />
+        )}
+        {galleryMarkError && <p role="alert">{galleryMarkError}</p>}
+        {pickMode && (
+          <div className="owner-multi-tray" aria-label="多選操作">
+            <button
+              type="button"
+              onClick={() =>
+                setPicked((current) => {
+                  const ids = visiblePhotos
+                    .filter((p) => p.processing === 'succeeded')
+                    .map((p) => p.id);
+                  const next = new Set(current);
+                  if (ids.every((id) => next.has(id)))
+                    ids.forEach((id) => next.delete(id));
+                  else ids.forEach((id) => next.add(id));
+                  return next;
+                })
+              }
+            >
+              {visiblePhotos
+                .filter((p) => p.processing === 'succeeded')
+                .every((p) => picked.has(p.id))
+                ? '全部取消'
+                : '全選'}
+            </button>{' '}
+            {galleryForRender.photos.length > 0 && downloadControls}
+          </div>
+        )}
         {submissionNotice}
 
         {reviewSummaryFailed && (
@@ -1866,13 +1968,26 @@ export function AlbumGallery({
         {visiblePhotos.length > 0 && (
           <ul
             ref={setMasonryList}
-            className={`owner-gallery-photos min-w-0 ${galleryView === 'masonry' ? 'gallery-masonry' : galleryView === 'list' ? 'gallery-list' : 'gallery-large'}`}
+            className={`owner-gallery-photos min-w-0 ${pickMode ? 'is-multi ' : ''}${galleryView === 'masonry' ? 'gallery-masonry' : galleryView === 'list' ? 'gallery-list' : 'gallery-large'}`}
             data-testid="owner-gallery-photos"
             data-gallery-view={galleryView}
           >
             {visiblePhotos.map((photo) => {
               const review = reviewSummary?.photos[photo.id];
               const displayFilename = photoDisplayName(photo.filename);
+              const mark =
+                galleryMark?.photoId === photo.id &&
+                galleryMark.versionId === photo.versionId
+                  ? galleryMark
+                  : null;
+              const rating =
+                mark?.field === 'rating'
+                  ? mark.value
+                  : (photo.photographerRating ?? null);
+              const label =
+                mark?.field === 'label'
+                  ? mark.value
+                  : (photo.photographerLabel ?? null);
               const imageKey = thumbnailKey(photo);
               const thumbnailFailed = failedThumbnails.has(imageKey);
               const showThumbnail = canShowThumbnail(photo) && !thumbnailFailed;
@@ -1880,7 +1995,7 @@ export function AlbumGallery({
               return (
                 <li
                   key={photo.id}
-                  className={`gallery-photo-card min-w-0 overflow-hidden rounded-md border border-stone-200 bg-white${photo.processing === 'needs_review' ? ' gallery-photo-card--wide' : ''}`}
+                  className={`gallery-photo-card min-w-0 overflow-hidden rounded bg-white${pickMode && picked.has(photo.id) ? ' is-picked' : ''}${photo.processing === 'needs_review' ? ' gallery-photo-card--wide' : ''}`}
                 >
                   {pickMode && photo.processing === 'succeeded' && (
                     <label
@@ -1908,9 +2023,25 @@ export function AlbumGallery({
                     canOpenPreview(photo) ? (
                       <button
                         type="button"
-                        aria-label={'開啟照片預覽：' + photo.filename}
+                        aria-label={
+                          (pickMode ? '勾選：' : '開啟照片預覽：') +
+                          photo.filename
+                        }
+                        aria-pressed={
+                          pickMode ? picked.has(photo.id) : undefined
+                        }
                         className="group gallery-photo-open block w-full min-w-0 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-stone-700"
                         onClick={(event) => {
+                          if (pickMode) {
+                            if (photo.processing === 'succeeded')
+                              setPicked((current) => {
+                                const next = new Set(current);
+                                if (next.has(photo.id)) next.delete(photo.id);
+                                else next.add(photo.id);
+                                return next;
+                              });
+                            return;
+                          }
                           returnFocusRef.current = event.currentTarget;
                           setFailedPreviewKey(null);
                           advancePhotoSelectionGeneration();
@@ -1948,7 +2079,7 @@ export function AlbumGallery({
                             alt=""
                             loading="lazy"
                             decoding="async"
-                            className={`h-full w-full ${galleryView === 'masonry' ? 'object-cover' : 'object-contain'}`}
+                            className={`h-full w-full ${galleryView === 'large' ? 'object-contain' : 'object-cover'}`}
                             onError={() =>
                               setFailedThumbnails((current) =>
                                 new Set(current).add(imageKey),
@@ -1959,14 +2090,6 @@ export function AlbumGallery({
                         <span className="gallery-photo-filename block min-w-0 break-all px-2 py-2 text-sm font-medium group-hover:underline">
                           {displayFilename}
                         </span>
-                        {galleryView !== 'masonry' && (
-                          <time
-                            className="gallery-photo-date block px-2 pb-2 pt-1 text-xs text-stone-600"
-                            dateTime={photo.createdAt}
-                          >
-                            {formattedDate(photo.createdAt)}
-                          </time>
-                        )}
                       </button>
                     ) : (
                       <div className="gallery-photo-unavailable min-w-0">
@@ -1989,7 +2112,7 @@ export function AlbumGallery({
                             alt={photo.filename}
                             loading="lazy"
                             decoding="async"
-                            className={`h-full w-full ${galleryView === 'masonry' ? 'object-cover' : 'object-contain'}`}
+                            className={`h-full w-full ${galleryView === 'large' ? 'object-contain' : 'object-cover'}`}
                             onError={() =>
                               setFailedThumbnails((current) =>
                                 new Set(current).add(imageKey),
@@ -2033,13 +2156,57 @@ export function AlbumGallery({
                       <span className="sr-only">客戶已選</span>
                     </span>
                   )}
+                  {galleryView !== 'masonry' &&
+                    uploadContext &&
+                    photo.processing === 'succeeded' &&
+                    photo.photographerRecommended !== undefined && (
+                      <GalleryMarkControls
+                        rating={rating}
+                        label={label}
+                        disabled={!!galleryMark || anyPending || pickMode}
+                        onChange={(patch) => {
+                          setGalleryMarkError('');
+                          setGalleryMark({
+                            photoId: photo.id,
+                            versionId: photo.versionId,
+                            ...patch,
+                          });
+                        }}
+                      />
+                    )}
                   {(photo.isPinned ||
+                    (galleryView === 'masonry' && (rating || label)) ||
                     photo.photographerRecommended ||
                     (review &&
                       (review.commentCount > 0 || review.delivered))) && (
                     <div className="owner-photo-review-badges">
-                      {photo.isPinned && <span>置頂</span>}
+                      {photo.isPinned && (
+                        <span>
+                          <StudioIcon name="pin" width={14} height={14} />
+                          置頂
+                        </span>
+                      )}
                       {photo.photographerRecommended && <span>推薦</span>}
+                      {galleryView === 'masonry' && rating && (
+                        <span>
+                          <i
+                            className="gallery-badge-stars"
+                            aria-label={rating + ' 星'}
+                          >
+                            {'★'.repeat(rating)}
+                          </i>
+                        </span>
+                      )}
+                      {galleryView === 'masonry' && label && (
+                        <span>
+                          <i
+                            className={
+                              'gallery-badge-dot gallery-color-' + label
+                            }
+                            aria-label="色標"
+                          />
+                        </span>
+                      )}
                       {review && review.commentCount > 0 && (
                         <span>
                           <StudioIcon name="comment" width={14} height={14} />
@@ -2055,6 +2222,8 @@ export function AlbumGallery({
                     </div>
                   )}
                   {uploadContext &&
+                    galleryView === 'masonry' &&
+                    !pickMode &&
                     photo.isPinned !== undefined &&
                     photo.pinRevision !== undefined && (
                       <PhotoPinButton
