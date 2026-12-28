@@ -305,3 +305,7 @@ $env:KINO_REVIEW_PORT=4188; node apps/worker/tools/studio-review-server.mjs
 ### 2026-12-28 07:42 release CI follow-up
 
 - PR #4 checks run 52187986282 passed format/lint/typecheck/unit/integration but the local Cloudflare suite selected arbitrary historical upload rows in the invite issuance cross-ledger conflict check. V2 upload guards require live targets before conflict checks. Select non-version upload fixtures deterministically for the two upload ledgers, retain the same strict 409 and REQUEST_ID_CONFLICT assertions across all five ledgers, and label any future failure with its table. No runtime/schema/security changes. Re-run all CI checks before merge/deploy.
+
+### 2026-12-28 08:10 final CI feedback interaction
+
+- PR CI 52189724322 passed the fixed invite conflict check and full Cloudflare suite, but standalone album Owner feedback native/Chromium failed. Reproduced locally: a successful posted photographer comment was not visible because the disclosure closed when pending became false. Keep explicit open state, retain the pending close guard and automatically open for recovery, preserve manual collapse. Worker dry-run build and standalone native D1/R2 + Chromium checks passed after this fix. Re-run release CI. No schema changes.

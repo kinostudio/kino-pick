@@ -538,6 +538,8 @@ export function AlbumGallery({
   const pinIntentsRef = useRef(new Map<string, PhotoPinIntent>());
   const commentPendingRef = useRef(false);
   const [albumCommentPending, setAlbumCommentPending] = useState(false);
+  const [albumCommentDisclosureOpen, setAlbumCommentDisclosureOpen] =
+    useState(false);
   const albumCommentPendingRef = useRef(false);
   const [albumAnnotationPending, setAlbumAnnotationPending] = useState(false);
   const albumAnnotationPendingRef = useRef(false);
@@ -546,6 +548,7 @@ export function AlbumGallery({
       if (albumCommentPendingRef.current && !pending) refreshReviewSummary();
       albumCommentPendingRef.current = pending;
       setAlbumCommentPending(pending);
+      if (pending) setAlbumCommentDisclosureOpen(true);
     },
     [refreshReviewSummary],
   );
@@ -2536,7 +2539,12 @@ export function AlbumGallery({
                       </details>
                       <details
                         className="kino-client-feedback-history"
-                        open={albumCommentPending || undefined}
+                        open={albumCommentDisclosureOpen || albumCommentPending}
+                        onToggle={(event) =>
+                          setAlbumCommentDisclosureOpen(
+                            event.currentTarget.open,
+                          )
+                        }
                       >
                         <summary
                           onClick={(event) => {
