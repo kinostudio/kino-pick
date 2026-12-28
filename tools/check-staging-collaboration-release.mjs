@@ -3718,7 +3718,7 @@ async function selfTest() {
       ),
     );
   assert.equal(evidence.collaboration.checks, COLLABORATION_CHECKS.length);
-  assert.equal(evidence.photographer.groups, 13);
+  assert.equal(evidence.photographer.groups, 14);
   assert.doesNotThrow(() =>
     validateSubdomain({ enabled: false, previews_enabled: false }, false),
   );
