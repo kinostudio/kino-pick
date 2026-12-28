@@ -58,7 +58,7 @@ async function openInviteForm(page, base, projectId) {
   const dialog = page.getByTestId('invite-create-dialog');
   await expect(dialog).toBeVisible();
   const create = dialog.getByRole('button', {
-    name: '建立分享連結',
+    name: /^(建立分享連結|建立連結)$/,
     exact: true,
   });
   await expect(create).toBeVisible();
@@ -79,14 +79,15 @@ async function openInviteFormFromAlbum(page, base, projectId, albumId) {
   const dialog = page.getByTestId('invite-create-dialog');
   await expect(dialog).toBeVisible();
   const create = dialog.getByRole('button', {
-    name: '建立分享連結',
+    name: /^(建立分享連結|建立連結)$/,
     exact: true,
   });
   await expect(create).toBeVisible();
   return create;
 }
 
-async function createActiveDecoyAlbum({
+async function createDecoyAlbum({
+  active = true,
   worker,
   base,
   ownerCookie,
@@ -119,9 +120,121 @@ async function createActiveDecoyAlbum({
   const result = await response.json();
   const decoy = result.album;
   assert.equal(decoy.projectId, projectId);
-  const activation = await activateDraftAlbumFixture(db, decoy.id);
-  assert.equal(activation.commandCount, 1);
+  if (active) {
+    const activation = await activateDraftAlbumFixture(db, decoy.id);
+    assert.equal(activation.commandCount, 1);
+  }
   return decoy.id;
+}
+
+async function verifyDraftShare({
+  worker,
+  browser,
+  base,
+  ownerCookie,
+  projectId,
+  db,
+}) {
+  const albumId = await createDecoyAlbum({
+    worker,
+    base,
+    ownerCookie,
+    projectId,
+    db,
+    active: false,
+  });
+  const context = await browser.newContext({
+    viewport: { width: 375, height: 812 },
+  });
+  await addOwnerCookie(context, base, ownerCookie);
+  const page = await context.newPage();
+  const commands = [],
+    inviteBodies = [];
+  try {
+    await page.route('**/*', async (route) => {
+      const req = route.request(),
+        path = new URL(req.url()).pathname;
+      const res = await worker.fetch(
+        new Request(req.url(), await requestInit(req)),
+      );
+      if (req.method() === 'POST' && path.endsWith('/activate')) {
+        assert.equal(path, '/api/v1/albums/' + albumId + '/activate');
+        assert.ok(
+          res.ok,
+          'activation status ' +
+            res.status +
+            ' ' +
+            (res.ok ? '' : await res.clone().text()),
+        );
+        commands.push(req.postData());
+        if (commands.length === 1) {
+          const data = await res.json();
+          data.album.workspaceId = randomUUID();
+          return route.fulfill({ status: 200, json: data });
+        }
+      }
+      if (req.method() === 'POST' && path.endsWith('/invites'))
+        inviteBodies.push(req.postDataJSON());
+      await route.fulfill({
+        status: res.status,
+        headers: Object.fromEntries(res.headers),
+        body: Buffer.from(await res.arrayBuffer()),
+      });
+    });
+    const button = await openInviteFormFromAlbum(
+      page,
+      base,
+      projectId,
+      albumId,
+    );
+    const dialog = page.getByTestId('invite-create-dialog');
+    await dialog.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    assert.deepEqual([commands.length, inviteBodies.length], [0, 0]);
+    assert.equal(
+      (
+        await db
+          .prepare('SELECT state FROM albums WHERE id=?')
+          .bind(albumId)
+          .first()
+      ).state,
+      'draft',
+    );
+    await page.getByTestId('invite-from-album-' + albumId).click();
+    await expect(dialog).toBeVisible();
+    await expect(button).toBeEnabled();
+    await button.click();
+    const retry = dialog.getByRole('button', { name: /重試同一/ });
+    await expect(retry).toBeEnabled();
+    assert.equal(commands.length, 1);
+    assert.equal(
+      inviteBodies.length,
+      0,
+      'incorrect workspace receipt cannot issue a grant',
+    );
+    await retry.click();
+    await expect(dialog.getByTestId('invite-secret-result')).toBeVisible();
+    assert.deepEqual(
+      commands,
+      [commands[0], commands[0]],
+      'retry must use the exact original activation intent',
+    );
+    assert.equal(inviteBodies.length, 1);
+    assert.deepEqual(inviteBodies[0].albumIds, [albumId]);
+    assert.equal(
+      (
+        await db
+          .prepare(
+            'SELECT count(*) AS n FROM album_activation_commands WHERE album_id=?',
+          )
+          .bind(albumId)
+          .first()
+      ).n,
+      1,
+    );
+  } finally {
+    await context.close();
+  }
 }
 
 async function assertNoBrowserSecretStorage(page, secrets) {
@@ -159,6 +272,7 @@ async function commandCount(db, requestId) {
 export async function runInviteCreateUiChecks({
   worker,
   disabledWorker,
+  verifyDraftActivation = false,
   base,
   ownerCookie,
   projectId,
@@ -171,7 +285,16 @@ export async function runInviteCreateUiChecks({
   let dropInviteResponse = false;
   let failNextInviteRetry = false;
   try {
-    const decoyAlbumId = await createActiveDecoyAlbum({
+    if (verifyDraftActivation)
+      await verifyDraftShare({
+        worker,
+        browser,
+        base,
+        ownerCookie,
+        projectId,
+        db,
+      });
+    const decoyAlbumId = await createDecoyAlbum({
       worker,
       base,
       ownerCookie,
@@ -271,6 +394,8 @@ export async function runInviteCreateUiChecks({
       !(await advancedPermissions.evaluate((node) => node.open)),
       'Advanced invite permissions must be collapsed by default.',
     );
+    await expect(page.getByTestId('invite-basic-permissions')).toBeHidden();
+    await inviteDialog.getByText('客戶可以做什麼', { exact: true }).click();
     await expect(page.getByTestId('invite-basic-permissions')).toBeVisible();
     await expect(page.getByTestId('invite-permission-can_rate')).toBeHidden();
     const permissionState = await page
@@ -336,8 +461,12 @@ export async function runInviteCreateUiChecks({
       'Submitting permission must not implicitly enable selection permission.',
     );
     await page.getByTestId('invite-permission-can_download_preview').check();
-    await page.getByTestId(`invite-album-${albumId}`).check();
+    await expect(page.getByTestId(`invite-album-${albumId}`)).toBeChecked();
     await expect(create).toBeEnabled();
+    await expect(
+      page.getByTestId('invite-mode-generated_password'),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('invite-mode-link_only').click();
     await create.click();
     await expect(page.getByTestId('invite-secret-result')).toBeVisible();
     const linkOnlyBody = JSON.parse(attempts.at(-1).body);
@@ -443,7 +572,7 @@ export async function runInviteCreateUiChecks({
       'A new invite must reset advanced permissions and collapse their section.',
     );
     await page.getByTestId(`invite-album-${albumId}`).check();
-    await page.getByTestId('invite-mode-generated_password').check();
+    await page.getByTestId('invite-mode-generated_password').click();
     await create.click();
     await expect(page.getByTestId('invite-secret-result')).toBeVisible();
     const generatedBody = JSON.parse(attempts.at(-1).body);
@@ -540,7 +669,7 @@ export async function runInviteCreateUiChecks({
 
     await page.getByRole('button', { name: '再建立一筆邀請' }).click();
     const closeDialogForPendingEntry = inviteDialog.getByRole('button', {
-      name: '關閉建立客戶邀請',
+      name: '取消',
       exact: true,
     });
     await expect(closeDialogForPendingEntry).toBeEnabled();
@@ -563,7 +692,7 @@ export async function runInviteCreateUiChecks({
     await expect(currentInviteForm).toHaveCount(1);
     const originalInviteForm = await currentInviteForm.elementHandle();
     const pendingCreate = currentInviteForm.getByRole('button', {
-      name: '建立分享連結',
+      name: /^(建立分享連結|建立連結)$/,
       exact: true,
     });
     assert.ok(originalPreselectedSummary);
@@ -572,7 +701,7 @@ export async function runInviteCreateUiChecks({
     await expect(
       page.getByTestId('invite-album-' + decoyAlbumId),
     ).not.toBeChecked();
-    await page.getByTestId('invite-mode-custom_password').check();
+    await page.getByTestId('invite-mode-custom_password').click();
     const customPassword = '  exact custom-📷 secret  ';
     await page.getByTestId('invite-custom-password').fill(customPassword);
     dropInviteResponse = true;
@@ -594,7 +723,7 @@ export async function runInviteCreateUiChecks({
     const decoyEntry = page.getByTestId('invite-from-album-' + decoyAlbumId);
     await expect(decoyEntry).toBeEnabled();
     const closeInviteDialog = inviteDialog.getByRole('button', {
-      name: '關閉建立客戶邀請',
+      name: '取消',
       exact: true,
     });
     await expect(closeInviteDialog).toBeEnabled();
@@ -620,7 +749,7 @@ export async function runInviteCreateUiChecks({
     await expect(inviteForm).toHaveCount(1);
     await expect(currentInviteForm).toHaveCount(1);
     await expect(
-      currentInviteForm.getByText('正在分享相簿', { exact: true }),
+      currentInviteForm.getByRole('heading', { name: '分享相簿', exact: true }),
     ).toBeVisible();
     await expect(
       currentInviteForm.getByTestId('invite-uncertain-status'),
@@ -733,7 +862,7 @@ export async function runInviteCreateUiChecks({
 
     await page.getByRole('button', { name: '再建立一筆邀請' }).click();
     await page.getByTestId(`invite-album-${albumId}`).check();
-    await page.getByTestId('invite-mode-generated_password').check();
+    await page.getByTestId('invite-mode-generated_password').click();
     dropInviteResponse = true;
     await create.click();
     await expect(page.getByTestId('invite-uncertain-status')).toBeVisible();

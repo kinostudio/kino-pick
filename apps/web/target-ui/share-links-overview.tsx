@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { Button } from '@kino-pic/ui';
+import { PrototypeSegment } from './prototype-segment';
 import { inviteSummarySchema } from '../../../packages/contracts/src/invites';
 import { InviteCard } from './project-invites';
 
@@ -68,10 +69,10 @@ export function ShareLinksOverview({ workspaceId }: { workspaceId: string }) {
         <div>
           <p>新增連結：前往相簿的「分享相簿」。</p>
         </div>
-        <div
+        <PrototypeSegment
           className="share-links-overview__scope"
-          role="group"
-          aria-label="顯示範圍"
+          label="顯示範圍"
+          value={scope}
         >
           <Button
             type="button"
@@ -89,7 +90,7 @@ export function ShareLinksOverview({ workspaceId }: { workspaceId: string }) {
           >
             全部
           </Button>
-        </div>
+        </PrototypeSegment>
       </div>
       {state.status === 'loading' && <p role="status">正在讀取分享連結…</p>}
       {state.status === 'error' && (

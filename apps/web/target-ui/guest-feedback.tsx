@@ -1227,9 +1227,11 @@ function FavoriteControls({
 export function GuestFeedbackControls({
   photo,
   compact = false,
+  favoriteOnly = false,
 }: {
   photo: GalleryPhoto;
   compact?: boolean;
+  favoriteOnly?: boolean;
 }) {
   const context = useContext(GuestFeedbackContext);
   const radioName = useId();
@@ -1244,7 +1246,10 @@ export function GuestFeedbackControls({
       </p>
     );
   }
-  if (!snapshot.enabled || (!snapshot.canRate && !snapshot.canFavorite)) {
+  if (
+    !snapshot.enabled ||
+    ((!snapshot.canRate || favoriteOnly) && !snapshot.canFavorite)
+  ) {
     return null;
   }
 
@@ -1272,7 +1277,7 @@ export function GuestFeedbackControls({
         (compact ? 'text-xs' : 'text-sm')
       }
     >
-      {snapshot.canRate && (
+      {!favoriteOnly && snapshot.canRate && (
         <RatingControls
           photo={photo}
           compact={compact}

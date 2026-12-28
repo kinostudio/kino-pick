@@ -35,7 +35,6 @@ import { ArchiveContentForm } from '../app/dashboard/projects/[projectId]/archiv
 import { DeleteContentForm } from '../app/dashboard/projects/[projectId]/delete-form';
 import { DeleteAlbumForm } from '../app/dashboard/projects/[projectId]/delete-album-form';
 import { AlbumProtectionForm } from '../app/dashboard/projects/[projectId]/album-protection';
-import { AlbumActivation } from './album-activation';
 import { AlbumUpload } from './album-upload';
 import { UploadWindow, type UploadProgress } from './upload-window';
 import { AlbumGallery } from './album-gallery';
@@ -181,8 +180,7 @@ const ownerWorkspaceContextResponse = z.union([
   workspacesResponse,
 ]);
 
-const projectStatusLabels: Record<Project['status'], string> = {
-  draft: '草稿',
+const projectStatusLabels: Partial<Record<Project['status'], string>> = {
   uploading: '上傳中',
   selecting: '挑片中',
   submitted: '已提交',
@@ -192,9 +190,7 @@ const projectStatusLabels: Record<Project['status'], string> = {
   delivered: '已交付',
   archived: '已封存',
 };
-const albumStateLabels: Record<Album['state'], string> = {
-  draft: '草稿',
-  active: '使用中',
+const albumStateLabels: Partial<Record<Album['state'], string>> = {
   archived: '已封存',
   deleting: '刪除中',
   deleted: '已刪除',
@@ -500,14 +496,16 @@ function ProjectCard({
                 {albumCount} 本相簿
               </span>
             )}
-            <span
-              className={
-                'kino-content-card__chip kino-content-card__status is-' +
-                project.status
-              }
-            >
-              {projectStatusLabels[project.status]}
-            </span>
+            {projectStatusLabels[project.status] && (
+              <span
+                className={
+                  'kino-content-card__chip kino-content-card__status is-' +
+                  project.status
+                }
+              >
+                {projectStatusLabels[project.status]}
+              </span>
+            )}
           </span>
         </a>
         <h3 className="kino-content-card__name" aria-label={project.name}>
@@ -667,6 +665,7 @@ function ProjectPage({
         projectId: album.projectId,
         workspaceId: album.workspaceId,
         state: album.state,
+        revision: album.revision,
       },
     }));
   }
@@ -948,16 +947,15 @@ function AlbumCard({
   );
   const hasPhotos =
     hasGalleryPhotos ?? (photoCount === null ? null : photoCount > 0);
+  const canShare = shareEnabled && ['draft', 'active'].includes(album.state);
   const primaryAction =
-    !focused || !hasPhotos
-      ? null
-      : reviewSummary.data?.hasSubmission
+    focused && hasPhotos
+      ? reviewSummary.data?.hasSubmission
         ? 'review'
-        : editable && album.state === 'draft' && !uploadDisabled
-          ? 'upload'
-          : shareEnabled && album.state === 'active' && reviewSummary.data
-            ? 'share'
-            : null;
+        : canShare
+          ? 'share'
+          : null
+      : null;
   const [submissionsOpened, setSubmissionsOpened] = useState(false);
   const [policyOpened, setPolicyOpened] = useState(false);
   useEffect(() => {
@@ -977,9 +975,6 @@ function AlbumCard({
         <span className={compact ? 'sr-only' : undefined}>相簿設定</span>
       </summary>
       <div className="mt-3 flex flex-wrap gap-3">
-        {editable && album.state === 'draft' && (
-          <AlbumActivation album={album} editable={editable} />
-        )}
         {!['deleting', 'deleted'].includes(album.state) && (
           <ProjectCoverControl projectId={album.projectId} albumId={album.id} />
         )}
@@ -1038,15 +1033,18 @@ function AlbumCard({
                   {photoCount} 張照片
                 </span>
               )}
-              <span
-                className={
-                  'kino-content-card__chip kino-content-card__status is-' +
-                  album.state
-                }
-              >
-                {albumStateLabels[album.state]}
-                {album.isPinned ? ' · 已釘選' : ''}
-              </span>
+              {(albumStateLabels[album.state] || album.isPinned) && (
+                <span
+                  className={
+                    'kino-content-card__chip kino-content-card__status is-' +
+                    album.state
+                  }
+                >
+                  {[albumStateLabels[album.state], album.isPinned && '已釘選']
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              )}
               {album.legalHold && (
                 <span className="kino-content-card__chip" title="保留保護">
                   <StudioIcon name="lock" />
@@ -1071,55 +1069,11 @@ function AlbumCard({
         {navigation}
         {focused && <StudioAlbumHeaderSlot name="notifications" />}
         <div className={compact ? 'contents' : 'owner-album-actions'}>
-          <Button
-            type="button"
-            variant={primaryAction === 'share' ? 'default' : 'outline'}
-            data-primary-action={
-              primaryAction === 'share' ? 'share' : undefined
-            }
-            data-testid={'invite-from-album-' + album.id}
-            aria-label={'分享相簿 ' + album.name}
-            disabled={!shareEnabled || album.state !== 'active'}
-            title={
-              !shareEnabled || album.state !== 'active'
-                ? '僅可分享未封存專案中的使用中相簿'
-                : undefined
-            }
-            onClick={() => onShareAlbum(album)}
-            className={compact ? 'kino-icon-button' : undefined}
-          >
-            <StudioIcon name="share" />
-            {!compact && <span>分享相簿</span>}
-          </Button>
-          {!['deleting', 'deleted'].includes(album.state) && (
-            <Button
-              type="button"
-              variant={primaryAction === 'review' ? 'default' : 'outline'}
-              data-primary-action={
-                primaryAction === 'review' ? 'review' : undefined
-              }
-              onClick={() => {
-                setPolicyOpened(true);
-                setSubmissionsOpened((value) => !value);
-              }}
-              aria-label={'審查挑片 ' + album.name}
-              aria-expanded={submissionsOpened}
-              title={compact ? '查看客戶挑片' : undefined}
-              className={compact ? 'kino-icon-button' : undefined}
-            >
-              <StudioIcon name="check" />
-              {!compact && (
-                <span>{submissionsOpened ? '收起挑片' : '查看挑片'}</span>
-              )}
-            </Button>
-          )}
           {editable && ['draft', 'active'].includes(album.state) && (
             <Button
               type="button"
-              variant={primaryAction === 'upload' ? 'default' : 'outline'}
-              data-primary-action={
-                primaryAction === 'upload' ? 'upload' : undefined
-              }
+              variant="outline"
+              data-album-action="upload"
               onClick={onUpload}
               disabled={uploadDisabled}
               aria-label={'上傳照片 ' + album.name}
@@ -1133,7 +1087,47 @@ function AlbumCard({
               className={compact ? 'kino-icon-button' : undefined}
             >
               <StudioIcon name="upload" />
-              {!compact && <span>上傳照片</span>}
+              {!compact && <span>上傳</span>}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant={primaryAction === 'share' ? 'default' : 'outline'}
+            data-primary-action={
+              primaryAction === 'share' ? 'share' : undefined
+            }
+            data-album-action="share"
+            data-testid={'invite-from-album-' + album.id}
+            aria-label={'分享相簿 ' + album.name}
+            disabled={!canShare}
+            title={!canShare ? '僅可分享未封存的相簿' : undefined}
+            onClick={() => onShareAlbum(album)}
+            className={compact ? 'kino-icon-button' : undefined}
+          >
+            <StudioIcon name="share" />
+            {!compact && <span>分享相簿</span>}
+          </Button>
+          {!['deleting', 'deleted'].includes(album.state) && (
+            <Button
+              type="button"
+              variant={primaryAction === 'review' ? 'default' : 'outline'}
+              data-primary-action={
+                primaryAction === 'review' ? 'review' : undefined
+              }
+              data-album-action="review"
+              onClick={() => {
+                setPolicyOpened(true);
+                setSubmissionsOpened((value) => !value);
+              }}
+              aria-label={'審查挑片 ' + album.name}
+              aria-expanded={submissionsOpened}
+              title={compact ? '查看客戶挑片' : undefined}
+              className={compact ? 'kino-icon-button' : undefined}
+            >
+              <StudioIcon name="check" />
+              {!compact && (
+                <span>{submissionsOpened ? '收起挑片' : '查看挑片'}</span>
+              )}
             </Button>
           )}
         </div>
@@ -1184,11 +1178,24 @@ function AlbumCard({
                 <button
                   type="button"
                   className="owner-album-share-in-more"
-                  disabled={!shareEnabled || album.state !== 'active'}
+                  disabled={!canShare}
                   onClick={() => onShareAlbum(album)}
                 >
                   <StudioIcon name="share" />
                   分享相簿
+                </button>
+              )}
+              {focused && primaryAction !== 'review' && (
+                <button
+                  type="button"
+                  className="owner-more-review"
+                  onClick={() => {
+                    setPolicyOpened(true);
+                    setSubmissionsOpened(true);
+                  }}
+                >
+                  <StudioIcon name="check" />
+                  挑片紀錄與匯出
                 </button>
               )}
               <OwnerClientActivity albumId={album.id} />
@@ -1394,7 +1401,10 @@ function OwnerShortRoute({
     const resolved = resource.value;
     queueMicrotask(() => {
       if (!active) return;
-      writeContentLink(initialPath, resolved, false);
+      // Background revalidation may complete after navigation to another album
+      // or the project list. Never restore the entry URL in that case.
+      if (window.location.pathname === initialPath)
+        writeContentLink(initialPath, resolved, false);
       setLink(resolved);
     });
     return () => {
@@ -1402,7 +1412,11 @@ function OwnerShortRoute({
     };
   }, [initialPath, resource]);
   if (!match) return <LoadError code="NOT_FOUND" />;
-  if (resource.status === 'error') return <LoadError code={resource.code} />;
+  if (
+    resource.status === 'error' &&
+    (!link || window.location.pathname === initialPath)
+  )
+    return <LoadError code={resource.code} />;
   if (!link) return <PageLoading />;
   return (
     <OwnerWorkspaceShell

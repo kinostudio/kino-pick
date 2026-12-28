@@ -83,7 +83,15 @@ export function GuestAlbumHero({
             className="guest-hero-workspace"
             title={heading?.workspace ?? title}
           >
-            {heading?.workspace ?? title}
+            {scrolled && heading ? (
+              <>
+                <span>{heading.project}</span>
+                <StudioIcon name="chevronRight" width={16} height={16} />
+                <b>{heading.album}</b>
+              </>
+            ) : showAlbums ? null : (
+              (heading?.workspace ?? title)
+            )}
           </span>
         </h1>
         <div>{actions}</div>

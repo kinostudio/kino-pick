@@ -1,37 +1,66 @@
-.gallery-view-switch {
+.prototype-segment {
+  --pill: #fff;
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
-  flex: 0 0 auto;
-  overflow: hidden;
-  border: 1px solid #d6d6d6;
-  border-radius: 0.5rem;
-  background: #fff;
-}
-
-.gallery-view-switch button {
-  min-height: 2.5rem;
-  padding: 0.45rem 0.75rem;
+  padding: 3px;
+  gap: 2px;
   border: 0;
+  border-radius: 12px;
+  background: #e9e9e9;
+}
+.prototype-segment::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: var(--pill-width, 0);
+  transform: translateX(var(--pill-x, 0));
+  border-radius: 9px;
+  background: var(--pill);
+  box-shadow: 0 1px 2px #0002;
+  opacity: var(--pill-visible, 0);
+  transition:
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.16s;
+}
+.prototype-segment button {
+  font-weight: 500;
+  transition: color 0.16s;
+  min-height: 40px;
+  min-width: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
   background: transparent;
-  color: #606060;
-  font: inherit;
-  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: #434645;
   cursor: pointer;
 }
-
-.gallery-view-switch button + button {
-  border-left: 1px solid #e3e3e3;
+.prototype-segment button[aria-pressed='true'] {
+  color: #1a1b1b;
+  background: transparent;
+  box-shadow: none;
 }
-
-.gallery-view-switch button[aria-pressed='true'] {
-  background: #2f2f2f;
-  color: #fff;
+.prototype-segment button:focus-visible {
+  outline: 3px solid #24498a;
+  outline-offset: 2px;
 }
-
-.gallery-view-switch button:focus-visible {
-  position: relative;
-  z-index: 1;
-  outline: 2px solid #d3ad6f;
-  outline-offset: -2px;
+.gallery-view-switch {
+  flex: 0 0 auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .prototype-segment::before,
+  .prototype-segment button {
+    transition: none;
+  }
 }
 
 .gallery-masonry {

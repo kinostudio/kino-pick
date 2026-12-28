@@ -9,386 +9,157 @@
   margin-top: 1rem;
 }
 
-.share-invite-dialog {
+dialog.share-invite-dialog {
   box-sizing: border-box;
-  width: min(900px, calc(100vw - 32px));
+  width: min(480px, calc(100vw - 36px));
   max-width: none;
-  max-height: min(92vh, 960px);
-  max-height: min(92dvh, 960px);
-  margin: auto;
-  overflow-x: hidden;
-  overflow-y: auto;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
   overscroll-behavior: contain;
-  border: 1px solid #dedede;
-  border-radius: 22px;
+  margin: auto;
   padding: 0;
-  background: #fcfcfc;
-  color: #363636;
-  box-shadow: 0 26px 80px rgb(26 26 26 / 28%);
-  scrollbar-gutter: stable;
-}
-
-.share-invite-dialog::backdrop {
-  background: rgb(29 29 29 / 58%);
-  backdrop-filter: blur(3px);
-}
-
-.share-invite-card {
-  min-width: 0;
-  margin: 0;
   border: 0;
-  border-radius: inherit;
-  padding: 30px clamp(20px, 4vw, 38px) 34px;
-  background: #fcfcfc;
-}
-
-.share-invite-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: start;
-  gap: 18px;
-  padding-bottom: 21px;
-  border-bottom: 1px solid #eaeaea;
-}
-
-.share-invite-eyebrow {
-  margin: 0;
-  color: #6e7d98;
-  font-size: 0.68rem;
-  font-weight: 750;
-  letter-spacing: 0.14em;
-  line-height: 1.4;
-}
-
-.share-invite-title {
-  margin: 0.35rem 0 0;
+  border-radius: 16px;
+  background: #fff;
   color: #363636;
-  font-family: Georgia, 'Noto Serif TC', serif;
-  font-size: clamp(1.35rem, 2.3vw, 1.65rem);
-  font-weight: 600;
+  box-shadow: 0 24px 64px #0006;
+}
+dialog.share-invite-dialog::backdrop {
+  background: #0e1a3399;
+}
+.share-invite-dialog .share-invite-card {
+  padding: 24px;
+  background: #fff;
+}
+.share-invite-dialog .share-invite-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  border: none;
+}
+.share-invite-title {
+  margin: 0 0 6px;
+  font: inherit;
+  font-size: 21px;
+  font-weight: 650;
   line-height: 1.3;
 }
-
-.share-invite-subtitle {
-  margin: 0.45rem 0 0;
-  color: #717171;
-  font-size: 0.9rem;
-  line-height: 1.6;
+.share-invite-subtitle,
+.share-invite-fields small {
+  color: #666;
+  line-height: 1.5;
 }
-
-.share-invite-album {
-  display: flex;
+.share-invite-dialog [hidden] {
+  display: none !important;
+}
+.share-invite-form,
+.share-invite-fields {
+  display: grid;
+  gap: 18px;
   min-width: 0;
-  align-items: center;
-  gap: 0.7rem;
-  align-self: center;
-  max-width: 260px;
-  border: 1px solid #e7e7e7;
-  border-radius: 12px;
-  padding: 0.65rem 0.8rem;
-  background: #fff;
 }
-
-.share-invite-album-mark {
-  display: grid;
-  width: 2.25rem;
-  height: 2.25rem;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 9px;
-  background: #f2f2f2;
-  color: #4d6a9f;
-  font-size: 1.1rem;
-}
-
-.share-invite-album div > span,
-.share-invite-album strong {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
-.share-invite-album div > span {
-  color: #858585;
-  font-size: 0.7rem;
-}
-
-.share-invite-album strong {
-  margin-top: 0.15rem;
-  color: #434343;
-  font-size: 0.84rem;
-  font-weight: 650;
-  line-height: 1.45;
-}
-
-.share-invite-card .share-invite-close {
-  display: grid;
-  grid-column: -2;
-  grid-row: 1;
-  width: 2.4rem;
-  height: 2.4rem;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid #e4e4e4;
-  border-radius: 999px;
+.share-invite-dialog .share-invite-fields {
+  border: 0;
   padding: 0;
-  background: #fff;
-  color: #676767;
-  font-size: 1.3rem;
-  line-height: 1;
+  margin: 0;
 }
-
-.share-invite-card .share-invite-close:hover:not(:disabled) {
-  border-color: #cacaca;
-  background: #f5f5f5;
-}
-
-.share-invite-card .share-invite-close:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.share-invite-safety-note {
-  margin: 1.15rem 0 0;
-  border: 1px solid #eadfc8;
-  border-radius: 11px;
-  padding: 0.8rem 0.95rem;
-  background: #f7f7f7;
-  color: #5c5c5c;
-  font-size: 0.84rem;
-  line-height: 1.65;
-}
-
-.share-invite-card > div[role='status'],
-.share-invite-card > p[role='status'],
-.share-invite-card > div[role='alert'] {
-  border-radius: 11px;
-  padding: 0.85rem 1rem;
-  line-height: 1.55;
-}
-
-.share-invite-form {
-  display: grid;
-  gap: 1.4rem;
-}
-
 .share-invite-form.space-y-5 > :not([hidden]) ~ :not([hidden]),
 .share-invite-fields.space-y-5 > :not([hidden]) ~ :not([hidden]) {
   margin-top: 0;
 }
-
-.share-invite-fields {
-  display: grid;
-  gap: 1.35rem;
-  border: 0;
-  margin: 0;
-  padding: 0;
-}
-
 .share-invite-fields > legend {
-  width: 100%;
-  margin-bottom: 0.05rem;
-  border-bottom: 1px solid #eaeaea;
-  padding: 0 0 0.6rem;
-  color: #444444;
-  font-size: 1.05rem;
-  font-weight: 700;
+  margin: 0 0 6px;
+  font-weight: 500;
 }
-
-.share-invite-fields fieldset {
+.share-invite-fields small {
+  font-size: 13px;
+  margin-top: -12px;
+}
+.share-invite-fields .prototype-share-seg {
+  display: flex;
   min-width: 0;
+  width: 100%;
+  border-radius: 12px;
+  background: #efefef;
+  padding: 3px;
+  gap: 2px;
+}
+.share-invite-fields .prototype-share-seg button {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
   border: 0;
+  border-radius: 9px;
+  background: none;
+  padding: 0 6px;
+  color: #444;
+  font-size: 14px;
+}
+.prototype-share-seg button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.prototype-share-seg button:focus-visible,
+.share-invite-fields summary:focus-visible {
+  outline: 2px solid #42669a;
+  outline-offset: 2px;
+}
+.prototype-share-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.prototype-share-two > label,
+.prototype-share-two .share-invite-expiry-grid label {
+  display: grid;
+  align-content: start;
+  gap: 6px;
   margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.prototype-share-two input,
+.prototype-share-two select {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid #d6d6d6;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+.share-invite-dialog .share-invite-expiry-grid {
+  border: 0;
   padding: 0;
 }
-
-.share-invite-fields fieldset > legend {
-  margin-bottom: 0.55rem;
-  color: #4c4c4c;
-  font-size: 0.95rem;
-  font-weight: 700;
+.share-invite-permission-set > summary {
+  cursor: pointer;
+  min-height: 40px;
+  align-content: center;
 }
-
-.share-invite-fields h4 {
-  color: #4c4c4c;
-  font-size: 0.95rem;
-  font-weight: 700;
-}
-
-.share-invite-fields li > label,
-.share-invite-mode-grid label {
-  min-height: 100%;
-  border: 1px solid #e6e6e6;
-  border-radius: 11px;
-  padding: 0.8rem 0.85rem;
-  background: #fff;
-  color: #464646;
-  line-height: 1.5;
-  transition:
-    border-color 140ms ease,
-    background-color 140ms ease,
-    box-shadow 140ms ease;
-}
-
-.share-invite-fields li > label:hover,
-.share-invite-mode-grid label:hover {
-  border-color: #bebebe;
-  background: #fcfcfc;
-}
-
-.share-invite-fields li > label:has(input:checked),
-.share-invite-mode-grid label:has(input:checked) {
-  border-color: #92a2be;
-  background: #f5f5f5;
-  box-shadow: inset 0 0 0 1px rgb(107 130 172 / 12%);
-}
-
-.share-invite-fields input[type='checkbox'],
-.share-invite-fields input[type='radio'] {
-  accent-color: #526fa5;
-  flex: 0 0 auto;
-  margin-top: 0.16rem;
-}
-
-.share-invite-fields input:not([type='checkbox']):not([type='radio']) {
-  min-height: 2.85rem;
-  border-color: #dddddd;
-  border-radius: 9px;
-  padding: 0.55rem 0.75rem;
-  background: #fff;
-  color: #363636;
-  font-size: 0.95rem;
-}
-
-.share-invite-fields
-  input:not([type='checkbox']):not([type='radio']):focus-visible {
-  border-color: #7085ab;
-  outline: 3px solid rgb(112 133 171 / 24%);
-  outline-offset: 1px;
-}
-
-.share-invite-permission-subset,
-.share-invite-advanced {
-  border: 1px solid #e5e5e5 !important;
-  border-radius: 13px;
-  padding: 1rem !important;
-  background: #fff;
-}
-
-.share-invite-permission-subset > legend {
-  padding: 0 0.35rem;
-}
-
-.share-invite-advanced > summary {
-  color: #474747;
-  line-height: 1.5;
-}
-
-.share-invite-advanced > summary::marker {
-  color: #637aa4;
-}
-
-.share-invite-expiry-grid {
-  border-top: 1px solid #eaeaea;
-  padding-top: 1.2rem;
-}
-
 .share-invite-submit-row {
-  position: sticky;
-  bottom: -1px;
-  z-index: 1;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin: 0 -1px;
-  border-top: 1px solid #e6e6e6;
-  padding: 0.9rem 0 0;
-  background: #fcfcfc;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
 }
-
-.share-invite-submit-row > span {
-  color: #828282;
-  font-size: 0.78rem;
-  line-height: 1.5;
-}
-
 .share-invite-submit-row button {
-  flex: 0 0 auto;
-  min-height: 2.8rem;
-  padding-inline: 1.25rem;
+  min-height: 44px;
+  border-radius: 10px;
 }
-
+.share-invite-list-card,
 .share-invite-pending,
-.share-invite-result {
-  border-radius: 13px;
-}
-
+.share-invite-result,
 .share-invite-secret {
-  border: 1px solid #eadfc8;
   border-radius: 12px;
 }
-
 .share-invite-secret a {
-  color: #385385;
   overflow-wrap: anywhere;
-}
-
-.share-invite-list-card {
-  border-radius: 14px;
-  box-shadow: 0 2px 8px rgb(44 44 44 / 4%);
-}
-
-@media (max-width: 640px) {
-  .share-invite-dialog {
-    width: calc(100vw - 16px);
-    max-height: calc(100dvh - 16px);
-    border-radius: 17px;
-  }
-
-  .share-invite-card {
-    padding: 22px 17px 26px;
-  }
-
-  .share-invite-header {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 12px;
-  }
-
-  .share-invite-album {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    max-width: none;
-    align-self: stretch;
-  }
-
-  .share-invite-card .share-invite-close {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .share-invite-submit-row {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 0.55rem;
-    padding-top: 0.75rem;
-  }
-
-  .share-invite-submit-row button {
-    width: 100%;
-  }
-}
-
-@media (max-width: 420px) {
-  .share-invite-dialog {
-    width: 100vw;
-    max-height: 100dvh;
-    border-radius: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .share-invite-fields li > label,
-  .share-invite-mode-grid label {
-    transition: none;
-  }
 }

@@ -1,10 +1,16 @@
 import { z } from 'zod';
+import { photographerLabelColorSchema } from './photographer-recommendations';
+export const galleryMarkFields = {
+  photographerRating: z.number().int().min(1).max(5).nullable().optional(),
+  photographerLabel: photographerLabelColorSchema.nullable().optional(),
+};
 export const galleryPhotoSchema = z
   .object({
     id: z.uuid(),
     linkId: z.number().int().positive().safe().optional(),
     versionId: z.uuid(),
     filename: z.string().min(1).max(255),
+    ...galleryMarkFields,
     photographerRecommended: z.boolean().optional(),
     isPinned: z.boolean().optional(),
     pinRevision: z.number().int().safe().min(0).optional(),

@@ -1,3 +1,4 @@
+import { PrototypeSegment } from './prototype-segment';
 import { guestShareUrl } from './guest-link';
 import { ShareQrCode } from './share-qr';
 import { StudioIcon } from './studio-icons';
@@ -94,9 +95,9 @@ const advancedPermissionNames = [
 ] as const satisfies readonly GuestPermission[];
 
 const accessModes = [
-  { value: 'link_only', label: '無密碼連結' },
-  { value: 'generated_password', label: '系統產生密碼' },
-  { value: 'custom_password', label: '自訂密碼' },
+  { value: 'generated_password', label: '5 位數字' },
+  { value: 'custom_password', label: '自訂' },
+  { value: 'link_only', label: '不設密碼' },
 ] as const;
 
 const apiErrorSchema = z
@@ -121,11 +122,18 @@ type AlbumPage = {
 type InvitePayload = z.infer<typeof createInviteSchema>;
 type SelectedAlbum = { id: string; name: string; linkId?: number | undefined };
 type IntentSnapshot = {
+  workspaceId: string;
   requestId: string;
   body: string;
   payload: InvitePayload;
   albums: SelectedAlbum[];
   uncertain: boolean;
+  activations: Array<{
+    id: string;
+    workspaceId: string;
+    expectedRevision: number;
+    requestId: string;
+  }>;
 };
 type ResolvedInvite = {
   invite: z.infer<typeof createdInviteSchema>;
@@ -290,7 +298,13 @@ export type InviteShareRequest = {
   sequence: number;
   album: Pick<
     Album,
-    'id' | 'name' | 'projectId' | 'workspaceId' | 'state' | 'linkId'
+    | 'id'
+    | 'name'
+    | 'projectId'
+    | 'workspaceId'
+    | 'state'
+    | 'linkId'
+    | 'revision'
   >;
 };
 
@@ -325,18 +339,23 @@ function InviteCreateForm({
   const [albumsLoading, setAlbumsLoading] = useState(true);
   const [albumError, setAlbumError] = useState('');
   const [selectedAlbumIds, setSelectedAlbumIds] = useState<string[]>([]);
-  const [shareAlbumSnapshot, setShareAlbumSnapshot] =
-    useState<SelectedAlbum | null>(null);
+  const [shareAlbumSnapshot, setShareAlbumSnapshot] = useState<
+    InviteShareRequest['album'] | null
+  >(null);
   const [selectionPoliciesOpen, setSelectionPoliciesOpen] = useState(false);
   const [selectionPoliciesMounted, setSelectionPoliciesMounted] =
     useState(false);
+  const [scopeMode, setScopeMode] = useState<'one' | 'pick' | 'project'>(
+    'pick',
+  );
   const [shareNotice, setShareNotice] = useState('');
   const handledShareSequence = useRef<number | null>(null);
   const [clientLabel, setClientLabel] = useState('');
-  const [mode, setMode] = useState<AccessMode>('link_only');
+  const [mode, setMode] = useState<AccessMode>('generated_password');
   const [permissions, setPermissions] = useState({ ...permissionsDefault });
   const advancedPermissionsRef = useRef<HTMLDetailsElement>(null);
   const [customPassword, setCustomPassword] = useState('');
+  const [expiryPreset, setExpiryPreset] = useState('14');
   const [expiryInput, setExpiryInput] = useState('');
   const [clock, setClock] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -391,6 +410,8 @@ function InviteCreateForm({
         const parsed = inviteCapabilitiesSchema.parse(body);
         if (active) {
           setCapability(parsed);
+          if (parsed.validationScope && !parsed.validationScope.passwordModes)
+            setMode('link_only');
           setCapabilityError('');
         }
       })
@@ -446,7 +467,7 @@ function InviteCreateForm({
       if (!active) return;
       const now = Date.now();
       setClock(now);
-      setExpiryInput(localDateInput(now + 7 * dayMilliseconds));
+      setExpiryInput(localDateInput(now + 14 * dayMilliseconds));
     }, 0);
     const interval = window.setInterval(() => {
       if (active) setClock(Date.now());
@@ -471,7 +492,9 @@ function InviteCreateForm({
 
   const currentPage = albumPages[pageIndex] ?? null;
   const activeAlbums =
-    currentPage?.albums.filter((album) => album.state === 'active') ?? [];
+    currentPage?.albums.filter((album) =>
+      ['draft', 'active'].includes(album.state),
+    ) ?? [];
   const projectStatus = albumPages[0]?.projectStatus ?? null;
   const parentUnavailable =
     projectStatus === null ||
@@ -516,7 +539,7 @@ function InviteCreateForm({
         album.projectId.toLowerCase() !== projectId.toLowerCase() ||
         album.workspaceId.toLowerCase() !==
           firstPage.workspaceId.toLowerCase() ||
-        (currentAlbum ?? album).state !== 'active' ||
+        !['draft', 'active'].includes((currentAlbum ?? album).state) ||
         ['archived', 'deleting', 'deleted'].includes(firstPage.projectStatus)
       ) {
         setShareNotice(
@@ -536,20 +559,13 @@ function InviteCreateForm({
         );
         return;
       }
-      if (selectedAlbumIds.length > 0) {
-        setShareNotice(
-          selectedAlbumIds.includes(album.id)
-            ? '此相簿已在目前邀請範圍內；原表單保持不變。'
-            : '目前邀請已選相簿，為保留你的表單沒有切換範圍；可在表單內手動調整。',
-        );
-        return;
-      }
       const albumName = currentAlbum?.name ?? album.name;
+      setScopeMode('one');
       setSelectedAlbumIds([album.id]);
       setShareAlbumSnapshot({
-        id: album.id,
+        ...album,
+        ...currentAlbum,
         name: albumName,
-        linkId: currentAlbum?.linkId ?? album.linkId,
       });
       setShareNotice(
         '已預選「' +
@@ -570,6 +586,17 @@ function InviteCreateForm({
   const validationScope = capability?.validationScope;
   const validationPermission = (permission: string) =>
     scopedInvitePermissionAvailable(capability, permission);
+  const projectAlbumIds = albumPages.flatMap((page) =>
+    page.albums
+      .filter((album) => ['draft', 'active'].includes(album.state))
+      .map((album) => album.id),
+  );
+  const fullScopeAvailable =
+    !validationScope &&
+    albumPages.length > 0 &&
+    albumPages.at(-1)?.nextCursor === null &&
+    projectAlbumIds.length > 0 &&
+    projectAlbumIds.length <= (capability?.maxAlbums ?? 24);
   const canCreate =
     !formLocked &&
     (!validationScope ||
@@ -682,6 +709,7 @@ function InviteCreateForm({
     const result = parsed.data;
     if (
       result.invite.projectId !== projectId ||
+      result.invite.workspaceId !== intent.workspaceId ||
       (recoveryOnly && result.secretAvailable)
     )
       return false;
@@ -759,6 +787,66 @@ function InviteCreateForm({
     setError('');
     setMessage('正在送出同一筆邀請操作…');
     try {
+      // Creating the link is the explicit consent; opening the form is read-only.
+      // Keep activation command IDs in the same recoverable intent on retry.
+      for (const activation of intent.activations) {
+        const response = await fetch(
+          '/api/v1/albums/' + encodeURIComponent(activation.id) + '/activate',
+          {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            redirect: 'error',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({
+              requestId: activation.requestId,
+              expectedRevision: activation.expectedRevision,
+              confirmActivate: true,
+            }),
+          },
+        );
+        if (!response.ok) {
+          if (
+            response.status >= 400 &&
+            response.status < 500 &&
+            !intent.uncertain
+          ) {
+            setPending(null);
+            setError('相簿狀態已變更或無法分享，請重新整理相簿後再試。');
+            setMessage('');
+            return;
+          }
+          throw new Error('ALBUM_ACTIVATION_UNCONFIRMED');
+        }
+        const data = z
+          .object({ album: albumSchema })
+          .strict()
+          .parse(await response.json()).album;
+        if (
+          data.id !== activation.id ||
+          data.projectId !== projectId ||
+          data.workspaceId !== activation.workspaceId ||
+          data.state !== 'active' ||
+          data.revision !== activation.expectedRevision + 1
+        )
+          throw new Error('ALBUM_ACTIVATION_SCOPE_MISMATCH');
+        setAlbumPages((pages) =>
+          pages.map((page) => ({
+            ...page,
+            albums: page.albums.map((album) =>
+              album.id === data.id ? data : album,
+            ),
+          })),
+        );
+        setShareAlbumSnapshot((current) =>
+          current?.id === data.id ? data : current,
+        );
+        window.dispatchEvent(new Event('kino-pic:refresh'));
+      }
+
       const response = await fetch(
         `/api/v1/projects/${encodeURIComponent(projectId)}/invites`,
         {
@@ -891,15 +979,22 @@ function InviteCreateForm({
     setResolvedInvite(null);
     setError('');
     setMessage('');
-    setMode('link_only');
+    setMode(
+      capability?.validationScope && !capability.validationScope.passwordModes
+        ? 'link_only'
+        : 'generated_password',
+    );
     setPermissions({ ...permissionsDefault });
     if (advancedPermissionsRef.current)
       advancedPermissionsRef.current.open = false;
     setCustomPassword('');
+    setClientLabel('');
     setSelectedAlbumIds([]);
+    setScopeMode('pick');
     setShareAlbumSnapshot(null);
     setShareNotice('');
-    setExpiryInput(localDateInput(Date.now() + 7 * dayMilliseconds));
+    setExpiryPreset('14');
+    setExpiryInput(localDateInput(Date.now() + 14 * dayMilliseconds));
     setInheritExpiry(false);
     setPageIndex(0);
   }
@@ -944,7 +1039,37 @@ function InviteCreateForm({
       return;
     }
     inheritByRequestRef.current.set(parsed.data.requestId, inheritExpiry);
+    const selectedAlbums = albumIds.map(
+      (id) =>
+        albumPages
+          .flatMap((page) => page.albums)
+          .find((album) => album.id === id) ??
+        (shareAlbumSnapshot?.id === id ? shareAlbumSnapshot : undefined),
+    );
+    if (
+      selectedAlbums.some(
+        (album) => !album || !['draft', 'active'].includes(album.state),
+      )
+    ) {
+      setError('相簿狀態已變更，請重新整理後再試。');
+      return;
+    }
+    const workspaceId = albumPages[0]?.workspaceId;
+    if (!workspaceId) return;
     const intent: IntentSnapshot = {
+      workspaceId,
+      activations: selectedAlbums.flatMap((album) =>
+        album?.state === 'draft'
+          ? [
+              {
+                id: album.id,
+                workspaceId: album.workspaceId,
+                expectedRevision: album.revision,
+                requestId: crypto.randomUUID(),
+              },
+            ]
+          : [],
+      ),
       requestId: parsed.data.requestId,
       body: JSON.stringify(parsed.data),
       payload: parsed.data,
@@ -1015,35 +1140,15 @@ function InviteCreateForm({
     >
       <header className="share-invite-header">
         <div className="min-w-0">
-          <p className="share-invite-eyebrow">分享相簿</p>
-          <h3 className="share-invite-title">分享給客戶</h3>
+          <h3 className="share-invite-title">
+            {resolved ? '分享連結已建立' : '分享相簿'}
+          </h3>
           <p className="share-invite-subtitle">
-            選擇相簿、密碼與客戶可使用的功能。
+            {resolved
+              ? '複製連結後就能傳給客戶。'
+              : '建立連結，傳給客戶就能開啟相簿。'}
           </p>
         </div>
-        {shareAlbumSnapshot && (
-          <div className="share-invite-album">
-            <span className="share-invite-album-mark" aria-hidden="true">
-              <StudioIcon name="share" width={18} height={18} />
-            </span>
-            <div className="min-w-0">
-              <span>正在分享相簿</span>
-              <strong>{shareAlbumSnapshot.name}</strong>
-            </div>
-          </div>
-        )}
-        {onClose && (
-          <Button
-            type="button"
-            variant="outline"
-            className="share-invite-close"
-            aria-label="關閉建立客戶邀請"
-            disabled={busy || selectionPolicyPendingIds.size > 0}
-            onClick={onClose}
-          >
-            <StudioIcon name="close" width={18} height={18} />
-          </Button>
-        )}
       </header>
 
       {shareNotice && !shareAlbumSnapshot && (
@@ -1066,7 +1171,10 @@ function InviteCreateForm({
             {capabilityError}建立按鈕已停用。
           </p>
         </div>
-      ) : capability ? (
+      ) : capability &&
+        (!capability.issuanceEnabled ||
+          !capability.exchangeEnabled ||
+          parentUnavailable) ? (
         <details
           className="share-advanced-info"
           open={!capability.issuanceEnabled || !capability.exchangeEnabled}
@@ -1105,169 +1213,270 @@ function InviteCreateForm({
       ) : null}
 
       <form
+        hidden={!!resolved}
         className="share-invite-form mt-4 min-w-0 space-y-5"
         onSubmit={handleSubmit}
       >
-        <label className="mb-5 block text-sm font-medium">
-          連結別稱
-          <input
-            type="text"
-            value={clientLabel}
-            maxLength={160}
-            disabled={formLocked}
-            onChange={(event) => setClientLabel(event.target.value)}
-            placeholder="例如：新娘確認、編輯挑圖"
-            className="mt-2 block min-h-11 w-full rounded-md border border-stone-300 bg-white px-3 py-2"
-          />
-        </label>
         <fieldset
           disabled={formLocked}
           className="share-invite-fields min-w-0 space-y-5"
         >
-          <legend className="font-medium">授權相簿</legend>
-          {shareAlbumSnapshot &&
-            selectedAlbumIds.includes(shareAlbumSnapshot.id) && (
-              <div
-                className="flex min-w-0 flex-wrap items-center gap-2 rounded border border-blue-200 bg-blue-50 p-3 text-sm"
-                data-testid={
-                  'invite-preselected-album-' + shareAlbumSnapshot.id
-                }
-                aria-label={'已預選相簿 ' + shareAlbumSnapshot.name}
+          <legend className="font-medium">分享範圍</legend>
+          <PrototypeSegment
+            className="prototype-share-seg"
+            label="分享範圍"
+            value={scopeMode}
+          >
+            <button
+              type="button"
+              disabled={!fullScopeAvailable}
+              aria-pressed={scopeMode === 'project'}
+              onClick={() => {
+                setScopeMode('project');
+                setSelectedAlbumIds(projectAlbumIds);
+              }}
+            >
+              整個專案
+            </button>
+            {shareAlbumSnapshot && (
+              <button
+                type="button"
+                aria-pressed={scopeMode === 'one'}
+                onClick={() => {
+                  setScopeMode('one');
+                  setSelectedAlbumIds([shareAlbumSnapshot.id]);
+                }}
               >
-                <span className="min-w-0 break-words">
-                  已由相簿卡預選：<strong>{shareAlbumSnapshot.name}</strong>
-                </span>
+                這本相簿
+              </button>
+            )}
+            <button
+              type="button"
+              aria-pressed={scopeMode === 'pick'}
+              onClick={() => setScopeMode('pick')}
+            >
+              自己選
+            </button>
+          </PrototypeSegment>
+          {scopeMode === 'one' && shareAlbumSnapshot && (
+            <small
+              data-testid={'invite-preselected-album-' + shareAlbumSnapshot.id}
+            >
+              {shareAlbumSnapshot.name}
+            </small>
+          )}
+          {scopeMode === 'project' && (
+            <small>
+              本次分享目前的 {selectedCount} 本相簿，不含日後新增的相簿。
+            </small>
+          )}
+          <div hidden={scopeMode !== 'pick' && !albumError}>
+            {!projectIdValid ? (
+              <p role="alert" className="text-sm text-red-800">
+                專案編號無效，無法載入相簿。
+              </p>
+            ) : albumsLoading && !currentPage ? (
+              <p role="status" className="text-sm">
+                載入相簿中…
+              </p>
+            ) : albumError ? (
+              <div className="min-w-0">
+                <p role="alert" className="break-words text-sm text-red-700">
+                  {albumError}
+                </p>
+                <Button
+                  type="button"
+                  className="mt-2"
+                  variant="outline"
+                  disabled={albumsLoading}
+                  onClick={() => void retryAlbumPage()}
+                >
+                  重試載入相簿
+                </Button>
+              </div>
+            ) : activeAlbums.length === 0 ? (
+              <p className="text-sm text-stone-600">
+                {currentPage?.nextCursor
+                  ? '此頁沒有可用相簿，請繼續查看下一頁。'
+                  : '此專案目前沒有可分享的相簿。'}
+              </p>
+            ) : (
+              <ul className="grid min-w-0 gap-2 sm:grid-cols-2">
+                {activeAlbums.map((album) => {
+                  const checked = selectedAlbumIds.includes(album.id);
+                  return (
+                    <li key={album.id} className="min-w-0">
+                      <label className="flex min-w-0 items-start gap-2 rounded border border-stone-200 p-3 text-sm">
+                        <input
+                          type="checkbox"
+                          data-testid={`invite-album-${album.id}`}
+                          checked={checked}
+                          disabled={
+                            (!!validationScope &&
+                              !validationScope.managedAlbums &&
+                              (projectId !== validationScope.projectId ||
+                                album.id !== validationScope.albumId)) ||
+                            (!checked &&
+                              selectedCount >=
+                                (validationScope
+                                  ? 1
+                                  : (capability?.maxAlbums ?? 24)))
+                          }
+                          onChange={(event) =>
+                            toggleAlbum(album.id, event.currentTarget.checked)
+                          }
+                        />
+                        <span className="min-w-0 break-words">
+                          {album.name}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {pageIndex > 0 && (
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={formLocked}
-                  onClick={() => toggleAlbum(shareAlbumSnapshot.id, false)}
+                  disabled={albumsLoading}
+                  onClick={() =>
+                    setPageIndex((index) => Math.max(0, index - 1))
+                  }
                 >
-                  取消選取
+                  上一頁相簿
                 </Button>
-              </div>
-            )}
-          <p className="mt-1 text-sm text-stone-600">
-            已選 {selectedCount} / {capability?.maxAlbums ?? 24}{' '}
-            個。跨頁勾選會保留。
-          </p>
-          {!projectIdValid ? (
-            <p role="alert" className="text-sm text-red-800">
-              專案編號無效，無法載入相簿。
-            </p>
-          ) : albumsLoading && !currentPage ? (
-            <p role="status" className="text-sm">
-              載入相簿中…
-            </p>
-          ) : albumError ? (
-            <div className="min-w-0">
-              <p role="alert" className="break-words text-sm text-red-700">
-                {albumError}
-              </p>
-              <Button
-                type="button"
-                className="mt-2"
-                variant="outline"
-                disabled={albumsLoading}
-                onClick={() => void retryAlbumPage()}
-              >
-                重試載入相簿
-              </Button>
-            </div>
-          ) : activeAlbums.length === 0 ? (
-            <p className="text-sm text-stone-600">
-              {currentPage?.nextCursor
-                ? '此頁沒有可用相簿，請繼續查看下一頁。'
-                : '此專案目前沒有可用的使用中相簿。'}
-            </p>
-          ) : (
-            <ul className="grid min-w-0 gap-2 sm:grid-cols-2">
-              {activeAlbums.map((album) => {
-                const checked = selectedAlbumIds.includes(album.id);
-                return (
-                  <li key={album.id} className="min-w-0">
-                    <label className="flex min-w-0 items-start gap-2 rounded border border-stone-200 p-3 text-sm">
-                      <input
-                        type="checkbox"
-                        data-testid={`invite-album-${album.id}`}
-                        checked={checked}
-                        disabled={
-                          (!!validationScope &&
-                            !validationScope.managedAlbums &&
-                            (projectId !== validationScope.projectId ||
-                              album.id !== validationScope.albumId)) ||
-                          (!checked &&
-                            selectedCount >=
-                              (validationScope
-                                ? 1
-                                : (capability?.maxAlbums ?? 24)))
-                        }
-                        onChange={(event) =>
-                          toggleAlbum(album.id, event.currentTarget.checked)
-                        }
-                      />
-                      <span className="min-w-0 break-words">{album.name}</span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {pageIndex > 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={albumsLoading}
-                onClick={() => setPageIndex((index) => Math.max(0, index - 1))}
-              >
-                上一頁相簿
-              </Button>
-            )}
-            {currentPage?.nextCursor && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={albumsLoading}
-                onClick={() => void loadNextPage()}
-              >
-                {albumsLoading ? '載入中…' : '下一頁相簿'}
-              </Button>
-            )}
-            {albumPages.length > 0 && (
-              <span className="self-center text-sm text-stone-600">
-                第 {pageIndex + 1} 頁
-              </span>
-            )}
-          </div>
-
-          <div>
-            <h4 className="font-medium">連結方式</h4>
-            <fieldset className="share-invite-mode-grid mt-2 grid min-w-0 gap-2 sm:grid-cols-3">
-              <legend className="sr-only">選擇邀請密碼方式</legend>
-              {accessModes.map((accessMode) => (
-                <label
-                  key={accessMode.value}
-                  className="flex min-w-0 items-start gap-2 rounded border border-stone-200 p-3 text-sm"
+              )}
+              {currentPage?.nextCursor && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={albumsLoading}
+                  onClick={() => void loadNextPage()}
                 >
-                  <input
-                    type="radio"
-                    name={`invite-access-mode-${projectId}`}
-                    data-testid={`invite-mode-${accessMode.value}`}
-                    checked={mode === accessMode.value}
-                    disabled={
-                      !!validationScope &&
-                      !validationScope.passwordModes &&
-                      accessMode.value !== 'link_only'
-                    }
-                    onChange={() => setModeValue(accessMode.value)}
-                  />
-                  <span className="min-w-0 break-words">
-                    {accessMode.label}
-                  </span>
+                  {albumsLoading ? '載入中…' : '下一頁相簿'}
+                </Button>
+              )}
+              {albumPages.length > 0 && (
+                <span className="self-center text-sm text-stone-600">
+                  第 {pageIndex + 1} 頁
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="prototype-share-two">
+            <label className="mb-5 block text-sm font-medium">
+              分享對象（選填）
+              <input
+                type="text"
+                value={clientLabel}
+                maxLength={160}
+                disabled={formLocked}
+                onChange={(event) => setClientLabel(event.target.value)}
+                placeholder="例如：小美"
+                className="mt-2 block min-h-11 w-full rounded-md border border-stone-300 bg-white px-3 py-2"
+              />
+            </label>
+            <div className="share-invite-expiry-grid grid min-w-0 gap-4">
+              <div className="min-w-0">
+                <label>
+                  連結期限
+                  <select
+                    value={expiryPreset}
+                    disabled={formLocked || clock === null}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      setExpiryPreset(value);
+                      setInheritExpiry(value === 'inherit');
+                      if (clock !== null && value !== 'custom')
+                        setExpiryInput(
+                          localDateInput(
+                            clock +
+                              (value === 'inherit'
+                                ? (capability?.maxExpiryDays ?? 365) - 1
+                                : Number(value)) *
+                                dayMilliseconds,
+                          ),
+                        );
+                    }}
+                  >
+                    {[7, 14, 30]
+                      .filter(
+                        (days) => days <= (capability?.maxExpiryDays ?? 365),
+                      )
+                      .map((days) => (
+                        <option key={days} value={days}>
+                          {days} 天
+                        </option>
+                      ))}
+                    <option value="custom">指定日期</option>
+                    <option value="inherit">跟隨相簿期限</option>
+                  </select>
                 </label>
+                {expiryPreset === 'custom' && (
+                  <div className="mt-2">
+                    <input
+                      id="invite-expires-at"
+                      data-testid="invite-expires-at"
+                      aria-label="指定連結有效日期"
+                      className="block w-full min-w-0 rounded border border-stone-300 p-2 text-sm"
+                      type="date"
+                      disabled={formLocked || clock === null}
+                      min={clock === null ? undefined : localDateInput(clock)}
+                      max={
+                        clock === null
+                          ? undefined
+                          : localDateInput(
+                              clock +
+                                (capability?.maxExpiryDays ?? 365) *
+                                  dayMilliseconds,
+                            )
+                      }
+                      value={expiryInput}
+                      onChange={(event) =>
+                        setExpiryInput(event.currentTarget.value)
+                      }
+                    />
+                    {!expiryIsValid && (
+                      <p className="mt-1 text-xs text-amber-800" role="alert">
+                        請選擇尚未過期且在 365 天內的有效日期。
+                      </p>
+                    )}
+                  </div>
+                )}
+                {!projectIdValid && (
+                  <p role="alert" className="mt-1 text-xs text-red-800">
+                    專案編號無效，無法載入相簿。
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+          <div>
+            <h4 className="font-medium">密碼</h4>
+            <PrototypeSegment
+              className="prototype-share-seg"
+              label="密碼"
+              value={mode}
+            >
+              {accessModes.map((accessMode) => (
+                <button
+                  type="button"
+                  key={accessMode.value}
+                  data-testid={`invite-mode-${accessMode.value}`}
+                  aria-pressed={mode === accessMode.value}
+                  disabled={
+                    !!validationScope &&
+                    !validationScope.passwordModes &&
+                    accessMode.value !== 'link_only'
+                  }
+                  onClick={() => setModeValue(accessMode.value)}
+                >
+                  {accessMode.label}
+                </button>
               ))}
-            </fieldset>
+            </PrototypeSegment>
             {mode === 'custom_password' && (
               <div className="mt-3 min-w-0">
                 <label
@@ -1291,15 +1500,14 @@ function InviteCreateForm({
                   }
                 />
                 <p className="mt-1 break-words text-xs text-stone-600">
-                  12–256 個 UTF-16 單位、有效 Unicode、UTF-8 最多 1024
-                  位元組。空白與字元組合不會修剪或正規化。
+                  請輸入 12 至 256 個字元。
                 </p>
               </div>
             )}
           </div>
 
-          <fieldset className="share-invite-permission-set min-w-0">
-            <legend className="font-medium">訪客權限</legend>
+          <details className="share-invite-permission-set min-w-0">
+            <summary className="font-medium">客戶可以做什麼</summary>
             <p className="mt-1 text-sm text-stone-600">
               挑片與提交挑片分開設定。
             </p>
@@ -1328,67 +1536,7 @@ function InviteCreateForm({
                 {advancedPermissionNames.map(renderPermission)}
               </ul>
             </details>
-          </fieldset>
-          <div className="share-invite-expiry-grid grid min-w-0 gap-4">
-            <div className="min-w-0">
-              <label className="mb-2 flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={!inheritExpiry}
-                  disabled={formLocked || clock === null}
-                  onChange={(event) => {
-                    const specified = event.currentTarget.checked;
-                    setInheritExpiry(!specified);
-                    if (!specified && clock !== null)
-                      setExpiryInput(
-                        localDateInput(
-                          clock +
-                            ((capability?.maxExpiryDays ?? 365) - 1) *
-                              dayMilliseconds,
-                        ),
-                      );
-                  }}
-                />
-                <span>指定連結有效日期</span>
-              </label>
-              {!inheritExpiry && (
-                <div className="mt-2">
-                  <input
-                    id="invite-expires-at"
-                    data-testid="invite-expires-at"
-                    aria-label="指定連結有效日期"
-                    className="block w-full min-w-0 rounded border border-stone-300 p-2 text-sm"
-                    type="date"
-                    disabled={formLocked || clock === null}
-                    min={clock === null ? undefined : localDateInput(clock)}
-                    max={
-                      clock === null
-                        ? undefined
-                        : localDateInput(
-                            clock +
-                              (capability?.maxExpiryDays ?? 365) *
-                                dayMilliseconds,
-                          )
-                    }
-                    value={expiryInput}
-                    onChange={(event) =>
-                      setExpiryInput(event.currentTarget.value)
-                    }
-                  />
-                  {!expiryIsValid && (
-                    <p className="mt-1 text-xs text-amber-800" role="alert">
-                      請選擇尚未過期且在 365 天內的有效日期。
-                    </p>
-                  )}
-                </div>
-              )}
-              {!projectIdValid && (
-                <p role="alert" className="mt-1 text-xs text-red-800">
-                  專案編號無效，無法載入相簿。
-                </p>
-              )}
-            </div>
-          </div>
+          </details>
         </fieldset>
 
         {permissions.can_select || selectionPolicyPendingIds.size > 0 ? (
@@ -1450,10 +1598,18 @@ function InviteCreateForm({
             </p>
           )}
         <div className="share-invite-submit-row">
-          <span>建立後即可複製連結傳給客戶。</span>
+          {onClose && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy || selectionPolicyPendingIds.size > 0}
+              onClick={onClose}
+            >
+              取消
+            </Button>
+          )}
           <Button type="submit" disabled={!canCreate}>
-            <StudioIcon name="share" width={16} height={16} />
-            {busy && pendingIntent === null ? '建立中…' : '建立分享連結'}
+            {busy ? '建立中…' : '建立連結'}
           </Button>
         </div>
       </form>
@@ -1517,29 +1673,31 @@ function InviteCreateForm({
               : 'invite-metadata-result'
           }
         >
-          <h4 className="font-semibold">邀請建立結果</h4>
-          <dl className="mt-2 grid min-w-0 gap-2 text-sm sm:grid-cols-2">
-            <div className="min-w-0">
-              <dt className="text-stone-600">邀請編號</dt>
-              <dd>{displayReference(resolved.invite.inviteId, 'INV')}</dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-stone-600">專案編號</dt>
-              <dd>{displayReference(resolved.invite.projectId, 'PRJ')}</dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-stone-600">建立時間</dt>
-              <dd className="break-words">
-                {new Date(resolved.invite.createdAt).toLocaleString('zh-TW')}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-stone-600">到期時間</dt>
-              <dd className="break-words">
-                {new Date(resolved.invite.expiresAt).toLocaleString('zh-TW')}
-              </dd>
-            </div>
-          </dl>
+          <details>
+            <summary>連結詳細資料</summary>
+            <dl className="mt-2 grid min-w-0 gap-2 text-sm sm:grid-cols-2">
+              <div className="min-w-0">
+                <dt className="text-stone-600">邀請編號</dt>
+                <dd>{displayReference(resolved.invite.inviteId, 'INV')}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-stone-600">專案編號</dt>
+                <dd>{displayReference(resolved.invite.projectId, 'PRJ')}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-stone-600">建立時間</dt>
+                <dd className="break-words">
+                  {new Date(resolved.invite.createdAt).toLocaleString('zh-TW')}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-stone-600">到期時間</dt>
+                <dd className="break-words">
+                  {new Date(resolved.invite.expiresAt).toLocaleString('zh-TW')}
+                </dd>
+              </div>
+            </dl>
+          </details>
           <p className="mt-3 break-words text-sm">
             相簿：
             {resolved.albums.map((album) => album.name).join('、') || '無'}
@@ -1642,13 +1800,37 @@ function InviteCreateForm({
             </div>
           )}
 
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="share-invite-result-actions mt-4 flex flex-wrap gap-2">
+            {resolved.secretAvailable && (
+              <CopySecret
+                label="全部"
+                value={[
+                  ...resolved.albums.map(
+                    (album, index) =>
+                      album.name +
+                      '：' +
+                      (includePasswordInLink && resolved.sharePassword
+                        ? appendGuestLinkPassword(
+                            resolved.shareUrls[index] ?? '',
+                            resolved.sharePassword,
+                          )
+                        : resolved.shareUrls[index]),
+                  ),
+                  ...(resolved.sharePassword && !includePasswordInLink
+                    ? ['密碼：' + resolved.sharePassword]
+                    : []),
+                ].join('\n')}
+              />
+            )}
             <Button
               type="button"
               variant="outline"
-              onClick={resetForAnotherInvite}
+              onClick={() => {
+                resetForAnotherInvite();
+                onClose?.();
+              }}
             >
-              隱藏結果
+              完成
             </Button>
             <Button
               type="button"

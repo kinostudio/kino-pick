@@ -6,7 +6,7 @@
   justify-content: flex-end;
   gap: 16px;
   min-height: clamp(220px, 36vh, 360px);
-  padding: 70px max(16px, 2vw) 16px;
+  padding: 70px max(16px, 2vw) 20px;
   background: var(--kp-night);
   color: #fff;
 }
@@ -16,16 +16,17 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 45%;
+  object-position: 50% 60%;
 }
 .guest-hero::after {
   content: '';
   position: absolute;
   inset: 0;
   background: linear-gradient(
-    rgb(14 26 51 / 55%),
-    rgb(14 26 51 / 5%) 35%,
-    rgb(14 26 51 / 85%)
+    #0e1a33a6,
+    #0e1a3326 38%,
+    #0e1a3340 52%,
+    #0e1a33d9
   );
 }
 .guest-hero-title {
@@ -83,8 +84,8 @@
   overflow-wrap: anywhere;
 }
 .guest-hero-title > p {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 500;
 }
 .guest-studio .guest-hero h2 {
   color: #fff;
@@ -96,7 +97,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
-  font-size: 13px;
+  margin-top: 4px;
+  font-size: 14px;
 }
 .guest-studio .guest-hero .guest-share-expiry {
   color: #fff;
@@ -111,32 +113,9 @@
   top: 56px;
   z-index: 20;
   margin: 0;
-  padding: 8px 0;
+  padding: 3px 0;
   background: var(--kp-base);
   justify-content: space-between;
-}
-.guest-filters {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--kp-tray, #e8e8e8);
-}
-.guest-filters button {
-  min-height: 38px;
-  padding: 0 12px;
-  border-radius: 8px;
-  font-size: 14px;
-  color: var(--kp-text);
-}
-.guest-filters button[aria-pressed='true'] {
-  background: #fff;
-  color: var(--kp-text-strong);
-  font-weight: 600;
-}
-.guest-filters span {
-  color: var(--kp-muted);
-  font-weight: 400;
 }
 .guest-panel {
   margin: 8px 0;
@@ -182,42 +161,6 @@
   width: 13px;
   height: 13px;
 }
-.guest-studio .guest-photo-favorite-badge {
-  top: 8px;
-  right: 8px;
-  bottom: auto;
-  left: auto;
-}
-/* 選取圈固定在照片右下角，不必滑過去才看得到。 */
-.guest-studio .guest-photo-select {
-  top: auto;
-  left: auto;
-  right: 8px;
-  bottom: 8px;
-  opacity: 1;
-}
-.guest-studio .guest-photo-select[data-selected='true'] {
-  border-color: var(--kp-mark);
-  background: var(--kp-mark);
-  color: var(--kp-night);
-}
-.guest-studio .guest-photo-card:has(.guest-photo-select[data-selected='true']) {
-  border-color: var(--kp-mark);
-  box-shadow: 0 0 0 3px var(--kp-mark);
-}
-.guest-studio .gallery-list .guest-photo-frame {
-  flex: 0 0 112px;
-}
-.guest-studio .gallery-list .guest-photo-marks {
-  display: none;
-}
-.guest-studio .gallery-list .guest-photo-select {
-  right: 4px;
-  bottom: 4px;
-  width: 28px;
-  height: 28px;
-}
-
 /* 浮動的送出列 */
 .guest-studio .guest-selection-bar {
   right: auto;
@@ -230,69 +173,6 @@
   box-shadow: 0 8px 28px rgb(14 26 51 / 18%);
 }
 
-/* 評星列平常縮小，讓出右下角的選取圈；有訊息或重試按鈕時用原本大小。 */
-.guest-studio
-  .gallery-masonry
-  .guest-card-feedback:not(:has([role='status'], [role='alert'])) {
-  right: 50px;
-
-  [role='group'] {
-    gap: 2px;
-  }
-  [role='radiogroup'] > * {
-    width: 22px;
-    min-width: 0;
-  }
-  [role='group'] button {
-    flex: none;
-    padding: 4px;
-    white-space: nowrap;
-  }
-  button:has(> svg) {
-    gap: 0;
-    font-size: 0;
-  }
-}
-
-/* 手機：兩欄瀑布流，品牌名稱不斷行。 */
-@media (max-width: 540px) {
-  .guest-studio .guest-hero h1 {
-    font-size: 13px;
-    white-space: nowrap;
-  }
-  .guest-hero-logo {
-    display: none;
-  }
-  .guest-studio .guest-photo-grid.gallery-masonry {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 8px;
-  }
-}
-
-/* 觸控裝置的瀑布流只看照片；評星與收藏在看圖畫面。 */
-@media (hover: none) {
-  .guest-studio
-    .gallery-masonry
-    .guest-card-feedback:not(:has([role='status'], [role='alert'])) {
-    display: none;
-  }
-}
-
-/* 浮在照片上會放不下時（卡片很窄，或需要客戶重試），改排在照片下方。 */
-.guest-studio
-  .gallery-masonry
-  .guest-card-feedback:has([role='group'][aria-busy='false'] [role='status']) {
-  position: static;
-  padding: 4px 8px 8px;
-}
-@media (max-width: 540px) {
-  .guest-studio .gallery-masonry .guest-card-feedback {
-    position: static;
-    padding: 0 8px 8px;
-    opacity: 1;
-    pointer-events: auto;
-  }
-}
 .guest-hero-back {
   display: inline-flex;
   gap: 4px;
@@ -415,4 +295,30 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.guest-hero-button {
+  background: transparent;
+  border-radius: 10px;
+}
+.guest-hero-button:hover {
+  background: #ffffff26;
+}
+.guest-hero-top.is-scrolled .guest-hero-workspace {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.guest-hero-top.is-scrolled .guest-hero-workspace > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #626664;
+}
+.guest-hero-top.is-scrolled .guest-hero-workspace > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 17px;
+}
+.guest-hero-top.is-scrolled .guest-hero-back > span {
+  display: none;
 }

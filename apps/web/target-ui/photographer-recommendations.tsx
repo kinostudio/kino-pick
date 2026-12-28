@@ -368,6 +368,160 @@ export function PhotographerRecommendationPolicy({
   );
 }
 
+type GalleryPatch =
+  | { field: 'rating'; value: number | null }
+  | { field: 'label'; value: PhotographerLabelColor | null };
+export type GalleryMarkChange = {
+  photoId: string;
+  versionId: string;
+} & GalleryPatch;
+
+export function GalleryMarkControls({
+  rating,
+  label,
+  disabled,
+  onChange,
+}: {
+  rating: number | null;
+  label: PhotographerLabelColor | null;
+  disabled: boolean;
+  onChange: (patch: GalleryPatch) => void;
+}) {
+  return (
+    <fieldset
+      className="gallery-mark-controls"
+      disabled={disabled}
+      aria-label="攝影師標記"
+    >
+      <span className="gallery-mark-stars" role="group" aria-label="攝影師評等">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            type="button"
+            key={n}
+            aria-label={n + ' 星' + (rating === n ? '，再按一次清除' : '')}
+            aria-pressed={rating === n}
+            className={n <= (rating ?? 0) ? 'lit' : undefined}
+            onClick={() =>
+              onChange({ field: 'rating', value: rating === n ? null : n })
+            }
+          >
+            <StudioIcon name="star" width={22} height={22} />
+          </button>
+        ))}
+      </span>
+      <span className="gallery-mark-colors" role="group" aria-label="色標">
+        {colors.map((c) => (
+          <button
+            type="button"
+            title={c.label}
+            key={c.value}
+            aria-label={c.label + '標'}
+            aria-pressed={label === c.value}
+            onClick={() =>
+              onChange({
+                field: 'label',
+                value: label === c.value ? null : c.value,
+              })
+            }
+          >
+            <i className={'gallery-color-' + c.value} />
+          </button>
+        ))}
+      </span>
+    </fieldset>
+  );
+}
+
+/** Only the clicked row fetches a current revision; idle rows never fetch an editor. */
+export function GalleryMarkSave({
+  change,
+  onSaved,
+  onFailure,
+}: {
+  change: GalleryMarkChange;
+  onSaved: (
+    photo: z.infer<typeof photographerPhotoRecommendationSchema>,
+  ) => void;
+  onFailure: (reason: string) => void;
+}) {
+  const { photoId, versionId } = change;
+  const endpoint = `/api/v1/photos/${encodeURIComponent(photoId)}/photographer-metadata`;
+  const resource = usePhotographerResource(
+    `${endpoint}?versionId=${encodeURIComponent(versionId)}`,
+    photographerPhotoRecommendationSchema,
+  );
+  const sent = useRef(false);
+  const confirmation = useRef<z.infer<
+    typeof photographerPhotoRecommendationSchema
+  > | null>(null);
+  const parse = (json: unknown) => {
+    const { photo } = setPhotographerPhotoMetadataResultSchema.parse(json);
+    if (photo.photoId !== photoId || photo.versionId !== versionId)
+      throw new Error('PHOTO_SCOPE_CHANGED');
+    confirmation.current = photo;
+    return photo;
+  };
+  useEffect(() => {
+    if (confirmation.current) {
+      onSaved(confirmation.current);
+      return;
+    }
+    if (resource.enabled === false) {
+      onFailure('攝影師標記尚未開放，未變更。');
+      return;
+    }
+    if (resource.error && !resource.uncertain && !resource.busy) {
+      onFailure(resource.error);
+      return;
+    }
+    const p = resource.state;
+    if (!p || sent.current) return;
+    if (
+      p.photoId !== photoId ||
+      p.versionId !== versionId ||
+      !p.isCurrentHead
+    ) {
+      onFailure('照片版本已變更，請重新整理。');
+      return;
+    }
+    sent.current = true;
+    resource.mutate(
+      endpoint,
+      {
+        versionId,
+        expectedRevision: p.revision,
+        expectedHeadRevision: p.headRevision,
+        decision: p.decision.manual,
+        rating:
+          p.rating.manual.state === 'set'
+            ? p.rating.manual
+            : { state: p.rating.manual.state },
+        label:
+          p.label.manual.state === 'set'
+            ? p.label.manual
+            : { state: p.label.manual.state },
+        [change.field]:
+          change.value === null
+            ? { state: 'clear' }
+            : { state: 'set', value: change.value },
+      },
+      parse,
+    );
+  });
+  return resource.uncertain ? (
+    <p role="alert">
+      {resource.error}{' '}
+      <button
+        type="button"
+        disabled={resource.busy}
+        onClick={() => resource.retry(parse)}
+      >
+        重試同一操作
+      </button>
+    </p>
+  ) : null;
+}
+
 export function PhotographerPhotoEditor({
   photoId,
   versionId,
