@@ -423,7 +423,9 @@
       'tools thumbnails';
   }
   .kino-photo-detail-overlay
-    .kino-photo-detail-dialog:has(.kino-photo-detail-canvas-host > *)
+    .kino-photo-detail-dialog:not(.kino-redesign-lightbox):has(
+      .kino-photo-detail-canvas-host > *
+    )
     .kino-photo-detail-navigation {
     grid-area: navigation;
     align-self: stretch;
