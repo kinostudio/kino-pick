@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -367,7 +368,7 @@ async function openOwnerPhoto({
   assert.ok(cardTestId?.startsWith('album-card-'));
   await openAlbum.click();
   assert.equal(
-    new URL(page.url()).searchParams.get('albumId'),
+    await currentContentId(page, 'album'),
     cardTestId.slice('album-card-'.length),
   );
   await page
@@ -492,9 +493,7 @@ async function openGuestPhoto(page, base, fixture) {
     { waitUntil: 'domcontentloaded' },
   );
   assert.equal(response?.status(), 200);
-  await expect(
-    page.getByRole('heading', { name: /^Kino Pick (?:線上挑片|相簿)$/u }),
-  ).toBeVisible();
+  await expect(page.locator('.guest-hero-top h1')).toBeVisible();
   await page
     .getByRole('list', { name: '相簿照片列表' })
     .getByRole('button', {

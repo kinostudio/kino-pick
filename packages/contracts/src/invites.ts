@@ -38,7 +38,13 @@ export const inviteSummarySchema = z
     maxUses: z.number().int().positive().nullable(),
     issuedSessions: z.number().int().nonnegative(),
     albums: z.array(
-      z.object({ id: z.uuid(), name: z.string().min(1).max(160) }).strict(),
+      z
+        .object({
+          id: z.uuid(),
+          name: z.string().min(1).max(160),
+          linkId: z.number().int().positive().safe().optional(),
+        })
+        .strict(),
     ),
   })
   .strict();

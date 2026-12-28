@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { chromium, expect } from '@playwright/test';
@@ -389,9 +390,7 @@ export async function runGuestTagsBrowserChecks({
     await page.goto(baseUrl + '/guest/albums/' + albumId, {
       waitUntil: 'networkidle',
     });
-    await expect(
-      page.getByRole('heading', { name: /^Kino Pick (?:線上挑片|相簿)$/ }),
-    ).toBeVisible();
+    await expect(page.locator('.guest-hero-top h1')).toBeVisible();
 
     const { card, photo } = await findPhotoCard(
       page,
@@ -602,7 +601,7 @@ export async function runGuestTagsBrowserChecks({
     );
     const capacityDialog = page.getByRole('dialog').last();
     // Reloading a photo deep link restores its lightbox; confirm its identity instead of clicking behind it.
-    if (new URL(page.url()).searchParams.get('photoId') === photoId) {
+    if ((await currentContentId(page, 'photo')) === photoId) {
       await expect(capacityDialog).toBeVisible();
       await expect(capacityDialog).toHaveAccessibleName(photo.filename);
     } else {

@@ -1,3 +1,4 @@
+import { withAlbumLink } from './content-links';
 import { z } from 'zod';
 import {
   activateAlbumSchema,
@@ -194,7 +195,7 @@ export class D1AlbumActivationRepository {
     const normalizedAlbumId = parseAlbumId(albumId);
     const row = await this.loadOwnedAlbum(normalizedAlbumId, true);
     try {
-      return parseAlbum(row);
+      return withAlbumLink(this.db, parseAlbum(row));
     } catch {
       throw new WorkspaceFailure('ALBUM_ACTIVATION_UNAVAILABLE', 503);
     }
@@ -244,7 +245,10 @@ export class D1AlbumActivationRepository {
         await this.assertCurrentOwner();
         throw new WorkspaceFailure('ALBUM_ACTIVATION_UNAVAILABLE', 503);
       }
-      return albumSchema.parse(JSON.parse(row.after_json));
+      return withAlbumLink(
+        this.db,
+        albumSchema.parse(JSON.parse(row.after_json)),
+      );
     } catch (error) {
       return activationFailure(error);
     }
@@ -255,7 +259,11 @@ export class D1AlbumActivationRepository {
     const value = parseInput(input);
     const album = await this.loadOwnedAlbum(normalizedAlbumId, false);
     const prior = await this.findCommand(value.requestId);
-    if (prior) return receiptFromCommand(prior, normalizedAlbumId, value);
+    if (prior)
+      return withAlbumLink(
+        this.db,
+        receiptFromCommand(prior, normalizedAlbumId, value),
+      );
 
     assertEditableScope(album);
     if (album.state !== 'draft')
@@ -287,7 +295,10 @@ export class D1AlbumActivationRepository {
       await this.loadOwnedAlbum(normalizedAlbumId, false);
       const committed = await this.findCommand(value.requestId);
       if (committed)
-        return receiptFromCommand(committed, normalizedAlbumId, value);
+        return withAlbumLink(
+          this.db,
+          receiptFromCommand(committed, normalizedAlbumId, value),
+        );
       return activationFailure(error);
     }
 

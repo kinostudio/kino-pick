@@ -46,7 +46,7 @@ const apiErrorSchema = z.object({
 
 const sectionContent: Record<StudioWorkspaceSection, { label: string }> = {
   settings: {
-    label: '照片處理設定',
+    label: '設定',
   },
   history: {
     label: '活動紀錄',
@@ -290,33 +290,11 @@ export function StudioWorkspacePage({
 
   return (
     <main className="studio-page studio-pages">
-      <nav className="studio-pages__breadcrumb" aria-label="階層導覽">
-        <a href="/dashboard?all=1">所有工作空間</a>
-        <span aria-hidden="true">/</span>
-        <a href={'/dashboard/workspaces/' + encodeURIComponent(workspace.id)}>
-          {workspace.name}
-        </a>
-        <span aria-hidden="true">/</span>
-        <span aria-current="page">{content.label}</span>
-      </nav>
-
       <header className="studio-pages__header">
         <div className="studio-pages__heading">
           <h1>{content.label}</h1>
         </div>
       </header>
-
-      <nav className="studio-pages__tabs" aria-label="工作空間管理">
-        {(['settings', 'history', 'invites'] as const).map((item) => (
-          <a
-            key={item}
-            href={sectionHref(workspace.id, item, cursor)}
-            aria-current={section === item ? 'page' : undefined}
-          >
-            {sectionContent[item].label}
-          </a>
-        ))}
-      </nav>
 
       <div
         className={

@@ -2,6 +2,7 @@ import { z } from 'zod';
 export const galleryPhotoSchema = z
   .object({
     id: z.uuid(),
+    linkId: z.number().int().positive().safe().optional(),
     versionId: z.uuid(),
     filename: z.string().min(1).max(255),
     photographerRecommended: z.boolean().optional(),

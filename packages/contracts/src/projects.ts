@@ -31,6 +31,7 @@ export const projectSchema = z.object({
 });
 export const albumSchema = z.object({
   id: z.uuid(),
+  linkId: z.number().int().positive().safe().optional(),
   workspaceId: z.uuid(),
   projectId: z.uuid(),
   name,

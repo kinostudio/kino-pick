@@ -115,7 +115,7 @@ try {
   const files = (await readdir(join(root, 'migrations')))
     .filter((x) => /^\d{4}_.+\.sql$/.test(x))
     .sort();
-  assert.equal(files.length, 76);
+  assert.equal(files.length, 77);
   for (const file of files) {
     phase = 'migration-' + file.slice(0, 4);
     await applyMigration(
@@ -542,7 +542,8 @@ try {
           url.pathname === '/' ||
           url.pathname === '/dashboard' ||
           url.pathname.startsWith('/dashboard/') ||
-          url.pathname.startsWith('/guest/'))
+          url.pathname.startsWith('/guest/') ||
+          /^\/(?:a|p|s)\//.test(url.pathname))
       ) {
         const isAsset = url.pathname.startsWith('/assets/');
         try {

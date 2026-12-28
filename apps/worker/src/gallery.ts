@@ -1,3 +1,4 @@
+import { galleryContentLinks } from './content-links';
 import { z } from 'zod';
 import {
   galleryPhotoSchema,
@@ -168,10 +169,16 @@ export class D1GalleryRepository {
         }
       }
     }
+    const links = await galleryContentLinks(
+      this.db,
+      'photo',
+      rows.results.slice(0, 24).map((row) => String(row.id)),
+    );
     const photos = rows.results.slice(0, 24).map((row) => {
       const base = `/api/v1/photos/${String(row.id)}/versions/${String(row.versionId)}/assets/`;
       return galleryPhotoSchema.parse({
         ...row,
+        linkId: links.get(String(row.id)),
         ...(row.photographerRecommended === undefined
           ? {}
           : {

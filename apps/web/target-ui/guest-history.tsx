@@ -1,6 +1,8 @@
 'use client';
 
 import './management-refinement.css';
+import { currentContentLink, guestAlbumPath } from './content-links';
+import { StudioIcon } from './studio-icons';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -407,6 +409,7 @@ function ActivityItem({ event }: { event: GuestHistoryEvent }) {
 }
 
 export type GuestHistoryPageProps = {
+  returnPath?: string;
   albumId?: string | undefined;
   photoId?: string | undefined;
 };
@@ -414,6 +417,7 @@ export type GuestHistoryPageProps = {
 export function GuestHistoryPage({
   albumId,
   photoId,
+  returnPath,
 }: GuestHistoryPageProps = {}) {
   const search = typeof window === 'undefined' ? '' : window.location.search;
   const resolved = useMemo(
@@ -742,6 +746,15 @@ export function GuestHistoryPage({
   return (
     <main className="guest-history mx-auto min-h-screen w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
       <header className="mb-6">
+        {returnPath && (
+          <a
+            href={returnPath}
+            className="inline-flex min-h-11 items-center gap-2"
+          >
+            <StudioIcon name="chevronDown" className="guest-hero-back-arrow" />
+            返回相簿
+          </a>
+        )}
         <h1 className="mt-1 text-2xl font-semibold text-stone-900">
           你的活動紀錄
         </h1>
@@ -886,9 +899,14 @@ export function GuestHistoryLink({ albumId }: { albumId: string }) {
   }, [albumId]);
 
   if (visibleAlbumId !== albumId) return null;
+  const link = currentContentLink();
   return (
     <a
-      href={'/guest/history?albumId=' + encodeURIComponent(albumId)}
+      href={
+        link?.albumId === albumId
+          ? guestAlbumPath(link.albumLinkId) + '/history'
+          : '/guest/history?albumId=' + encodeURIComponent(albumId)
+      }
       className="inline-flex min-h-11 items-center rounded-md border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-800 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2"
     >
       查看自己的活動紀錄

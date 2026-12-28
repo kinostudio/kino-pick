@@ -234,9 +234,7 @@ export async function runGuestSelectionBrowserChecks({
     });
 
     // 1. Verify page elements
-    await expect(
-      page.getByRole('heading', { name: /Kino Pick.*線上挑片/ }),
-    ).toBeVisible();
+    await expect(page.locator('.guest-hero-top h1')).toBeVisible();
     // 次要功能收在「更多功能」裡。
     await openGuestMenu(page);
     await expect(page.getByRole('button', { name: '離開相簿' })).toBeVisible();
@@ -348,9 +346,7 @@ export async function runGuestSelectionBrowserChecks({
     // A new page load rebuilds the full selection map from every 24-item cursor page.
     forceStaleCursorOnNextRead = true;
     await page.reload({ waitUntil: 'networkidle' });
-    await expect(
-      page.getByRole('heading', { name: /Kino Pick.*線上挑片/ }),
-    ).toBeVisible();
+    await expect(page.locator('.guest-hero-top h1')).toBeVisible();
     await expect(
       page
         .getByLabel('選片統計與送出列')
@@ -494,9 +490,7 @@ export async function runGuestSelectionBrowserChecks({
     const logoutButton = page.getByRole('button', { name: '離開相簿' });
     await logoutButton.click();
     await expect(page.getByRole('alert').getByText(/登出失敗/)).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: /Kino Pick.*線上挑片/ }),
-    ).toBeVisible();
+    await expect(page.locator('.guest-hero-top h1')).toBeVisible();
     await logoutButton.click();
     await expect(
       page.getByRole('heading', { name: '您已登出訪客選片' }),

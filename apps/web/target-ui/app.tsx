@@ -1,3 +1,11 @@
+import {
+  currentAlbumId,
+  ownerAlbumPath,
+  guestAlbumPath,
+  writeContentLink,
+  resolvedLinkSchema,
+  type ResolvedLink,
+} from './content-links';
 import { lastWorkspace, rememberWorkspace } from './workspace-switcher';
 import { useContentCounts } from './content-counts';
 import { ProjectMatchingRulesConfiguration } from './project-matching-rules';
@@ -36,6 +44,7 @@ import { useAlbumReviewSummary } from './album-review-summary';
 import { ProjectInvites } from './project-invites';
 import type { InviteShareRequest } from './invite-create';
 import { GuestAlbumPage } from './guest-selection';
+import { guestAlbumHeadingSchema } from '../../../packages/contracts/src/guest-heading';
 import { GuestEntryPage, type GuestEntryCredential } from './guest-entry';
 import { StudioAlbumHeaderSlot, StudioShell } from './studio-shell';
 import { KinoLogo } from './kino-logo';
@@ -398,12 +407,7 @@ function ProjectsPage({ workspaceId }: { workspaceId: string }) {
   const { workspace, projects, nextCursor } = resource.value;
   return (
     <main className="studio-page studio-projects-page mx-auto max-w-5xl px-6 py-12">
-      <nav aria-label="階層導覽" className="text-sm text-stone-600">
-        <a href="/dashboard?all=1" className="underline">
-          所有工作空間
-        </a>
-      </nav>
-      <header className="mt-8 flex flex-wrap items-end justify-between gap-5">
+      <header className="flex flex-wrap items-end justify-between gap-5">
         <div>
           <h1 className="mt-2 break-words text-3xl font-semibold">
             {workspace.name}
@@ -552,12 +556,28 @@ function ProjectCard({
   );
 }
 
-function navigateAlbum(albumId: string | null) {
-  const url = new URL(window.location.href);
-  if (albumId) url.searchParams.set('albumId', albumId);
-  else url.searchParams.delete('albumId');
-  url.searchParams.delete('photoId');
-  window.history.pushState({ kinoPickAlbum: albumId }, '', url);
+function navigateAlbum(album: Album | null, projectId: string) {
+  if (album?.linkId) {
+    writeContentLink(
+      ownerAlbumPath(album.linkId),
+      {
+        projectId,
+        albumId: album.id,
+        photoId: null,
+        albumLinkId: album.linkId,
+        photoLinkId: null,
+      },
+      true,
+      { kinoPickAlbum: album.id },
+    );
+  } else {
+    const url = new URL(
+      '/dashboard/projects/' + projectId,
+      window.location.origin,
+    );
+    if (album) url.searchParams.set('albumId', album.id);
+    window.history.pushState({ kinoPickAlbum: album?.id ?? null }, '', url);
+  }
   window.dispatchEvent(new PopStateEvent('popstate'));
   window.scrollTo({ top: 0 });
 }
@@ -565,18 +585,17 @@ function navigateAlbum(albumId: string | null) {
 function ProjectPage({
   projectId,
   actorId,
+  initialAlbum,
 }: {
   projectId: string;
   actorId: string;
+  initialAlbum?: Album | undefined;
 }) {
   const [selectedAlbumId, setSelectedAlbumId] = useState(() =>
-    new URLSearchParams(window.location.search).get('albumId'),
+    currentAlbumId(),
   );
   useEffect(() => {
-    const sync = () =>
-      setSelectedAlbumId(
-        new URLSearchParams(window.location.search).get('albumId'),
-      );
+    const sync = () => setSelectedAlbumId(currentAlbumId());
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
   }, []);
@@ -612,6 +631,12 @@ function ProjectPage({
   const albums = resource.value.albums.filter(
     (album) => !['deleting', 'deleted'].includes(album.state),
   );
+  if (
+    initialAlbum &&
+    selectedAlbumId === initialAlbum.id &&
+    !albums.some((album) => album.id === initialAlbum.id)
+  )
+    albums.push(initialAlbum);
   const responseScopeValid =
     project.id.toLowerCase() === parsedId.data.toLowerCase() &&
     project.workspaceId.toLowerCase() === workspace.id.toLowerCase() &&
@@ -638,6 +663,7 @@ function ProjectPage({
       album: {
         id: album.id,
         name: album.name,
+        linkId: album.linkId,
         projectId: album.projectId,
         workspaceId: album.workspaceId,
         state: album.state,
@@ -653,23 +679,11 @@ function ProjectPage({
     >
       {!selectedAlbum && (
         <>
-          <nav aria-label="階層導覽" className="text-sm text-stone-600">
-            <a
-              href={'/dashboard/workspaces/' + workspace.id}
-              className="underline"
-            >
-              {workspace.name} 專案
-            </a>
-          </nav>
-          <header className="mt-8 flex flex-wrap items-end justify-between gap-5">
+          <header className="flex flex-wrap items-end justify-between gap-5">
             <div>
-              <p className="studio-eyebrow">專案相簿</p>
               <h1 className="mt-2 break-words text-3xl font-semibold">
                 {project.name}
               </h1>
-              <p className="mt-4 text-stone-600">
-                點選相簿封面查看照片，或分享給客戶開始挑片。
-              </p>
             </div>
             {project.status !== 'archived' && (
               <div className="kino-content-card-create">
@@ -733,7 +747,7 @@ function ProjectPage({
                         >
                           <button
                             type="button"
-                            onClick={() => navigateAlbum(null)}
+                            onClick={() => navigateAlbum(null, project.id)}
                           >
                             {project.name}
                           </button>
@@ -756,7 +770,10 @@ function ProjectPage({
                                     .querySelector('summary')
                                     ?.focus();
                                 }
-                                navigateAlbum(id);
+                                navigateAlbum(
+                                  albums.find((item) => item.id === id) ?? null,
+                                  project.id,
+                                );
                               }}
                             />
                           </details>
@@ -919,10 +936,9 @@ function AlbumCard({
     'photos',
   );
   const photoCount = counts ? (counts.get(album.id) ?? 0) : null;
-  const [galleryOpened, setGalleryOpened] = useState(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('albumId') === album.id;
-  });
+  const [galleryOpened, setGalleryOpened] = useState(
+    () => currentAlbumId() === album.id,
+  );
   const [hasGalleryPhotos, setHasGalleryPhotos] = useState<boolean | null>(
     null,
   );
@@ -946,8 +962,7 @@ function AlbumCard({
   const [policyOpened, setPolicyOpened] = useState(false);
   useEffect(() => {
     const syncGalleryRoute = () => {
-      const params = new URLSearchParams(window.location.search);
-      setGalleryOpened(params.get('albumId') === album.id);
+      setGalleryOpened(currentAlbumId() === album.id);
     };
     window.addEventListener('popstate', syncGalleryRoute);
     return () => window.removeEventListener('popstate', syncGalleryRoute);
@@ -1007,7 +1022,7 @@ function AlbumCard({
           <button
             type="button"
             className="studio-album-open kino-content-card__cover"
-            onClick={() => navigateAlbum(album.id)}
+            onClick={() => navigateAlbum(album, album.projectId)}
             aria-label={'開啟相簿 ' + album.name}
             aria-expanded={galleryOpened}
           >
@@ -1131,6 +1146,8 @@ function AlbumCard({
         <AlbumGallery
           key={album.id}
           albumId={album.id}
+          albumLinkId={album.linkId}
+          projectId={album.projectId}
           albumName={album.name}
           photoCount={photoCount}
           onPhotoPresenceChange={setHasGalleryPhotos}
@@ -1300,19 +1317,22 @@ function OwnerWorkspaceShell({
   children,
   signingOut,
   onSignOut,
+  resolvedProjectId,
 }: {
   children: React.ReactNode;
   signingOut: boolean;
   onSignOut: () => void;
+  resolvedProjectId?: string;
 }) {
   const segments = window.location.pathname.split('/').filter(Boolean);
   const projectId =
-    segments[0] === 'dashboard' &&
+    resolvedProjectId ??
+    (segments[0] === 'dashboard' &&
     segments[1] === 'projects' &&
     segments.length === 3 &&
     z.uuid().safeParse(segments[2]).success
       ? segments[2]
-      : null;
+      : null);
   const routeWorkspace =
     segments[1] === 'workspaces' && z.uuid().safeParse(segments[2]).success
       ? segments[2]
@@ -1352,7 +1372,55 @@ function OwnerWorkspaceShell({
   );
 }
 
+function OwnerShortRoute({
+  actorId,
+  signingOut,
+  onSignOut,
+}: {
+  actorId: string;
+  signingOut: boolean;
+  onSignOut: () => void;
+}) {
+  const [initialPath] = useState(() => window.location.pathname);
+  const match = /^\/(a|p)\/([0-9a-z]{6,11})$/.exec(initialPath);
+  const path = match
+    ? '/api/v1/links/' + (match[1] === 'a' ? 'album' : 'photo') + '/' + match[2]
+    : '';
+  const resource = useResource(path, resolvedLinkSchema);
+  const [link, setLink] = useState<ResolvedLink | null>(null);
+  useEffect(() => {
+    if (resource.status !== 'ready') return;
+    let active = true;
+    const resolved = resource.value;
+    queueMicrotask(() => {
+      if (!active) return;
+      writeContentLink(initialPath, resolved, false);
+      setLink(resolved);
+    });
+    return () => {
+      active = false;
+    };
+  }, [initialPath, resource]);
+  if (!match) return <LoadError code="NOT_FOUND" />;
+  if (resource.status === 'error') return <LoadError code={resource.code} />;
+  if (!link) return <PageLoading />;
+  return (
+    <OwnerWorkspaceShell
+      resolvedProjectId={link.projectId}
+      signingOut={signingOut}
+      onSignOut={onSignOut}
+    >
+      <ProjectPage
+        projectId={link.projectId}
+        actorId={actorId}
+        initialAlbum={link.album}
+      />
+    </OwnerWorkspaceShell>
+  );
+}
+
 function OwnerApp() {
+  const [initialPath] = useState(() => window.location.pathname);
   const router = useRouter();
   const me = useResource('/api/v1/me', meResponse);
   const [signingOut, setSigningOut] = useState(false);
@@ -1374,11 +1442,23 @@ function OwnerApp() {
   if (me.status === 'error' && me.statusCode === 401) {
     // 登入過期要回原頁，不能丟到首頁；其他沒登入的網址顯示首頁。
     const path = window.location.pathname;
-    if (path === '/dashboard' || path.startsWith('/dashboard/'))
+    if (
+      path === '/dashboard' ||
+      path.startsWith('/dashboard/') ||
+      /^\/(a|p)\//.test(path)
+    )
       return <LoginPanel />;
     return <HomePage notFound={path !== '/'} />;
   }
   if (me.status === 'error') return <LoadError code={me.code} />;
+  if (/^\/(a|p)\//.test(initialPath))
+    return (
+      <OwnerShortRoute
+        actorId={me.value.actor.id}
+        signingOut={signingOut}
+        onSignOut={() => void signOut()}
+      />
+    );
   return (
     <OwnerWorkspaceShell
       signingOut={signingOut}
@@ -1386,6 +1466,140 @@ function OwnerApp() {
     >
       <ContentRouter actorId={me.value.actor.id} />
     </OwnerWorkspaceShell>
+  );
+}
+
+function GuestShortEntry({
+  code,
+  credential,
+}: {
+  code: string;
+  credential: GuestEntryCredential;
+}) {
+  const [resolved, setResolved] = useState<ResolvedLink | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!credential.token || credential.invalid) return;
+    const controller = new AbortController();
+    void fetch('/api/guest/short-entry', {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, token: credential.token }),
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('GUEST_ACCESS_REQUIRED');
+        return resolvedLinkSchema.parse(await response.json());
+      })
+      .then((link) => {
+        if (!controller.signal.aborted) setResolved(link);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [code, credential.token, credential.invalid]);
+  if (failed || !credential.token || credential.invalid)
+    return <HomePage notFound />;
+  if (!resolved) return <PageLoading />;
+  return (
+    <GuestEntryPage
+      albumId={resolved.albumId}
+      albumLinkId={resolved.albumLinkId}
+      credential={credential}
+    />
+  );
+}
+
+function GuestShortAlbum() {
+  const [initialPath] = useState(() => window.location.pathname);
+  const match =
+    /^\/s\/(p\/)?([0-9a-z]{6,11})(\/(?:albums|history|shared\/[0-9a-f-]{36}))?$/.exec(
+      initialPath,
+    );
+  const path = match
+    ? '/api/guest/links/' + (match[1] ? 'photo' : 'album') + '/' + match[2]
+    : '';
+  const resource = useResource(path, resolvedLinkSchema);
+  const [link, setLink] = useState<ResolvedLink | null>(null);
+  useEffect(() => {
+    if (resource.status !== 'ready') return;
+    let active = true;
+    const resolved = resource.value;
+    queueMicrotask(() => {
+      if (!active) return;
+      writeContentLink(initialPath, resolved, false);
+      setLink(resolved);
+    });
+    return () => {
+      active = false;
+    };
+  }, [initialPath, resource]);
+  if (!match || (match[1] && match[3]) || resource.status === 'error')
+    return <HomePage notFound />;
+  if (!link) return <PageLoading />;
+  if (match[3]?.startsWith('/shared/'))
+    return (
+      <GuestSharedReviewPage
+        albumId={link.albumId}
+        reviewId={match[3].slice(8)}
+      />
+    );
+  if (match[3] === '/history')
+    return (
+      <GuestHistoryPage
+        albumId={link.albumId}
+        returnPath={guestAlbumPath(link.albumLinkId)}
+      />
+    );
+  return match[3] ? (
+    <GuestAlbumIndex link={link} />
+  ) : (
+    <GuestAlbumPage albumId={link.albumId} />
+  );
+}
+
+function GuestAlbumIndex({ link }: { link: ResolvedLink }) {
+  const resource = useResource(
+    '/api/guest/albums/' + link.albumId + '/heading',
+    guestAlbumHeadingSchema,
+  );
+  if (resource.status === 'loading') return <PageLoading />;
+  if (resource.status === 'error') return <LoadError code={resource.code} />;
+  return (
+    <main className="guest-studio guest-album-index">
+      <header>
+        <a href={guestAlbumPath(link.albumLinkId)} aria-label="返回相簿">
+          <StudioIcon name="chevronDown" className="guest-hero-back-arrow" />{' '}
+          返回相簿
+        </a>
+        <h1>{resource.value.project}</h1>
+      </header>
+      <h2>所有相簿</h2>
+      <ul>
+        {resource.value.albums?.map((album) => (
+          <li key={album.id}>
+            <a href={guestAlbumPath(album.linkId)}>
+              <div className="guest-album-index-cover">
+                {album.cover ? (
+                  <img
+                    alt=""
+                    loading="lazy"
+                    src={`/api/guest/photos/${album.cover.photoId}/versions/${album.cover.versionId}/assets/preview`}
+                  />
+                ) : (
+                  <StudioIcon name="album" />
+                )}
+              </div>
+              <span>{album.name}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </main>
   );
 }
 
@@ -1397,6 +1611,20 @@ export default function App({
   const isGuestRoute =
     typeof window !== 'undefined' &&
     window.location.pathname.startsWith('/guest');
+  const shortGuest =
+    /^\/s\/(?:p\/)?([0-9a-z]{6,11})(?:\/(?:albums|history|shared\/[0-9a-f-]{36}))?$/.exec(
+      window.location.pathname,
+    );
+  if (shortGuest) {
+    return guestEntryCredential.token || guestEntryCredential.invalid ? (
+      <GuestShortEntry
+        code={shortGuest[1]!}
+        credential={guestEntryCredential}
+      />
+    ) : (
+      <GuestShortAlbum />
+    );
+  }
   if (isGuestRoute) {
     return <ContentRouter guestEntryCredential={guestEntryCredential} />;
   }

@@ -1,3 +1,4 @@
+import { galleryContentLinks, withAlbumLink } from './content-links';
 import { z } from 'zod';
 import { workspaceSchema } from '../../../packages/contracts/src/identity';
 import {
@@ -199,6 +200,12 @@ export class D1ContentRepository {
       )
       .all();
     const albums = rows.results.slice(0, 24).map(parseAlbumRow);
+    const links = await galleryContentLinks(
+      this.db,
+      'album',
+      albums.map((album) => album.id),
+    );
+    for (const album of albums) album.linkId = links.get(album.id);
     const last = albums.at(-1);
     return {
       ...context,
@@ -212,28 +219,40 @@ export class D1ContentRepository {
   async createAlbum(projectId: string, input: unknown): Promise<Album> {
     const id = z.uuid().parse(projectId);
     const body = createAlbumSchema.parse(input);
-    return this.mutate(
-      'album.created',
-      { projectId: id, ...body },
-      crypto.randomUUID(),
-      (value) => albumSchema.parse(value),
+    return withAlbumLink(
+      this.db,
+      await this.mutate(
+        'album.created',
+        { projectId: id, ...body },
+        crypto.randomUUID(),
+        (value) => albumSchema.parse(value),
+      ),
     );
   }
   async renameAlbum(albumId: string, input: unknown): Promise<Album> {
     const id = z.uuid().parse(albumId);
     const body = renameContentSchema.parse(input);
-    return this.mutate('album.renamed', { albumId: id, ...body }, id, (value) =>
-      albumSchema.parse(value),
+    return withAlbumLink(
+      this.db,
+      await this.mutate(
+        'album.renamed',
+        { albumId: id, ...body },
+        id,
+        (value) => albumSchema.parse(value),
+      ),
     );
   }
   async protectAlbum(albumId: string, input: unknown): Promise<Album> {
     const id = z.uuid().parse(albumId);
     const body = albumProtectionSchema.parse(input);
-    return this.mutate(
-      'album.protection_changed',
-      { albumId: id, ...body },
-      id,
-      (value) => albumSchema.parse(value),
+    return withAlbumLink(
+      this.db,
+      await this.mutate(
+        'album.protection_changed',
+        { albumId: id, ...body },
+        id,
+        (value) => albumSchema.parse(value),
+      ),
     );
   }
   async archiveProject(projectId: string, input: unknown): Promise<Project> {
@@ -248,8 +267,11 @@ export class D1ContentRepository {
     const id = z.uuid().parse(albumId);
     const body = contentArchiveSchema.parse(input);
     const operation = body.archived ? 'album.archived' : 'album.restored';
-    return this.mutate(operation, { resourceId: id, ...body }, id, (value) =>
-      albumSchema.parse(value),
+    return withAlbumLink(
+      this.db,
+      await this.mutate(operation, { resourceId: id, ...body }, id, (value) =>
+        albumSchema.parse(value),
+      ),
     );
   }
 }

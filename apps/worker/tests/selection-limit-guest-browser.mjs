@@ -498,11 +498,7 @@ async function runGuestScenario({
     await session.page.goto(base + '/guest/albums/' + albumId, {
       waitUntil: 'networkidle',
     });
-    await expect(
-      session.page.getByRole('heading', {
-        name: /^Kino Pick (?:線上挑片|相簿)$/,
-      }),
-    ).toBeVisible();
+    await expect(session.page.locator('.guest-hero-top h1')).toBeVisible();
     const photoList = session.page.getByRole('list', { name: '相簿照片列表' });
     await expect(photoList.locator('li')).toHaveCount(3);
     const checkboxes = photoList.getByRole('checkbox');

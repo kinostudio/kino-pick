@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
@@ -286,7 +287,16 @@ export async function runWorkerUiBrowserChecks({
     await openAlbum();
     await expect(page.locator('h1')).toHaveText(albumName);
     const albumUrl = page.url();
-    assert.ok(new URL(albumUrl).searchParams.get('albumId'));
+    assert.match(new URL(albumUrl).pathname, /^\/a\/[0-9a-z]{6,11}$/);
+    const albumId = await currentContentId(page, 'album');
+    const resolved = await page.request.get(
+      new URL(
+        '/api/v1/links/album/' + new URL(albumUrl).pathname.split('/').at(-1),
+        albumUrl,
+      ).href,
+    );
+    assert.equal(resolved.status(), 200);
+    assert.equal((await resolved.json()).albumId, albumId);
     await openTabs();
     await expect(tabs.locator('[aria-current="page"]')).toHaveText(albumName);
     await tabs
@@ -397,7 +407,7 @@ export async function runWorkerUiBrowserChecks({
     await expect(page.getByText('已封存 · 已釘選')).toBeVisible();
 
     if (checkStorageCapacity) {
-      await page.getByRole('link', { name: '處理設定', exact: true }).click();
+      await page.getByRole('link', { name: '設定', exact: true }).click();
       const r2 = page.getByRole('region', {
         name: 'R2 · 優先儲存',
         exact: true,

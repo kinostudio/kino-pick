@@ -1,3 +1,4 @@
+import { guestShareUrl } from './guest-link';
 import { StudioIcon } from './studio-icons';
 import { displayReference } from './display-reference';
 import './share-dialog.css';
@@ -211,7 +212,11 @@ export function InviteCard({
             </Button>
             {shareToken &&
               invite.albums.map((album) => {
-                const url = `${window.location.origin}/guest/albums/${album.id}/enter#token=${shareToken}`;
+                const url = guestShareUrl(
+                  window.location.origin,
+                  album,
+                  shareToken,
+                );
                 return (
                   <div
                     key={album.id}

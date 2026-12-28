@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
@@ -291,17 +292,42 @@ async function openOwnerFeedbackPhoto({
     page.getByRole('heading', { name: projectName, exact: true }),
   ).toBeVisible();
   const toggle = page.getByRole('button', { name: '切換工作台選單' });
-  const sidebar = page.getByRole('complementary', { name: '工作台導覽' });
+  const sidebar = page.getByRole('dialog', { name: '工作台導覽' });
+  const pageHeading = page.getByRole('heading', {
+    name: projectName,
+    exact: true,
+    includeHidden: true,
+  });
+  const initialHeading = await pageHeading.boundingBox();
   await toggle.click();
-  const triggerBox = await toggle.boundingBox();
+  await expect(sidebar).toBeVisible();
+  await expect(sidebar).toHaveCSS('position', 'fixed');
+  await expect(sidebar).toHaveAttribute('aria-modal', 'true');
+  await expect(
+    sidebar.getByRole('button', { name: '關閉工作台選單' }),
+  ).toBeFocused();
   const sidebarBox = await sidebar.boundingBox();
-  assert.ok(
-    triggerBox &&
-      sidebarBox &&
-      sidebarBox.y >= triggerBox.y + triggerBox.height,
+  assert.ok(sidebarBox && sidebarBox.width <= 290 && sidebarBox.height > 400);
+  await expect(page.locator('.studio-content')).toHaveAttribute('inert', '');
+  const currentHeading = await pageHeading.boundingBox();
+  assert.equal(
+    currentHeading?.y,
+    initialHeading?.y,
+    'menu must not push the page down',
   );
-  await toggle.click();
+  await page.keyboard.press('Escape');
+  await expect(sidebar).toBeHidden();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toBeFocused();
+  await toggle.click();
+  await expect(sidebar).toBeVisible();
+  const viewport = page.viewportSize();
+  assert.ok(viewport);
+  await page
+    .locator('.studio-sidebar-backdrop')
+    .click({ position: { x: viewport.width - 4, y: 200 } });
+  await expect(sidebar).toBeHidden();
+  await expect(toggle).toBeFocused();
 
   const openAlbum = page.getByRole('button', {
     name: '開啟相簿 ' + albumName,
@@ -312,7 +338,7 @@ async function openOwnerFeedbackPhoto({
     .getAttribute('data-testid');
   assert.equal(cardTestId, 'album-card-' + albumId);
   await openAlbum.click();
-  assert.equal(new URL(page.url()).searchParams.get('albumId'), albumId);
+  assert.equal(await currentContentId(page, 'album'), albumId);
   const previewButtons = page.getByRole('button', {
     name: /^開啟照片預覽：/u,
   });
@@ -525,9 +551,7 @@ async function openGuestPhoto(page, base, fixture, photo) {
     { waitUntil: 'domcontentloaded' },
   );
   assert.equal(response?.status(), 200);
-  await expect(
-    page.getByRole('heading', { name: /^Kino Pick (?:線上挑片|相簿)$/u }),
-  ).toBeVisible();
+  await expect(page.locator('.guest-hero-top h1')).toBeVisible();
   await page
     .getByRole('list', { name: '相簿照片列表' })
     .getByRole('button', {
@@ -616,7 +640,7 @@ export async function runAlbumOwnerFeedbackBrowserChecks({
     });
     const { dialog, currentPhoto, nextPhoto } = opened;
     assert.equal(
-      new URL(ownerState.page.url()).searchParams.get('photoId'),
+      await currentContentId(ownerState.page, 'photo'),
       currentPhoto.id,
       'The Owner lightbox URL matches the first photo in gallery order',
     );
@@ -852,7 +876,7 @@ export async function runAlbumOwnerFeedbackBrowserChecks({
     await expect(nextButton).toBeVisible();
     await nextButton.click();
     assert.equal(
-      new URL(ownerState.page.url()).searchParams.get('photoId'),
+      await currentContentId(ownerState.page, 'photo'),
       nextPhoto.id,
       'The next-photo navigation updates the URL to the exact next photo',
     );

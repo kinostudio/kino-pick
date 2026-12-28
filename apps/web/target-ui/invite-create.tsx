@@ -1,3 +1,4 @@
+import { guestShareUrl } from './guest-link';
 import { ShareQrCode } from './share-qr';
 import { StudioIcon } from './studio-icons';
 import { appendGuestLinkPassword } from './guest-link';
@@ -118,7 +119,7 @@ type AlbumPage = {
   projectStatus: z.infer<typeof projectSchema>['status'];
 };
 type InvitePayload = z.infer<typeof createInviteSchema>;
-type SelectedAlbum = { id: string; name: string };
+type SelectedAlbum = { id: string; name: string; linkId?: number | undefined };
 type IntentSnapshot = {
   requestId: string;
   body: string;
@@ -287,7 +288,10 @@ function CopySecret({ value, label }: { value: string; label: string }) {
 
 export type InviteShareRequest = {
   sequence: number;
-  album: Pick<Album, 'id' | 'name' | 'projectId' | 'workspaceId' | 'state'>;
+  album: Pick<
+    Album,
+    'id' | 'name' | 'projectId' | 'workspaceId' | 'state' | 'linkId'
+  >;
 };
 
 type InviteCreateProps = {
@@ -542,7 +546,11 @@ function InviteCreateForm({
       }
       const albumName = currentAlbum?.name ?? album.name;
       setSelectedAlbumIds([album.id]);
-      setShareAlbumSnapshot({ id: album.id, name: albumName });
+      setShareAlbumSnapshot({
+        id: album.id,
+        name: albumName,
+        linkId: currentAlbum?.linkId ?? album.linkId,
+      });
       setShareNotice(
         '已預選「' +
           albumName +
@@ -684,9 +692,8 @@ function InviteCreateForm({
         return false;
     }
     const shareUrls = result.secretAvailable
-      ? intent.albums.map(
-          (album) =>
-            `${window.location.origin}/guest/albums/${album.id}/enter#token=${result.token}`,
+      ? intent.albums.map((album) =>
+          guestShareUrl(window.location.origin, album, result.token!),
         )
       : [];
     const resolvedValue: ResolvedInvite = {
@@ -941,7 +948,17 @@ function InviteCreateForm({
       requestId: parsed.data.requestId,
       body: JSON.stringify(parsed.data),
       payload: parsed.data,
-      albums: albumIds.map((id) => ({ id, name: albumNames.get(id) ?? id })),
+      albums: albumIds.map((id) => ({
+        id,
+        name: albumNames.get(id) ?? id,
+        linkId:
+          albumPages
+            .flatMap((page) => page.albums)
+            .find((album) => album.id === id)?.linkId ??
+          (shareAlbumSnapshot?.id === id
+            ? shareAlbumSnapshot.linkId
+            : undefined),
+      })),
       uncertain: false,
     };
     setPending(intent);

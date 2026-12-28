@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import { applyMigration } from './apply-migration.mjs';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
@@ -182,10 +183,7 @@ async function openLightbox(page, fixture, ownerPage = false) {
         exact: true,
       });
     await openAlbum.click();
-    assert.equal(
-      new URL(page.url()).searchParams.get('albumId'),
-      fixture.albumId,
-    );
+    assert.equal(await currentContentId(page, 'album'), fixture.albumId);
     await page
       .getByRole('button', {
         name: '開啟照片預覽：' + fixture.sourceFilename,

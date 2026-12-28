@@ -1,12 +1,14 @@
+import { currentContentLink } from './content-links';
 import {
   createContext,
   useContext,
   useId,
+  useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { KinoLogo } from './kino-logo';
 import { StudioIcon, type StudioIconName } from './studio-icons';
 import { OwnerDeliveryNotifications } from './delivery-notifications';
 import { WorkspaceSwitcher } from './workspace-switcher';
@@ -28,7 +30,7 @@ const workspaceNavItems = [
   },
   {
     icon: 'settings',
-    label: '處理設定',
+    label: '設定',
     suffix: '/settings',
     section: 'settings',
   },
@@ -70,7 +72,55 @@ export function StudioShell({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const sidebarId = useId();
-  const inProject = window.location.pathname.startsWith('/dashboard/projects/');
+  const sidebarRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const media = window.matchMedia('(max-width: 860px)');
+    const desktop = () => {
+      if (!media.matches) setMenuOpen(false);
+    };
+    media.addEventListener('change', desktop);
+    const opener = menuButtonRef.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const frame = window.requestAnimationFrame(() =>
+      closeButtonRef.current?.focus(),
+    );
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMenuOpen(false);
+      }
+      if (event.key !== 'Tab') return;
+      const focusable = Array.from(
+        sidebarRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not(:disabled), summary',
+        ) ?? [],
+      ).filter((element) => element.getClientRects().length > 0);
+      const first = focusable[0];
+      const last = focusable.at(-1);
+      if (event.shiftKey && document.activeElement === first && last) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last && first) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      media.removeEventListener('change', desktop);
+      document.removeEventListener('keydown', handleKey);
+      document.body.style.overflow = previousOverflow;
+      window.cancelAnimationFrame(frame);
+      window.requestAnimationFrame(() => opener?.focus());
+    };
+  }, [menuOpen]);
+  const inProject =
+    window.location.pathname.startsWith('/dashboard/projects/') ||
+    Boolean(currentContentLink());
   const inWorkspace = window.location.pathname.startsWith(
     '/dashboard/workspaces/',
   );
@@ -85,6 +135,7 @@ export function StudioShell({
     <button
       type="button"
       className="studio-menu"
+      ref={menuButtonRef}
       aria-label="切換工作台選單"
       aria-expanded={menuOpen}
       aria-controls={sidebarId}
@@ -108,7 +159,7 @@ export function StudioShell({
       value={{ menu: setAlbumMenu, notifications: setAlbumNotifications }}
     >
       <div className="studio-shell">
-        <header className="studio-topbar">
+        <header className="studio-topbar" inert={menuOpen}>
           <div className="studio-topbar-path">
             {albumMenu ? createPortal(menuButton, albumMenu) : menuButton}
             <a href={workspaceRoot ?? '/dashboard?all=1'} title={workspaceName}>
@@ -121,7 +172,7 @@ export function StudioShell({
                 : currentSection === 'history'
                   ? '活動紀錄'
                   : currentSection === 'settings'
-                    ? '處理設定'
+                    ? '設定'
                     : currentSection === 'invites'
                       ? '分享連結'
                       : inProject
@@ -137,28 +188,37 @@ export function StudioShell({
               : notifications}
           </div>
         </header>
+        {menuOpen && (
+          <div
+            className="studio-sidebar-backdrop"
+            aria-hidden="true"
+            onClick={() => setMenuOpen(false)}
+          />
+        )}
         <aside
+          ref={sidebarRef}
           className={'studio-sidebar' + (menuOpen ? ' is-open' : '')}
           id={sidebarId}
+          role={menuOpen ? 'dialog' : undefined}
+          aria-modal={menuOpen || undefined}
           aria-label="工作台導覽"
         >
-          <a
-            className="studio-brand"
-            href="/dashboard"
-            aria-label="Kino Pick 奇諾選圖"
-          >
-            <KinoLogo className="studio-brand-logo" />
-            <span>
-              <b>Kino Pick</b>
-              <small>奇諾選圖</small>
-            </span>
-          </a>
+          {menuOpen && (
+            <button
+              className="studio-sidebar-close"
+              type="button"
+              ref={closeButtonRef}
+              onClick={() => setMenuOpen(false)}
+              aria-label="關閉工作台選單"
+            >
+              <StudioIcon name="close" />
+            </button>
+          )}
           <WorkspaceSwitcher
             workspaceId={workspaceId}
             workspaceName={workspaceName}
           />
-          <p className="studio-nav-label">工作空間</p>
-          <nav>
+          <nav aria-label="主選單">
             {workspaceNavItems.map(({ icon, label, suffix, section }) => {
               const isCurrent = section
                 ? currentSection === section
@@ -184,17 +244,18 @@ export function StudioShell({
                   role="link"
                   aria-disabled="true"
                   aria-current={isCurrent ? 'page' : undefined}
-                  aria-label={label + '，工作空間資訊就緒後可用'}
+                  aria-label={label + '，請先選擇工作空間'}
                 >
                   {content}
-                  <small aria-hidden="true" className="studio-nav-status">
-                    載入中
-                  </small>
                 </span>
               );
             })}
+          </nav>
+          <div className="studio-sidebar-footer">
             <a
+              className="studio-account-nav"
               href="/dashboard/account"
+              title={accountLabel}
               aria-current={
                 window.location.pathname === '/dashboard/account'
                   ? 'page'
@@ -202,20 +263,14 @@ export function StudioShell({
               }
             >
               <StudioIcon name="account" />
-              <span className="studio-nav-text">帳號</span>
+              <span>帳號</span>
             </a>
-          </nav>
-          <div className="studio-sidebar-footer">
-            <div className="studio-profile">
-              <div>
-                <b>{accountLabel}</b>
-                <small>帳號</small>
-              </div>
-            </div>
             <div className="studio-signout">{signOutButton}</div>
           </div>
         </aside>
-        <div className="studio-content">{children}</div>
+        <div className="studio-content" inert={menuOpen}>
+          {children}
+        </div>
       </div>
     </AlbumHeaderSlots.Provider>
   );

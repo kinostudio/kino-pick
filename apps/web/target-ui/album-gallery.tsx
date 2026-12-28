@@ -1,4 +1,10 @@
 'use client';
+import {
+  currentPhotoId,
+  ownerAlbumPath,
+  ownerPhotoPath,
+  writeContentLink,
+} from './content-links';
 import { useLightboxFilmstrip } from './lightbox-filmstrip';
 import { LightboxFeedback } from './lightbox-feedback';
 import type { AlbumReviewSummary } from './album-review-summary';
@@ -96,6 +102,7 @@ const privatePhotoPathSchema = z
 const galleryPhotoSchema = z
   .object({
     id: z.string().min(1),
+    linkId: z.number().int().positive().safe().optional(),
     versionId: z.string().min(1),
     filename: z.string().min(1),
     photographerRecommended: z.boolean().optional(),
@@ -469,6 +476,8 @@ const ownerPhotoFilters = [
 
 export function AlbumGallery({
   albumId,
+  albumLinkId,
+  projectId,
   albumName = 'album',
   photoCount,
   onPhotoPresenceChange,
@@ -481,6 +490,8 @@ export function AlbumGallery({
   utilities,
 }: {
   albumId: string;
+  albumLinkId?: number | undefined;
+  projectId?: string;
   albumName?: string;
   photoCount: number | null;
   onPhotoPresenceChange: (hasPhotos: boolean) => void;
@@ -704,6 +715,26 @@ export function AlbumGallery({
   }, [activePhotoId]);
   const writePhotoUrl = useCallback(
     (photoId: string | null, push: boolean) => {
+      const photo = galleryRef.current.photos.find(
+        (item) => item.id === photoId,
+      );
+      if (albumLinkId && projectId && (!photoId || photo?.linkId)) {
+        writeContentLink(
+          photoId && photo?.linkId
+            ? ownerPhotoPath(photo.linkId)
+            : ownerAlbumPath(albumLinkId),
+          {
+            projectId,
+            albumId,
+            photoId,
+            albumLinkId,
+            photoLinkId: photo?.linkId ?? null,
+          },
+          push,
+          { kinoPickPhoto: photoId !== null },
+        );
+        return;
+      }
       const url = new URL(window.location.href);
       if (photoId) {
         url.searchParams.set('photoId', photoId);
@@ -719,7 +750,7 @@ export function AlbumGallery({
           url,
         );
     },
-    [albumId],
+    [albumId, albumLinkId, projectId],
   );
   const [failedThumbnails, setFailedThumbnails] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -807,7 +838,7 @@ export function AlbumGallery({
 
   useEffect(() => {
     const syncFromUrl = () => {
-      const photoId = new URL(window.location.href).searchParams.get('photoId');
+      const photoId = currentPhotoId();
       if (!photoId) {
         openedLightboxHistoryRef.current = false;
         activePhotoIdRef.current = null;
@@ -837,7 +868,7 @@ export function AlbumGallery({
   useEffect(() => {
     if (galleryForRender.loading || galleryForRender.albumId !== albumId)
       return;
-    const photoId = new URL(window.location.href).searchParams.get('photoId');
+    const photoId = currentPhotoId();
     if (!photoId || activePhotoIdRef.current === photoId) return;
     const photo = galleryForRender.photos.find((item) => item.id === photoId);
     if (!photo || !canOpenPreview(photo)) return;
@@ -955,9 +986,12 @@ export function AlbumGallery({
   const mayFindMore =
     reviewFilterTotal === null || visiblePhotos.length < reviewFilterTotal;
   useEffect(() => {
+    const linkedPhotoId = currentPhotoId();
+    const needsLinkedPhoto =
+      linkedPhotoId !== null &&
+      !galleryForRender.photos.some((photo) => photo.id === linkedPhotoId);
     if (
-      reviewFilterTotal !== null &&
-      mayFindMore &&
+      (needsLinkedPhoto || (reviewFilterTotal !== null && mayFindMore)) &&
       activePhotoId === null &&
       !galleryForRender.loading &&
       !galleryForRender.loadingMore &&
@@ -1386,15 +1420,13 @@ export function AlbumGallery({
       pinIntentsRef.current.size > 0
     )
       return false;
-    const currentPhotoId = new URL(window.location.href).searchParams.get(
-      'photoId',
-    );
-    if (currentPhotoId && openedLightboxHistoryRef.current) {
+    const linkedPhotoId = currentPhotoId();
+    if (linkedPhotoId && openedLightboxHistoryRef.current) {
       openedLightboxHistoryRef.current = false;
       window.history.back();
       return true;
     }
-    if (currentPhotoId) writePhotoUrl(null, false);
+    if (linkedPhotoId) writePhotoUrl(null, false);
     advancePhotoSelectionGeneration();
     activePhotoIdRef.current = null;
     setActivePhotoSelection(null);

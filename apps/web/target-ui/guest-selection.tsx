@@ -1,4 +1,11 @@
 'use client';
+import {
+  currentContentLink,
+  currentPhotoId,
+  guestAlbumPath,
+  guestPhotoPath,
+  writeContentLink,
+} from './content-links';
 import { useLightboxFilmstrip } from './lightbox-filmstrip';
 import {
   GallerySortSelect,
@@ -99,6 +106,23 @@ type LoadState<T> =
   | { status: 'error'; statusCode: number; code: string };
 
 type GalleryPage = z.infer<typeof galleryPageSchema>;
+function writeGuestPhotoUrl(photo: GalleryPhoto, push: boolean) {
+  const link = currentContentLink();
+  if (link && photo.linkId) {
+    writeContentLink(
+      guestPhotoPath(photo.linkId),
+      { ...link, photoId: photo.id, photoLinkId: photo.linkId },
+      push,
+      { kinoGuestLightbox: true },
+    );
+  } else {
+    const url = new URL(window.location.href);
+    url.searchParams.set('photoId', photo.id);
+    const state = { ...window.history.state, kinoGuestLightbox: true };
+    if (push) window.history.pushState(state, '', url);
+    else window.history.replaceState(state, '', url);
+  }
+}
 
 type GuestSelectionSnapshot = {
   page: GuestSelectionPage;
@@ -351,9 +375,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
   const [mutatingPhotoId, setMutatingPhotoId] = useState<string | null>(null);
   const [batchMutating, setBatchMutating] = useState(false);
   const [activePhoto, setActivePhoto] = useState<GalleryPhoto | null>(null);
-  const initialPhotoIdRef = useRef(
-    new URL(window.location.href).searchParams.get('photoId'),
-  );
+  const initialPhotoIdRef = useRef(currentPhotoId());
   const [annotationCanvasHost, setAnnotationCanvasHost] =
     useState<HTMLDivElement | null>(null);
   const [annotationCanvasPortalActive, setAnnotationCanvasPortalActive] =
@@ -907,13 +929,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
 
   const openLightbox = (photo: GalleryPhoto) => {
     lastActiveElementRef.current = document.activeElement as HTMLElement | null;
-    const photoUrl = new URL(window.location.href);
-    photoUrl.searchParams.set('photoId', photo.id);
-    window.history.pushState(
-      { ...window.history.state, kinoGuestLightbox: true },
-      '',
-      photoUrl,
-    );
+    writeGuestPhotoUrl(photo, true);
     restoreComparisonFocusRef.current = false;
     setComparisonOpen(false);
     setActivePhoto(photo);
@@ -931,17 +947,11 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
 
   useEffect(() => {
     const onHistoryChange = () => {
-      const url = new URL(window.location.href);
       if (activePhoto && annotationPendingRef.current) {
-        url.searchParams.set('photoId', activePhoto.id);
-        window.history.pushState(
-          { ...window.history.state, kinoGuestLightbox: true },
-          '',
-          url,
-        );
+        writeGuestPhotoUrl(activePhoto, true);
         return;
       }
-      const photoId = url.searchParams.get('photoId');
+      const photoId = currentPhotoId();
       const photo =
         photoId && photosState.status === 'ready'
           ? photosState.value
@@ -1117,23 +1127,26 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
       .find((item) => item.id === photoId);
     if (!photo) return;
     initialPhotoIdRef.current = null;
-    const photoUrl = new URL(window.location.href);
-    const albumUrl = new URL(photoUrl);
-    albumUrl.searchParams.delete('photoId');
-    window.history.replaceState(window.history.state, '', albumUrl);
-    window.history.pushState(
-      { ...window.history.state, kinoGuestLightbox: true },
-      '',
-      photoUrl,
-    );
+    const link = currentContentLink();
+    if (link && photo.linkId) {
+      writeContentLink(
+        guestAlbumPath(link.albumLinkId),
+        { ...link, photoId: null, photoLinkId: null },
+        false,
+      );
+      writeGuestPhotoUrl(photo, true);
+    } else {
+      const albumUrl = new URL(window.location.href);
+      albumUrl.searchParams.delete('photoId');
+      window.history.replaceState(window.history.state, '', albumUrl);
+      writeGuestPhotoUrl(photo, true);
+    }
     setActivePhoto(photo);
   }, [photosState]);
 
   useEffect(() => {
     if (!activePhoto || !window.history.state?.kinoGuestLightbox) return;
-    const url = new URL(window.location.href);
-    url.searchParams.set('photoId', activePhoto.id);
-    window.history.replaceState(window.history.state, '', url);
+    writeGuestPhotoUrl(activePhoto, false);
   }, [activePhoto]);
 
   const activePhotoIndex = photos.findIndex(

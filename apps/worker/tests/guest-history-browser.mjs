@@ -450,9 +450,7 @@ async function checkHistoryEntryLink({
     await enabledState.page.goto(baseUrl + '/guest/albums/' + albumId, {
       waitUntil: 'networkidle',
     });
-    await expect(
-      enabledState.page.getByRole('heading', { name: /Kino Pick.*相簿/ }),
-    ).toBeVisible();
+    await expect(enabledState.page.locator('.guest-hero-top h1')).toBeVisible();
     // 次要功能收在「更多功能」裡。
     await openGuestMenu(enabledState.page);
     const historyLink = enabledState.page.getByRole('link', {
@@ -479,7 +477,7 @@ async function checkHistoryEntryLink({
       waitUntil: 'networkidle',
     });
     await expect(
-      viewOnlyState.page.getByRole('heading', { name: /Kino Pick.*相簿/ }),
+      viewOnlyState.page.locator('.guest-hero-top h1'),
     ).toBeVisible();
     // 次要功能收在「更多功能」裡。
     await openGuestMenu(viewOnlyState.page);
@@ -503,7 +501,7 @@ async function checkHistoryEntryLink({
       waitUntil: 'networkidle',
     });
     await expect(
-      disabledState.page.getByRole('heading', { name: /Kino Pick.*相簿/ }),
+      disabledState.page.locator('.guest-hero-top h1'),
     ).toBeVisible();
     // 次要功能收在「更多功能」裡。
     await openGuestMenu(disabledState.page);

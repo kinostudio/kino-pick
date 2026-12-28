@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
@@ -305,9 +306,7 @@ async function openGuestGallery(page, base, albumId) {
     { waitUntil: 'networkidle' },
   );
   assert.equal(response?.status(), 200);
-  await expect(
-    page.getByRole('heading', { name: /^Kino Pick (?:線上挑片|相簿)$/u }),
-  ).toBeVisible();
+  await expect(page.locator('.guest-hero-top h1')).toBeVisible();
   // 批次留言收在「更多功能」裡。
   await openGuestMenu(page);
   const batchDisclosure = page.locator(
@@ -320,7 +319,7 @@ async function openGuestGallery(page, base, albumId) {
 
 async function openCommentPanel(page, filename, recovery = false) {
   const dialog = page.locator('[role="dialog"][aria-modal="true"]');
-  if (new URL(page.url()).searchParams.has('photoId')) {
+  if ((await currentContentId(page, 'photo')) !== null) {
     // A recovered deep link reopens the same photo after access is revalidated.
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveAccessibleName(filename);
@@ -1232,11 +1231,7 @@ async function checkCommentPaginationWatermark({
       waitUntil: 'networkidle',
     });
     assert.equal(secondReloadResponse?.status(), 200);
-    await expect(
-      state.page.getByRole('heading', {
-        name: /^Kino Pick (?:線上挑片|相簿)$/u,
-      }),
-    ).toBeVisible();
+    await expect(state.page.locator('.guest-hero-top h1')).toBeVisible();
     await openCommentPanel(state.page, filename);
     await expect(state.page.getByTestId('compare-after')).toHaveValue(
       currentVersionId,

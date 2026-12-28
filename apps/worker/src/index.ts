@@ -165,6 +165,11 @@ import {
   readProjectCover,
 } from './cover-settings';
 import { albumPhotoCounts, projectAlbumCounts } from './content-counts';
+import {
+  guestContentLink,
+  ownerContentLink,
+  resolveContentLink,
+} from './content-links';
 import type { R2SignerCredentials, S3SignerCredentials } from './r2-presign';
 import {
   MAX_IMAGE_DIMENSION,
@@ -249,6 +254,50 @@ app.use('/api/v1/*', async (c, next) => {
 app.use('/api/guest/*', stagingGuestApiScope);
 app.use('/api/v1/*', stagingOwnerSelectionScope);
 app.route('/api/v1/account', accountProviderRoutes);
+
+const shortKind = z.enum(['album', 'photo']);
+app.get('/api/v1/links/:kind/:code', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  try {
+    // Scoped staging is deliberately not expanded by navigation aliases.
+    if (
+      c.env.STAGING_GUEST_VALIDATION === 'true' ||
+      c.env.STAGING_COLLABORATION_VALIDATION === 'true'
+    )
+      throw new WorkspaceFailure('NOT_FOUND', 404);
+    return c.json(
+      await ownerContentLink(
+        c.env.DB,
+        c.get('ownerId'),
+        shortKind.parse(c.req.param('kind')),
+        c.req.param('code'),
+      ),
+    );
+  } catch (error) {
+    return contentError(c, error);
+  }
+});
+app.get('/api/guest/links/:kind/:code', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  try {
+    const config = configuration(c.env);
+    return c.json(
+      await guestContentLink(
+        c.env.DB,
+        readGuestSessionSecret(
+          c.req.header('Cookie'),
+          config.origin.startsWith('https:'),
+        ),
+        shortKind.parse(c.req.param('kind')),
+        c.req.param('code'),
+      ),
+    );
+  } catch (error) {
+    if (error instanceof GuestAccessDenied)
+      return c.json({ error: { code: 'GUEST_ACCESS_REQUIRED' } }, 401);
+    return contentError(c, error);
+  }
+});
 app.get('/api/v1/invites/capabilities', (c) => {
   const config = configuration(c.env);
   return c.json(
@@ -827,6 +876,29 @@ for (const kind of ['rating', 'favorite'] as const) {
     }
   });
 }
+app.use('/api/guest/short-entry', workspaceBodyLimit);
+app.post('/api/guest/short-entry', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  try {
+    checkOrigin(c);
+    if (c.req.header('CF-Worker') !== undefined)
+      throw new WorkspaceFailure('GUEST_ACCESS_REQUIRED', 401);
+    const input = z
+      .object({ code: z.string(), token: z.string() })
+      .strict()
+      .parse(await readContentBody(c));
+    const link = await resolveContentLink(c.env.DB, 'album', input.code);
+    if (!link) throw new WorkspaceFailure('GUEST_ACCESS_REQUIRED', 401);
+    await new D1GuestExchange(c.env).entryInfo(
+      { albumId: link.albumId, token: input.token },
+      c.req.header('CF-Connecting-IP'),
+    );
+    return c.json(link);
+  } catch (error) {
+    return contentError(c, error);
+  }
+});
+
 app.use('/api/guest/entry-info', workspaceBodyLimit);
 app.post('/api/guest/entry-info', async (c) => {
   c.header('Cache-Control', 'no-store');

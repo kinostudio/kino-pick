@@ -1,3 +1,4 @@
+import { galleryContentLinks } from './content-links';
 import { z } from 'zod';
 import { guestPermissionBit } from '../../../packages/contracts/src/guest-access';
 import {
@@ -343,6 +344,11 @@ export class D1GuestGalleryRepository {
       .all<Record<string, unknown>>();
     if (!rows.results.length) throw new GuestAccessDenied();
     const pageRows = rows.results.filter((row) => row.guestScopeMarker === 0);
+    const links = await galleryContentLinks(
+      this.db,
+      'photo',
+      pageRows.slice(0, 24).map((row) => String(row.id)),
+    );
     const photos = pageRows.slice(0, 24).map((row) => {
       const base =
         '/api/guest/photos/' +
@@ -352,6 +358,7 @@ export class D1GuestGalleryRepository {
         '/assets/';
       return galleryPhotoSchema.parse({
         id: row.id,
+        linkId: links.get(String(row.id)),
         versionId: row.versionId,
         filename: row.filename,
         width: row.width,

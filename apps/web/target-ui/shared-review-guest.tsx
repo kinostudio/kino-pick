@@ -1,5 +1,13 @@
 'use client';
 
+import { currentContentLink, guestAlbumPath } from './content-links';
+function albumPath(albumId: string) {
+  const link = currentContentLink();
+  return link?.albumId === albumId
+    ? guestAlbumPath(link.albumLinkId)
+    : '/guest/albums/' + encodeURIComponent(albumId);
+}
+
 import {
   useCallback,
   useEffect,
@@ -304,10 +312,7 @@ export function GuestSharedReviewLinks({ albumId }: { albumId: string }) {
             </div>
             <a
               href={
-                '/guest/albums/' +
-                encodeURIComponent(albumId) +
-                '/shared/' +
-                encodeURIComponent(review.id)
+                albumPath(albumId) + '/shared/' + encodeURIComponent(review.id)
               }
               className="inline-flex min-h-10 items-center justify-center rounded-md border border-amber-800 px-3 py-2 text-sm font-medium text-amber-950 hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
             >
@@ -1257,7 +1262,7 @@ function GuestSharedReviewPageContent({
             此連結目前無法使用，請聯絡攝影師。
           </p>
           <a
-            href={'/guest/albums/' + encodeURIComponent(albumId)}
+            href={albumPath(albumId)}
             className="mt-4 inline-flex min-h-10 items-center text-sm font-medium text-amber-900 underline"
           >
             返回私人相簿
@@ -1289,7 +1294,7 @@ function GuestSharedReviewPageContent({
                 )}
           </p>
           <a
-            href={'/guest/albums/' + encodeURIComponent(albumId)}
+            href={albumPath(albumId)}
             className="mt-4 inline-flex min-h-10 items-center text-sm font-medium text-amber-900 underline"
           >
             返回私人相簿
@@ -1319,7 +1324,7 @@ function GuestSharedReviewPageContent({
             </p>
           </div>
           <a
-            href={'/guest/albums/' + encodeURIComponent(albumId)}
+            href={albumPath(albumId)}
             className="inline-flex min-h-10 items-center rounded-md border border-stone-300 px-3 py-2 text-sm font-medium text-stone-800 hover:bg-stone-50"
           >
             返回私人相簿

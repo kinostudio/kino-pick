@@ -75,7 +75,7 @@ export function ShareLinksOverview({ workspaceId }: { workspaceId: string }) {
         >
           <Button
             type="button"
-            variant={scope === 'active' ? 'default' : 'outline'}
+            variant="outline"
             aria-pressed={scope === 'active'}
             onClick={() => changeScope('active')}
           >
@@ -83,7 +83,7 @@ export function ShareLinksOverview({ workspaceId }: { workspaceId: string }) {
           </Button>
           <Button
             type="button"
-            variant={scope === 'all' ? 'default' : 'outline'}
+            variant="outline"
             aria-pressed={scope === 'all'}
             onClick={() => changeScope('all')}
           >

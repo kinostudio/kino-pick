@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { chromium, expect } from '@playwright/test';
@@ -118,10 +119,7 @@ export async function humanViewBrowserChecks({
         exact: true,
       });
     await openAlbum.click();
-    assert.equal(
-      new URL(owner.page.url()).searchParams.get('albumId'),
-      albumId,
-    );
+    assert.equal(await currentContentId(owner.page, 'album'), albumId);
     const ownerImage = owner.page
       .locator('img[src*="/assets/thumbnail"]')
       .first();

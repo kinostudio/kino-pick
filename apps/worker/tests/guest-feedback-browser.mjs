@@ -1,3 +1,4 @@
+import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chromium, expect } from '@playwright/test';
@@ -502,9 +503,7 @@ async function runRightsScenario({
     await browserState.page.goto(base + '/guest/albums/' + albumId, {
       waitUntil: 'networkidle',
     });
-    await expect(
-      browserState.page.getByRole('heading', { name: /Kino Pick.*相簿/ }),
-    ).toBeVisible();
+    await expect(browserState.page.locator('.guest-hero-top h1')).toBeVisible();
     const photoList = browserState.page.getByRole('list', {
       name: '相簿照片列表',
     });
@@ -638,13 +637,10 @@ async function runRightsScenario({
       await firstCard.getByRole('button', { name: /檢視大圖/ }).click();
       const dialog = browserState.page.getByRole('dialog').last();
       const photoUrl = browserState.page.url();
-      assert.equal(new URL(photoUrl).searchParams.get('photoId'), row.id);
+      assert.equal(await currentContentId(browserState.page, 'photo'), row.id);
       await browserState.page.goBack();
       await expect(dialog).toHaveCount(0);
-      assert.equal(
-        new URL(browserState.page.url()).searchParams.get('photoId'),
-        null,
-      );
+      assert.equal(await currentContentId(browserState.page, 'photo'), null);
       await browserState.page.goForward();
       await expect(browserState.page).toHaveURL(photoUrl);
       await expect(dialog).toBeVisible();
@@ -745,9 +741,7 @@ async function runRightsScenario({
       favorite: browserState.observations.favoriteBatches.length,
     };
     await browserState.page.reload({ waitUntil: 'networkidle' });
-    await expect(
-      browserState.page.getByRole('heading', { name: /Kino Pick.*相簿/ }),
-    ).toBeVisible();
+    await expect(browserState.page.locator('.guest-hero-top h1')).toBeVisible();
     await expect(photoList.locator('li')).toHaveCount(photoCount);
     await expect
       .poll(() => browserState.observations.ratingBatches.length)
@@ -877,7 +871,7 @@ export async function runGuestFeedbackBrowserChecks({
         waitUntil: 'networkidle',
       });
       await expect(
-        disabledState.page.getByRole('heading', { name: /Kino Pick.*相簿/ }),
+        disabledState.page.locator('.guest-hero-top h1'),
       ).toBeVisible();
       await expect(
         disabledState.page
