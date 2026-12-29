@@ -5,10 +5,11 @@ import {
 } from '../../apps/web/target-ui/photo-zoom';
 
 describe('photo zoom wheel levels', () => {
-  it('steps in 50% increments from 50% without a preset maximum', () => {
+  it('steps in 50% increments between 50% and 500%', () => {
     expect(photoZoomLevelAfterWheel(100, -1)).toBe(150);
     expect(photoZoomLevelAfterWheel(300, -1)).toBe(350);
-    expect(photoZoomLevelAfterWheel(1000, -1)).toBe(1050);
+    expect(photoZoomLevelAfterWheel(450, -1)).toBe(500);
+    expect(photoZoomLevelAfterWheel(500, -1)).toBe(500);
     expect(photoZoomLevelAfterWheel(100, 1)).toBe(50);
     expect(photoZoomLevelAfterWheel(50, 1)).toBe(50);
     expect(photoZoomLevelAfterWheel(200, 0)).toBe(200);

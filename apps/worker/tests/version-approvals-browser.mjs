@@ -429,6 +429,20 @@ try {
     guestContext = guestSession.context;
     const guestPage = guestSession.page;
     guestPage.on('pageerror', (error) => pageErrors.push(error.message));
+    const approvalPath =
+      '/api/guest/albums/' +
+      fixture.albumId +
+      '/photos/' +
+      fixture.photoId +
+      '/version-approvals';
+    const approvalReads = [];
+    guestPage.on('request', (request) => {
+      if (
+        new URL(request.url()).pathname === approvalPath &&
+        request.method() === 'GET'
+      )
+        approvalReads.push(request.url());
+    });
     const initialReadPaths = [
       '/api/guest/feedback/capabilities',
       '/api/guest/albums/' + fixture.albumId + '/downloads',
@@ -478,6 +492,11 @@ try {
     ).toHaveCount(0);
     for (const path of initialReadPaths) await guestPage.unroute(base + path);
     await downloadToggle.click();
+    assert.equal(
+      approvalReads.length,
+      0,
+      'No per-photo approval reads on the gallery or downloads panel',
+    );
     const guestDialog = await openGuestLightbox(guestPage, fixture, false);
     process.stdout.write(
       'passed: Guest metadata reads recover once from transient503 without manual reload\n',
@@ -491,6 +510,43 @@ try {
     const guestPanel = guestPage.getByTestId('version-approvals-guest');
     await expect(guestPanel).toBeVisible();
     const guestItem = guestPanel.getByTestId('version-approvals-guest-item');
+    await expect(guestItem).toHaveCount(1);
+    assert.equal(
+      approvalReads.length,
+      1,
+      'Lightbox opens with the same single scoped read used by approval panel',
+    );
+    // 5 = view + download original, explicitly not history comparison.
+    // A pinned approval gives access only to the assigned version.
+    await expect(guestDialog.getByTestId('guest-compare-open')).toHaveCount(0);
+    await expect(
+      guestDialog.getByRole('region', { name: '所有版本' }),
+    ).toHaveCount(0);
+    await guestPage.keyboard.press('Backslash');
+    await expect(guestDialog.getByTestId('compare-canvas')).toHaveCount(0);
+    await expect(guestItem).toBeVisible();
+    // An already-authorized approval-only tab must retain recovery after a
+    // transient failure without showing stale protected approval data.
+    await guestPage.route(
+      base + approvalPath,
+      async (route) => {
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: { code: 'SERVICE_NOT_READY' } }),
+        });
+      },
+      { times: 1 },
+    );
+    await guestPanel
+      .getByRole('button', { name: '重新載入', exact: true })
+      .click();
+    await expect(guestPanel.getByRole('alert')).toBeVisible();
+    await expect(guestItem).toHaveCount(0);
+    await guestPage.unroute(base + approvalPath);
+    await guestPanel
+      .getByRole('button', { name: '重新載入', exact: true })
+      .click();
     await expect(guestItem).toHaveCount(1);
     await expect(guestItem).toContainText('版本 1');
     await expect(guestItem).toContainText('目前版本');
@@ -731,6 +787,33 @@ try {
       { waitUntil: 'networkidle' },
     );
     assert.equal(nonrecipientDocument?.status(), 200);
+    // View-only nonrecipient sees the same photo, but not a versions tab.
+    // Wait for the scoped approval list to actually return empty so this
+    // assertion cannot accidentally pass before hydration or loading.
+    const nonrecipientApprovals = nonrecipientPage.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === approvalPath &&
+        response.request().method() === 'GET',
+    );
+    const nonrecipientDialog = await openGuestLightbox(
+      nonrecipientPage,
+      fixture,
+      false,
+    );
+    const nonrecipientApprovalResponse = await nonrecipientApprovals;
+    assert.equal(nonrecipientApprovalResponse.status(), 200);
+    assert.deepEqual((await nonrecipientApprovalResponse.json()).requests, []);
+    await expect(
+      nonrecipientDialog.getByRole('button', { name: '版本', exact: true }),
+    ).toHaveCount(0);
+    await nonrecipientPage.keyboard.press('Backslash');
+    await expect(nonrecipientDialog.getByTestId('compare-canvas')).toHaveCount(
+      0,
+    );
+    await expect(
+      nonrecipientDialog.getByTestId('version-approvals-guest'),
+    ).toHaveCount(0);
+    await nonrecipientDialog.getByRole('button', { name: '關閉預覽' }).click();
     await expect(
       nonrecipientPage.getByTestId('approved-delivery-guest'),
     ).toHaveCount(0);

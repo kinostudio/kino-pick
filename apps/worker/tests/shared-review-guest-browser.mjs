@@ -1010,6 +1010,19 @@ export async function runSharedReviewGuestBrowserChecks({
       disabledPrivateSelectionBaselineB,
     );
     activeWorkerA = worker;
+    // A transient optional list read must recover without giving the visitor a job.
+    let transientReads = 0;
+    const sharedListUrl =
+      base + '/api/guest/albums/' + albumId + '/shared-reviews';
+    await pageA.route(sharedListUrl, async (route) => {
+      if (++transientReads === 1) {
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: '{"error":{"code":"SERVICE_UNAVAILABLE"}}',
+        });
+      } else await route.fallback();
+    });
 
     await pageA.goto(base + '/guest/albums/' + albumId, {
       waitUntil: 'networkidle',
@@ -1020,6 +1033,11 @@ export async function runSharedReviewGuestBrowserChecks({
         exact: true,
       }),
     ).toBeVisible();
+    assert.ok(transientReads >= 2, 'Optional list recovers automatically');
+    await expect(pageA.getByText('目前無法載入內容，請稍後重試。')).toHaveCount(
+      0,
+    );
+    await pageA.unroute(sharedListUrl);
     const privateSelectionReadBaselineA =
       observationsA.privateSelectionReads.length;
     const privateSelectionReadBaselineB =

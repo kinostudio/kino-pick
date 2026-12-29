@@ -207,7 +207,7 @@ function createFeedbackBrowser({
   cookieValue,
   cookieSecure,
   dropFirstRatingResponse = false,
-  failThirdGalleryPage = false,
+  failWallContinuation = false,
 }) {
   return (async () => {
     const context = await browser.newContext({
@@ -226,6 +226,7 @@ function createFeedbackBrowser({
     const page = await context.newPage();
     const observations = {
       capabilitiesReads: 0,
+      blockedCapabilitiesReads: 0,
       accessReads: 0,
       ratingBatches: [],
       staleRatingBatches: 0,
@@ -252,6 +253,7 @@ function createFeedbackBrowser({
         url.pathname === '/api/guest/feedback/capabilities' &&
         method === 'GET'
       ) {
+        observations.blockedCapabilitiesReads += 1;
         observations.capabilitiesReads += 1;
         await route.fulfill({
           status: 503,
@@ -261,12 +263,12 @@ function createFeedbackBrowser({
         return;
       }
       if (
-        failThirdGalleryPage &&
+        failWallContinuation &&
         method === 'GET' &&
         url.pathname === '/api/guest/albums/' + albumId + '/photos' &&
-        observations.galleryPageSizes.length === 2
+        observations.galleryPageSizes.length === 1
       ) {
-        if (++galleryFailures === 2) failThirdGalleryPage = false;
+        if (++galleryFailures === 2) failWallContinuation = false;
         await route.fulfill({
           status: 503,
           contentType: 'application/json',
@@ -443,11 +445,11 @@ function assertInitialReads(
     canFavorite ? readsPerLoad : 0,
   );
   for (const batch of observations.ratingBatches) {
-    assert.ok(batch.length >= 1 && batch.length <= 24);
+    assert.ok(batch.length >= 1 && batch.length <= 80);
     assert.equal(new Set(batch).size, batch.length);
   }
   for (const batch of observations.favoriteBatches) {
-    assert.ok(batch.length >= 1 && batch.length <= 24);
+    assert.ok(batch.length >= 1 && batch.length <= 80);
     assert.equal(new Set(batch).size, batch.length);
   }
   for (const [enabled, batches] of [
@@ -518,7 +520,7 @@ async function runRightsScenario({
     cookieValue: guest.cookieValue,
     cookieSecure: guest.secure,
     dropFirstRatingResponse,
-    failThirdGalleryPage: canRate && canFavorite,
+    failWallContinuation: canRate && canFavorite,
   });
 
   try {
@@ -534,25 +536,13 @@ async function runRightsScenario({
       name: '相簿照片列表',
     });
     if (canRate && canFavorite) {
+      // Two consecutive 503s on the same cursor must heal without a click.
       await expect(
         browserState.page.getByRole('button', { name: '繼續讀取其餘照片' }),
-      ).toBeVisible();
-      await expect(photoList.locator('li')).toHaveCount(48);
-      const secondPageCard = photoList.locator('li').nth(24);
-      await secondPageCard.hover();
-      await expect(
-        secondPageCard.getByRole('radio', { name: '4 星' }),
-      ).toBeEnabled();
-      await expect(
-        secondPageCard.getByRole('button', { name: '加入收藏' }),
-      ).toBeEnabled();
-      await browserState.page
-        .getByRole('button', { name: '繼續讀取其餘照片', exact: true })
-        .click();
-      await browserState.page.waitForLoadState('networkidle');
+      ).toHaveCount(0);
     }
     await expect(photoList.locator('li')).toHaveCount(photoCount);
-    const readsPerLoad = Math.ceil(photoCount / 24);
+    const readsPerLoad = 1 + Math.ceil(Math.max(0, photoCount - 24) / 80);
     // Page DOM commits before its asynchronous feedback hydration. Wait for
     // the full authorized ID coverage rather than the previous page's idle state.
     await expect
@@ -820,8 +810,10 @@ async function runRightsScenario({
       const retryFeedback = browserState.page.getByRole('button', {
         name: '重新載入回饋功能',
       });
-      await expect(retryFeedback).toHaveCount(1);
-      await expect(retryFeedback).toBeVisible();
+      await expect
+        .poll(() => browserState.observations.blockedCapabilitiesReads)
+        .toBeGreaterThan(0);
+      await expect(retryFeedback).toHaveCount(0);
       await expect(
         browserState.page.getByText('訪客回饋暫時無法載入。', { exact: true }),
       ).toHaveCount(0);
@@ -829,7 +821,6 @@ async function runRightsScenario({
         photoList.getByRole('button', { name: '加入收藏' }),
       ).toHaveCount(0);
       browserState.setFeedbackCapabilitiesBlocked(false);
-      await retryFeedback.click();
       await expect(retryFeedback).toHaveCount(0);
       const recoveredFavorite = photoList
         .locator('li')
@@ -837,7 +828,7 @@ async function runRightsScenario({
         .getByRole('button', {
           name: '加入收藏',
         });
-      await expect(recoveredFavorite).toBeEnabled();
+      await expect(recoveredFavorite).toBeEnabled({ timeout: 15000 });
       await recoveredFavorite.click();
       await expect(
         photoList

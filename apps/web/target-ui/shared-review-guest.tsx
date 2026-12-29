@@ -1,5 +1,6 @@
 'use client';
 
+import { readGuestWithRecovery } from './guest-read-recovery';
 import { currentContentLink, guestAlbumPath } from './content-links';
 function albumPath(albumId: string) {
   const link = currentContentLink();
@@ -56,6 +57,13 @@ type SubmitIntent = {
 };
 
 class ApiFailure extends Error {
+  get statusCode() {
+    return this.code === 'INVALID_RESPONSE' ||
+      this.code === 'GUEST_SHARED_SELECTION_DISABLED'
+      ? 0
+      : this.status;
+  }
+
   constructor(
     public status: number,
     public code: string,
@@ -208,80 +216,42 @@ async function loadSelectionSnapshot(
 }
 
 export function GuestSharedReviewLinks({ albumId }: { albumId: string }) {
-  const [capability, setCapability] = useState<CapabilityState>('loading');
-  const [reviews, setReviews] = useState<
-    LoadState<z.infer<typeof guestSharedReviewListSchema>>
-  >({ status: 'loading' });
-
+  type Reviews = z.infer<typeof guestSharedReviewListSchema>['reviews'];
+  const [result, setResult] = useState<{
+    albumId: string;
+    reviews: Reviews;
+  } | null>(null);
   useEffect(() => {
     if (!uuidSchema.safeParse(albumId).success) return;
     const controller = new AbortController();
-    let active = true;
+    const { signal } = controller;
     void (async () => {
-      try {
-        const result = await requestJson(
-          '/api/guest/shared-reviews/capabilities',
-          sharedReviewCapabilitiesSchema,
-          { signal: controller.signal },
-        );
-        if (!active) return;
-        if (!result.enabled) {
-          setCapability('disabled');
-          setReviews({ status: 'ready', value: { reviews: [] } });
-          return;
-        }
-        setCapability('enabled');
-        const current = await requestJson(
-          apiPath(albumId),
-          guestSharedReviewListSchema,
-          { signal: controller.signal },
-        );
-        if (active) setReviews({ status: 'ready', value: current });
-      } catch (error) {
-        if (!active || controller.signal.aborted) return;
-        const failure =
-          error instanceof ApiFailure
-            ? { status: error.status, code: error.code }
-            : { status: 503, code: 'SERVICE_UNAVAILABLE' };
-        setCapability('unavailable');
-        setReviews({ status: 'error', failure });
-      }
-    })();
-    return () => {
-      active = false;
-      controller.abort();
-    };
+      const capability = await readGuestWithRecovery(
+        () =>
+          requestJson(
+            '/api/guest/shared-reviews/capabilities',
+            sharedReviewCapabilitiesSchema,
+            { signal },
+          ),
+        signal,
+      );
+      if (!capability.enabled || signal.aborted) return;
+      const { reviews } = await readGuestWithRecovery(
+        () =>
+          requestJson(apiPath(albumId), guestSharedReviewListSchema, {
+            signal,
+          }),
+        signal,
+      );
+      if (!signal.aborted) setResult({ albumId, reviews });
+    })().catch(() => {
+      if (!signal.aborted) setResult(null);
+    });
+    return () => controller.abort();
   }, [albumId]);
-
-  if (capability === 'loading' || capability === 'disabled') return null;
-  if (capability === 'unavailable') {
-    return (
-      <p className="mt-5 text-sm text-stone-600" role="status">
-        目前無法載入內容，請稍後重試。
-      </p>
-    );
-  }
-  if (reviews.status === 'loading') {
-    return (
-      <p className="mt-5 text-sm text-stone-500" role="status">
-        正在載入您可參與的共同挑片…
-      </p>
-    );
-  }
-  if (reviews.status === 'error') {
-    return (
-      <p className="mt-5 text-sm text-stone-600" role="status">
-        目前無法載入您可參與的共同挑片。
-      </p>
-    );
-  }
-  if (reviews.value.reviews.length === 0) {
-    return (
-      <p className="mt-5 text-sm text-stone-500" aria-live="polite">
-        目前沒有可參與的共同挑片。
-      </p>
-    );
-  }
+  // An optional entry on the photo wall, not an independent loading surface.
+  // The actual shared review page retains its specific access/recovery states.
+  if (result?.albumId !== albumId || !result.reviews.length) return null;
 
   return (
     <section
@@ -293,7 +263,7 @@ export function GuestSharedReviewLinks({ albumId }: { albumId: string }) {
         這是獨立的共同選擇空間。請明確進入；私人挑片、星等與收藏不會帶入或共享。
       </p>
       <ul className="mt-4 grid gap-3">
-        {reviews.value.reviews.map((review) => (
+        {result.reviews.map((review) => (
           <li
             key={review.id}
             className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3"

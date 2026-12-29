@@ -1,0 +1,350 @@
+/* album-pages.html: #tcom, #msgs and #say. Keep operational notices and
+   album-wide feedback separate from invite-scoped client conversations. */
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox[data-lightbox-panel='comments']
+  .kino-photo-detail-tools {
+  padding: 0;
+  gap: 0;
+}
+.kino-photo-detail-overlay .kino-photo-detail-tools .kino-feedback-root[open] {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.kino-feedback-root[open]::details-content,
+.kino-client-feedback-history[open]:has(
+    > .kino-comment-panel
+  )::details-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.kino-feedback-root
+  .kino-client-feedback-history[open]:has(> .kino-comment-panel) {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0;
+}
+.kino-feedback-root
+  .kino-client-feedback-history[open]:has(> .kino-comment-panel)
+  > summary {
+  display: none;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-feedback-root
+  .kino-comment-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-comment-panel
+  .kino-thread-scroll {
+  flex: 1 1 auto;
+  min-height: 48px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 18px;
+}
+.kino-thread-messages {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.kino-thread-empty {
+  margin: 0;
+  padding: 12px 0;
+  font-size: 16px;
+  line-height: 26px;
+}
+.kino-photo-detail-overlay .kino-photo-detail-tools .kino-message-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  font-size: 13px;
+  line-height: 20px;
+  color: #a9adab;
+}
+.kino-photo-detail-overlay .kino-photo-detail-tools .kino-message-badge {
+  background: #414441;
+  color: #eee;
+  border-radius: 6px;
+  padding: 0 6px;
+}
+.kino-photo-detail-overlay .kino-photo-detail-tools .kino-comment-body {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kino-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-message-actions
+  button {
+  background: transparent;
+  border: 0;
+  color: #d0d2d0;
+  font-size: 14px;
+  padding: 0 8px;
+  min-height: 44px;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-message-actions
+  [data-tone='danger'] {
+  color: #ff9d91;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-message-actions
+  select {
+  width: auto;
+  max-width: 100%;
+  font-size: 14px;
+}
+.kino-photo-detail-overlay .kino-photo-detail-tools .kino-thread-composer {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 18px max(16px, env(safe-area-inset-bottom));
+  border: 0;
+  border-top: 1px solid #ffffff24;
+  background: #232424;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-thread-composer
+  textarea {
+  width: 100%;
+  height: 76px;
+  min-height: 76px;
+  resize: vertical;
+  padding: 10px 12px;
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  border: 1px solid #8b8f8d;
+  background: #171818;
+  color: #f1f1f0;
+}
+.kino-thread-composer > div:not(.kino-ink-dock) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  margin: 0;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-thread-composer
+  button[type='submit'],
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-thread-composer
+  button[data-testid^='comment-edit-submit'] {
+  min-height: 44px;
+  border-radius: 10px;
+  padding: 0 14px;
+  background: #f1f1f0;
+  color: #1a1b1b;
+  font-weight: 600;
+}
+.kino-photo-detail-overlay .kino-photo-detail-tools .kino-feedback-selectors {
+  padding: 8px 18px;
+  margin: 0;
+  flex: none;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-client-feedback-history,
+.kino-photo-detail-overlay .kino-photo-detail-tools .kino-feedback-drawing {
+  margin: 0;
+}
+.kino-ink-dock:empty {
+  display: none;
+}
+.kino-ink-fallback:not(:empty) {
+  padding: 6px 18px;
+}
+.kino-ink-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.kino-ink-scope {
+  width: 100%;
+  font-size: 13px;
+  color: #a9adab;
+}
+.kino-ink-segment {
+  display: inline-flex;
+  background: #171818;
+  border-radius: 10px;
+  padding: 3px;
+}
+.kino-photo-detail-overlay .kino-photo-detail-tools .kino-ink-segment button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  color: #f1f1f0;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-ink-controls[data-drawing-active='true']
+  button[aria-pressed='true'] {
+  background: #ffd65c;
+  color: #1a1b1b;
+}
+.kino-ink-colors {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: 0;
+}
+.kino-photo-detail-overlay .kino-photo-detail-tools .kino-ink-colors label {
+  display: grid;
+  position: relative;
+  place-items: center;
+  cursor: pointer;
+  width: 32px;
+  min-height: 44px;
+}
+.kino-ink-colors [data-color='amber'] {
+  --ink: #ffd65c;
+}
+.kino-ink-colors [data-color='red'] {
+  --ink: #ff5a4d;
+}
+.kino-ink-colors [data-color='blue'] {
+  --ink: #5aa9ff;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-ink-colors
+  input[type='radio'] {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid #8b8f8d;
+  background: var(--ink);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.kino-ink-colors input:checked {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.kino-ink-colors input:focus-visible {
+  box-shadow: 0 0 0 6px #5aa9ff;
+}
+.kino-feedback-root:has(.kino-feedback-drawing[open])::details-content,
+.kino-feedback-root:has(
+    > .kino-client-feedback-history[open]:not(:has(> .kino-comment-panel))
+  )::details-content {
+  height: auto;
+}
+
+.kino-thread-edge {
+  height: 1px;
+}
+
+.kino-client-feedback-history:has(> summary:only-child) {
+  display: none;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-client-feedback-history
+  > summary,
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-feedback-drawing
+  > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  list-style: none;
+  font-size: 14px;
+  color: #c4c7c5;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-client-feedback-history[open]:has(> .kino-comment-panel)
+  > summary {
+  display: none;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  fieldset.kino-ink-colors
+  label[data-color]
+  input[type='radio'] {
+  background-color: var(--ink);
+  border-color: transparent;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-thread-composer
+  textarea {
+  background-color: #171818;
+}
+
+/* The thread owns the bottom edge: auxiliary surfaces must never sit below
+   send. A visible toolbar already opens the drawing drawer itself. */
+.kino-photo-detail-tools .kino-feedback-root[open] > .kino-feedback-drawing,
+.kino-photo-detail-tools .kino-feedback-root[open] > .kino-ink-fallback,
+.kino-photo-detail-tools
+  .kino-feedback-root[open]
+  > .kino-client-feedback-history:not(:has(> .kino-comment-panel)) {
+  order: -1;
+}
+.kino-photo-detail-tools
+  .kino-feedback-root:has(
+    .kino-thread-composer .kino-ink-controls button:not(:disabled)
+  )
+  > .kino-feedback-drawing:not([open])
+  > summary {
+  display: none;
+}
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-thread-scroll
+  .kino-feedback-selectors {
+  padding-inline: 0;
+}
+
+/* The image and drawer move together on narrow screens. Programmatic scrolling
+   (e.g. keyboard focus or bringing the next-page sentinel into view mid-motion)
+   must not scroll the modal itself offscreen. The thread and tools are the
+   intentionally scrollable areas. */
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox[data-lightbox-panel]:not(
+    .guest-photo-detail-dialog--comparison
+  ) {
+  overflow: clip;
+}

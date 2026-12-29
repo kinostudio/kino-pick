@@ -1,9 +1,11 @@
 import { z } from 'zod';
 
+// UUID query strings stay below 4 KiB, and D1 binds the list once (json_each).
+export const guestFeedbackBatchLimit = 80;
 export const guestFeedbackPhotoIdsSchema = z
   .array(z.uuid())
   .min(1)
-  .max(24)
+  .max(guestFeedbackBatchLimit)
   .refine((ids) => new Set(ids).size === ids.length, 'Duplicate photo IDs');
 export const guestFeedbackCapabilitiesSchema = z
   .object({ enabled: z.boolean() })
@@ -47,10 +49,14 @@ export const guestFavoriteResultSchema = guestFavoriteStateSchema
   })
   .strict();
 export const guestRatingPageSchema = z
-  .object({ items: z.array(guestRatingStateSchema).max(24) })
+  .object({
+    items: z.array(guestRatingStateSchema).max(guestFeedbackBatchLimit),
+  })
   .strict();
 export const guestFavoritePageSchema = z
-  .object({ items: z.array(guestFavoriteStateSchema).max(24) })
+  .object({
+    items: z.array(guestFavoriteStateSchema).max(guestFeedbackBatchLimit),
+  })
   .strict();
 export type GuestRatingState = z.infer<typeof guestRatingStateSchema>;
 export type GuestFavoriteState = z.infer<typeof guestFavoriteStateSchema>;

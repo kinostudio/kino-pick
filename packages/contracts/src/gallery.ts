@@ -9,6 +9,7 @@ export const galleryPhotoSchema = z
     id: z.uuid(),
     linkId: z.number().int().positive().safe().optional(),
     versionId: z.uuid(),
+    visibleCommentCount: z.number().int().nonnegative().safe().optional(),
     versionNo: z.number().int().positive().safe().optional(),
     filename: z.string().min(1).max(255),
     ...galleryMarkFields,
@@ -49,3 +50,10 @@ export const galleryPageSchema = z
   })
   .strict();
 export type GalleryPhoto = z.infer<typeof galleryPhotoSchema>;
+
+// Small first page starts thumbnail requests immediately. A wall continuation
+// is metadata only; never change the legacy 24-item endpoint/owner contract.
+export const guestWallLimit = 320;
+export const guestWallPageSchema = galleryPageSchema.extend({
+  photos: z.array(galleryPhotoSchema).max(guestWallLimit),
+});

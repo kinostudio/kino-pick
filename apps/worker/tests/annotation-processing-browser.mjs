@@ -1,3 +1,4 @@
+import { openAnnotationDrawer } from './annotation-drawer-browser.mjs';
 import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -396,12 +397,7 @@ async function openOwnerPhoto({
     .locator('summary')
     .filter({ hasText: '留言與註記' });
   await expect(feedbackSummary.locator('..')).toHaveAttribute('open', '');
-  const annotationsSummary = dialog
-    .locator('summary')
-    .filter({ hasText: '圈選或手繪' });
-  await expect(annotationsSummary).toHaveCount(1);
-  if ((await annotationsSummary.locator('..').getAttribute('open')) === null)
-    await annotationsSummary.click();
+  await openAnnotationDrawer(dialog);
   const clientSummary = dialog
     .locator('summary')
     .filter({ hasText: '客戶註記' });
@@ -421,6 +417,7 @@ async function openGuestComparisonAfter(page, fixture, versionId) {
   await page.getByTestId('guest-compare-open').click();
   const comparison = page.getByTestId('guest-version-comparison');
   await expect(comparison).toBeVisible();
+  await page.getByRole('button', { name: /查看 V\d+ 的留言與註記/ }).click();
   const after = comparison.getByTestId('compare-after');
   const before = comparison.getByTestId('compare-before');
   const more = comparison.getByTestId('compare-load-more');

@@ -64,15 +64,23 @@ async function checkPublicHome(browser, origin) {
         '請取消 1 張再送出。',
       );
       const imgs = grid.locator('img');
-      for (let i = 0; i < 60; i++) await imgs.nth(i).scrollIntoViewIfNeeded();
-      await expect
-        .poll(() =>
-          imgs.evaluateAll(
-            (nodes) =>
-              nodes.filter((n) => n.complete && n.naturalWidth > 0).length,
-          ),
-        )
-        .toBe(60);
+      // Native lazy images only enter the loader when the viewport remains there
+      // for a rendering frame. Assert every visible tile actually decodes before
+      // moving on, instead of sweeping past rows between two browser frames.
+      for (let i = 0; i < 60; i++) {
+        const image = imgs.nth(i);
+        await image.scrollIntoViewIfNeeded();
+        await expect
+          .poll(
+            () =>
+              image.evaluate((node) => node.complete && node.naturalWidth > 0),
+            {
+              message:
+                'Homepage example thumbnail ' + (i + 1) + ' should decode',
+            },
+          )
+          .toBe(true);
+      }
       await page.getByRole('button', { name: '改回一般大小' }).click();
       await expect(page.locator('.home-demo-submit')).toContainText('6／30');
       for (let i = 0; i < 17; i++) await imgs.nth(i).scrollIntoViewIfNeeded();

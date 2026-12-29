@@ -1,11 +1,11 @@
 'use client';
 
+import { createPortal } from 'react-dom';
+import { PhotoZoomControls, photoZoomLevelAfterWheel } from './photo-zoom';
 import {
-  useCallback,
   useEffect,
   useId,
   useRef,
-  useState,
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -35,6 +35,11 @@ export type VersionComparisonCanvasProps = {
   panX: number;
   panY: number;
   opacity: number;
+  ratio?: number | undefined;
+  toolbar: HTMLElement | null;
+  onZoom: (zoom: number) => void;
+  onPan: (x: number, y: number) => void;
+  onOpacityChange: (opacity: number) => void;
   manualOverlayMode: ManualOverlayMode;
   onManualOverlayModeChange: (mode: ManualOverlayMode) => void;
   onImageError: (id: string) => void;
@@ -54,66 +59,110 @@ export function VersionComparisonCanvas({
   panX,
   panY,
   opacity,
+  ratio = 4 / 3,
+  onOpacityChange,
+  toolbar,
+  onZoom,
+  onPan,
   manualOverlayMode,
   onManualOverlayModeChange,
   onImageError,
   testIdPrefix = 'compare',
   ariaLabel = '版本比較畫布',
-  maxWidthClassName = 'max-w-[56vh]',
 }: VersionComparisonCanvasProps) {
   const sliderId = useId();
-  const [splitHintState, setSplitHintState] = useState(() => ({
-    scopeKey,
-    dismissed: false,
-  }));
-  const splitHintDismissed =
-    splitHintState.scopeKey === scopeKey && splitHintState.dismissed;
-  const splitPointerIdRef = useRef<number | null>(null);
-
+  const frame = useRef<HTMLDivElement>(null);
+  const pointer = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    panX: number;
+    panY: number;
+    action: 'split' | 'pan' | 'tap';
+    moved: boolean;
+  } | null>(null);
+  const clamp = (n: number, min: number, max: number) =>
+    Math.min(max, Math.max(min, n));
   useEffect(() => {
-    splitPointerIdRef.current = null;
-  }, [scopeKey]);
-
-  const dismissSplitHint = useCallback(
-    () => setSplitHintState({ scopeKey, dismissed: true }),
-    [scopeKey],
-  );
-
-  const updateSplitFromPointer = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const bounds = event.currentTarget.getBoundingClientRect();
-    if (bounds.width <= 0) return;
-    const ratio = (event.clientX - bounds.left) / bounds.width;
-    onSplitPositionChange(Math.round(Math.max(0, Math.min(1, ratio)) * 100));
-  };
-
-  const handleSplitPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    pointer.current = null;
+  }, [scopeKey, mode]);
+  useEffect(() => {
+    const node = frame.current;
+    if (!node) return;
+    const wheel = (e: WheelEvent) => {
+      if (
+        e.ctrlKey ||
+        !e.deltaY ||
+        (e.target instanceof Element && e.target.closest('input,button'))
+      )
+        return;
+      e.preventDefault();
+      onZoom(photoZoomLevelAfterWheel(zoom * 100, e.deltaY) / 100);
+    };
+    node.addEventListener('wheel', wheel, { passive: false });
+    return () => node.removeEventListener('wheel', wheel);
+  }, [zoom, onZoom]);
+  const start = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (
-      !event.isPrimary ||
-      (event.pointerType === 'mouse' && event.button !== 0)
-    ) {
+      !e.isPrimary ||
+      e.button !== 0 ||
+      (e.target instanceof Element && e.target.closest('input,button'))
+    )
       return;
+    const r = e.currentTarget.getBoundingClientRect(),
+      x = e.clientX - r.left;
+    const nearSplit =
+      mode === 'slider' && Math.abs(x - (r.width * splitPosition) / 100) <= 24;
+    pointer.current = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      panX,
+      panY,
+      moved: false,
+      action: nearSplit
+        ? 'split'
+        : zoom > 1
+          ? 'pan'
+          : mode === 'slider'
+            ? 'split'
+            : 'tap',
+    };
+    (
+      e.currentTarget.querySelector('.kino-compare-split') ?? e.currentTarget
+    ).setPointerCapture(e.pointerId);
+  };
+  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = pointer.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x,
+      dy = e.clientY - d.y;
+    if (!d.moved && Math.hypot(dx, dy) < 5) return;
+    d.moved = true;
+    const r = e.currentTarget.getBoundingClientRect();
+    if (d.action === 'split')
+      onSplitPositionChange(
+        Math.round(clamp(((e.clientX - r.left) / r.width) * 100, 0, 100)),
+      );
+    if (d.action === 'pan') {
+      const limit = (zoom - 1) * 50;
+      onPan(
+        clamp(
+          d.panX + (dx * (mode === 'side' ? 200 : 100)) / r.width,
+          -limit,
+          limit,
+        ),
+        clamp(d.panY + (dy * 100) / r.height, -limit, limit),
+      );
     }
-    event.currentTarget.setPointerCapture(event.pointerId);
-    splitPointerIdRef.current = event.pointerId;
-    dismissSplitHint();
-    updateSplitFromPointer(event);
   };
-
-  const handleSplitPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (splitPointerIdRef.current !== event.pointerId) return;
-    updateSplitFromPointer(event);
+  const end = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = pointer.current;
+    if (!d || d.id !== e.pointerId) return;
+    pointer.current = null;
+    if (!d.moved) onZoom(zoom > 1 ? 1 : 3);
   };
-
-  const handleSplitPointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (splitPointerIdRef.current === event.pointerId) {
-      splitPointerIdRef.current = null;
-    }
-  };
-
   const handleSplitKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      dismissSplitHint();
-    }
     if (
       !event.shiftKey ||
       (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')
@@ -125,12 +174,10 @@ export function VersionComparisonCanvas({
     onSplitPositionChange(Math.max(0, Math.min(100, splitPosition + delta)));
   };
 
-  const canvasStyle: CSSProperties = { aspectRatio: '4 / 3' };
-  const splitDisplayPosition =
-    'clamp(0%, calc(var(--guest-compare-split-position, 50%) + var(--guest-compare-split-offset, 0%)), 100%)';
-  const splitStageStyle = {
-    ...canvasStyle,
-    '--guest-compare-split-position': splitPosition + '%',
+  const photoRatio = Number.isFinite(ratio) && ratio > 0 ? ratio : 4 / 3;
+  const frameStyle = {
+    '--compare-ratio': photoRatio,
+    '--compare-width': mode === 'side' ? photoRatio * 2 : photoRatio,
   } as CSSProperties;
   const transform =
     'translate(' + panX + '%, ' + panY + '%) scale(' + zoom + ')';
@@ -145,239 +192,160 @@ export function VersionComparisonCanvas({
   const afterImageKey =
     scopeKey + ':' + after.id + ':' + String(after.retryKey) + ':' + after.src;
 
+  const photo = (
+    asset: VersionComparisonCanvasImage,
+    key: string,
+    alpha?: number,
+  ) => (
+    <img
+      key={key}
+      src={asset.src}
+      alt={asset.alt}
+      draggable={false}
+      onError={() => onImageError(asset.id)}
+      style={{ transform, opacity: alpha }}
+    />
+  );
+  const badge = (asset: VersionComparisonCanvasImage, side: string) => (
+    <span className={'kino-compare-badge ' + side} aria-hidden="true">
+      {asset.badge ?? asset.caption}
+    </span>
+  );
   return (
-    <>
-      <div
-        data-testid={testIdPrefix + '-canvas'}
-        role="group"
-        className="min-w-0"
-        aria-label={ariaLabel}
-      >
-        {mode === 'slider' && (
+    <div
+      ref={frame}
+      onPointerDown={start}
+      onPointerMove={move}
+      onPointerUp={end}
+      onPointerCancel={() => {
+        pointer.current = null;
+      }}
+      onLostPointerCapture={() => {
+        pointer.current = null;
+      }}
+      data-testid={testIdPrefix + '-canvas'}
+      role="group"
+      className="kino-compare-frame"
+      data-mode={mode}
+      style={frameStyle}
+      aria-label={ariaLabel}
+    >
+      {toolbar &&
+        createPortal(
+          <PhotoZoomControls
+            comparison
+            level={zoom * 100}
+            onChange={(n) => onZoom(n / 100)}
+          />,
+          toolbar,
+        )}
+      {mode === 'side' ? (
+        <>
+          <div className="kino-compare-cell">
+            {photo(before, beforeImageKey)}
+            {badge(before, 'left')}
+          </div>
+          <div className="kino-compare-cell">
+            {photo(after, afterImageKey)}
+            {badge(after, 'left')}
+          </div>
+        </>
+      ) : mode === 'slider' ? (
+        <div
+          data-testid={testIdPrefix + '-slider-stage'}
+          data-hint-active="false"
+          className="kino-compare-split"
+          style={{ '--compare-split': splitPosition + '%' } as CSSProperties}
+        >
+          {photo(before, beforeImageKey)}
           <div
-            data-testid={testIdPrefix + '-slider-stage'}
-            data-hint-active={splitHintDismissed ? 'false' : 'true'}
-            className={
-              'guest-compare-slider-stage version-comparison-slider-stage relative mx-auto w-full ' +
-              maxWidthClassName +
-              ' cursor-col-resize overflow-hidden bg-black ' +
-              (splitHintDismissed
-                ? ''
-                : 'guest-compare-slider-stage-hint version-comparison-slider-stage-hint')
-            }
-            style={splitStageStyle}
-            onPointerDown={handleSplitPointerDown}
-            onPointerMove={handleSplitPointerMove}
-            onPointerUp={handleSplitPointerEnd}
-            onPointerCancel={handleSplitPointerEnd}
-            onLostPointerCapture={handleSplitPointerEnd}
+            className="kino-compare-reveal"
+            style={{ clipPath: 'inset(0 0 0 ' + splitPosition + '%)' }}
           >
-            <img
-              key={beforeImageKey}
-              src={before.src}
-              alt={before.alt}
-              draggable={false}
-              onError={() => onImageError(before.id)}
-              className="absolute inset-0 h-full w-full select-none object-contain"
-              style={{ transform }}
-            />
-            <div
-              className="absolute inset-0"
-              style={{ clipPath: 'inset(0 0 0 ' + splitDisplayPosition + ')' }}
-            >
-              <img
-                key={afterImageKey}
-                src={after.src}
-                alt={after.alt}
-                draggable={false}
-                onError={() => onImageError(after.id)}
-                className="absolute inset-0 h-full w-full select-none object-contain"
-                style={{ transform }}
-              />
-            </div>
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-3 z-10 rounded bg-black/65 px-2 py-1 text-[10px] font-semibold tracking-wide text-white shadow"
-            >
-              {before.badge ?? 'BEFORE'}
-            </div>
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-3 z-10 rounded bg-black/65 px-2 py-1 text-[10px] font-semibold tracking-wide text-white shadow"
-            >
-              {after.badge ?? 'AFTER'}
-            </div>
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 z-20 w-0"
-              style={{ left: splitDisplayPosition }}
-            >
-              <div
-                data-testid={testIdPrefix + '-split-divider'}
-                className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-white shadow"
-              />
-              <div
-                data-testid={testIdPrefix + '-drag-handle'}
-                data-hint-active={splitHintDismissed ? 'false' : 'true'}
-                className="guest-compare-slider-handle absolute left-0 top-1/2 grid h-11 w-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-amber-100 bg-stone-950/90 text-xl font-semibold leading-none text-amber-100 shadow-md"
-              >
-                <span>↔</span>
-              </div>
-            </div>
+            {photo(after, afterImageKey)}
           </div>
-        )}
-
-        {mode === 'side' && (
-          <div className="grid min-w-0 grid-cols-2 gap-2">
-            <div className="min-w-0">
-              <p className="mb-1 truncate text-center text-xs text-white/70">
-                {before.caption}
-              </p>
-              <div
-                className={
-                  'relative mx-auto w-full ' +
-                  maxWidthClassName +
-                  ' overflow-hidden bg-black'
-                }
-                style={canvasStyle}
-              >
-                <img
-                  key={beforeImageKey}
-                  src={before.src}
-                  alt={before.alt}
-                  draggable={false}
-                  onError={() => onImageError(before.id)}
-                  className="absolute inset-0 h-full w-full select-none object-contain"
-                  style={{ transform, transformOrigin: 'center' }}
-                />
-              </div>
-            </div>
-            <div className="min-w-0">
-              <p className="mb-1 truncate text-center text-xs text-white/70">
-                {after.caption}
-              </p>
-              <div
-                className={
-                  'relative mx-auto w-full ' +
-                  maxWidthClassName +
-                  ' overflow-hidden bg-black'
-                }
-                style={canvasStyle}
-              >
-                <img
-                  key={afterImageKey}
-                  src={after.src}
-                  alt={after.alt}
-                  draggable={false}
-                  onError={() => onImageError(after.id)}
-                  className="absolute inset-0 h-full w-full select-none object-contain"
-                  style={{ transform, transformOrigin: 'center' }}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {mode === 'overlay' && (
-          <div
-            className={
-              'relative mx-auto w-full ' +
-              maxWidthClassName +
-              ' overflow-hidden bg-black'
-            }
-            style={canvasStyle}
-          >
-            <img
-              key={beforeImageKey}
-              src={before.src}
-              alt={before.alt}
-              draggable={false}
-              onError={() => onImageError(before.id)}
-              className="absolute inset-0 h-full w-full select-none object-contain"
-              style={{
-                transform,
-                opacity: manualOverlayMode === 'after' ? 0 : 1,
-              }}
-            />
-            <img
-              key={afterImageKey}
-              src={after.src}
-              alt={after.alt}
-              draggable={false}
-              onError={() => onImageError(after.id)}
-              className="absolute inset-0 h-full w-full select-none object-contain"
-              style={{
-                transform,
-                opacity:
-                  manualOverlayMode === 'before'
-                    ? 0
-                    : manualOverlayMode === 'after'
-                      ? 1
-                      : opacity / 100,
-              }}
-            />
-            <button
-              type="button"
-              data-testid={testIdPrefix + '-overlay-toggle'}
-              aria-label={
-                manualOverlayMode === null
-                  ? '點擊切換至' + after.label
-                  : manualOverlayMode === 'after'
-                    ? '點擊切換至' + before.label
-                    : '恢復透明重疊'
-              }
-              title="點擊切換比較版本"
-              className="absolute inset-0 cursor-pointer border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
-              onClick={() =>
-                onManualOverlayModeChange(
-                  manualOverlayMode === null
-                    ? 'after'
-                    : manualOverlayMode === 'after'
-                      ? 'before'
-                      : null,
-                )
-              }
-            />
-          </div>
-        )}
-      </div>
-
-      {mode === 'slider' && (
-        <div className="min-w-0 space-y-1">
-          <label htmlFor={sliderId} className="block text-xs">
-            比較分隔位置
-          </label>
+          {badge(before, 'left')}
+          {badge(after, 'right')}
           <input
             id={sliderId}
+            className="kino-compare-keyrange"
             data-testid={testIdPrefix + '-slider'}
             type="range"
             min={0}
             max={100}
             step={1}
             value={splitPosition}
-            onPointerDown={dismissSplitHint}
-            onChange={(event) => {
-              dismissSplitHint();
-              onSplitPositionChange(event.currentTarget.valueAsNumber);
-            }}
-            onKeyDown={handleSplitKeyDown}
-            aria-valuetext={
-              '分隔線基準位置位於左側 ' +
-              splitPosition +
-              '%；左側 ' +
-              before.label +
-              '，右側 ' +
-              after.label
+            aria-label="比較分隔位置"
+            aria-valuetext={splitPosition + '%'}
+            onChange={(e) =>
+              onSplitPositionChange(e.currentTarget.valueAsNumber)
             }
-            className="min-h-8 w-full accent-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+            onKeyDown={handleSplitKeyDown}
           />
-          <output htmlFor={sliderId} className="block text-xs text-white/65">
-            分隔線基準位置位於左側 {splitPosition}%；左側 {before.label}，右側
-            {after.label}。閒置時會輕微左右移動提示；操作後固定。 Shift
-            加方向鍵每次移動 10%
-          </output>
+          <div
+            className="kino-compare-line"
+            data-testid={testIdPrefix + '-split-divider'}
+            aria-hidden="true"
+          >
+            <span
+              className="kino-compare-grip"
+              data-testid={testIdPrefix + '-drag-handle'}
+              data-hint-active="false"
+            >
+              <i />
+              <i />
+            </span>
+          </div>
         </div>
+      ) : (
+        <>
+          {photo(before, beforeImageKey, manualOverlayMode === 'after' ? 0 : 1)}
+          {photo(
+            after,
+            afterImageKey,
+            manualOverlayMode === 'before'
+              ? 0
+              : manualOverlayMode === 'after'
+                ? 1
+                : opacity / 100,
+          )}
+          <button
+            type="button"
+            data-testid={testIdPrefix + '-overlay-toggle'}
+            className="kino-compare-blink"
+            aria-label={
+              manualOverlayMode === null
+                ? '點擊切換至' + after.label
+                : manualOverlayMode === 'after'
+                  ? '點擊切換至' + before.label
+                  : '恢復透明重疊'
+            }
+            onClick={() =>
+              onManualOverlayModeChange(
+                manualOverlayMode === null
+                  ? 'after'
+                  : manualOverlayMode === 'after'
+                    ? 'before'
+                    : null,
+              )
+            }
+          >
+            切換版本
+          </button>
+          {badge(before, 'left')}
+          {badge(after, 'right')}
+          <input
+            data-testid={testIdPrefix + '-overlay-opacity'}
+            className="kino-compare-opacity"
+            type="range"
+            min="0"
+            max="100"
+            value={opacity}
+            aria-label="重疊透明度"
+            onChange={(e) => onOpacityChange(e.currentTarget.valueAsNumber)}
+          />
+        </>
       )}
-    </>
+    </div>
   );
 }

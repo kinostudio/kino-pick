@@ -1,3 +1,4 @@
+import { assertComparisonZoom } from './version-comparison-zoom-browser.mjs';
 import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -403,6 +404,8 @@ export async function runOwnerComparisonBrowserChecks({
       const entry = page.getByTestId('owner-version-comparison-entry');
       const canvas = page.getByTestId('owner-compare-canvas');
       const pair = page.getByTestId('owner-version-comparison-pair');
+      await expect(canvas).toBeVisible();
+      await assertComparisonZoom(page, 'owner-compare');
       const versionSelect = page.getByTestId('owner-version-comparison-select');
       await expect(canvas).toBeVisible();
       await page.keyboard.press('Backslash');
@@ -494,6 +497,22 @@ export async function runOwnerComparisonBrowserChecks({
       const initialSliderValue = Number(await slider.inputValue());
       const stageBounds = await stage.boundingBox();
       assert.ok(stageBounds && stageBounds.width > 0 && stageBounds.height > 0);
+      await stage.evaluate((element) => {
+        element.addEventListener('gotpointercapture', (event) => {
+          element.dataset.capture = String(
+            event.target === element &&
+              element.hasPointerCapture(event.pointerId),
+          );
+          element.dataset.pointerId = String(event.pointerId);
+        });
+        element.addEventListener('pointermove', (event) => {
+          if (!event.buttons) return;
+          element.dataset.capturedMove = String(
+            element.hasPointerCapture(event.pointerId) &&
+              event.clientY > element.getBoundingClientRect().bottom,
+          );
+        });
+      });
       await page.mouse.move(
         stageBounds.x + stageBounds.width * 0.25,
         stageBounds.y + stageBounds.height * 0.5,
@@ -501,10 +520,22 @@ export async function runOwnerComparisonBrowserChecks({
       await page.mouse.down();
       await page.mouse.move(
         stageBounds.x + stageBounds.width * 0.72,
-        stageBounds.y + stageBounds.height * 0.5,
+        stageBounds.y + stageBounds.height + 2,
         { steps: 6 },
       );
+      await expect(stage).toHaveAttribute('data-capture', 'true');
+      await expect(stage).toHaveAttribute('data-captured-move', 'true');
       await page.mouse.up();
+      await expect
+        .poll(() =>
+          stage.evaluate((element) =>
+            element.hasPointerCapture(Number(element.dataset.pointerId)),
+          ),
+        )
+        .toBe(false);
+      await expect(
+        dialog.getByRole('button', { name: '重設照片縮放' }),
+      ).toHaveText('100%');
       await expect
         .poll(async () => Number(await slider.inputValue()))
         .not.toBe(initialSliderValue);
@@ -516,6 +547,7 @@ export async function runOwnerComparisonBrowserChecks({
         .poll(async () => Number(await slider.inputValue()))
         .toBe(Math.min(100, keyboardValue + 1));
 
+      await dialog.getByText('檢視工具', { exact: true }).click();
       for (const mode of ['side', 'overlay', 'slider']) {
         const button = page.getByTestId(
           'owner-version-comparison-mode-' + mode,
@@ -527,6 +559,9 @@ export async function runOwnerComparisonBrowserChecks({
           name: '比較畫面縮放',
         });
         await zoomControl.press('Home');
+        await expect(zoomControl).toHaveValue('0.5');
+        await zoomControl.press('ArrowRight');
+        await expect(zoomControl).toHaveValue('1');
         await zoomControl.press('ArrowRight');
         await expect(zoomControl).toHaveValue('1.5');
         await expect
@@ -576,11 +611,21 @@ export async function runOwnerComparisonBrowserChecks({
         exact: true,
       });
       await openPreview.click();
-      await page
-        .getByRole('dialog')
-        .getByRole('group', { name: '照片操作' })
-        .getByRole('button', { name: '版本', exact: true })
-        .click();
+      await expect(dialog).toBeVisible();
+      // The prototype remembers the last detail tab; mobile hides the
+      // action rail while the restored versions drawer is already open.
+      const versionsTab = dialog
+        .getByRole('group', { name: '照片詳細分類' })
+        .getByRole('button', { name: '版本', exact: true });
+      if (
+        !(await versionsTab.isVisible()) ||
+        (await versionsTab.getAttribute('aria-pressed')) !== 'true'
+      ) {
+        await dialog
+          .getByRole('group', { name: '照片操作' })
+          .getByRole('button', { name: '版本', exact: true })
+          .click();
+      }
       const reopenedEntry = page.getByTestId('owner-version-comparison-entry');
       await expect(reopenedEntry).toBeVisible();
       await reopenedEntry.click();
@@ -619,10 +664,14 @@ export async function runOwnerComparisonBrowserChecks({
       await expect(canvas).toHaveCount(0);
       await expect(pair).toHaveCount(0);
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expect(page.getByRole('alert').first()).toBeVisible();
+      // Expiry of the owner session leaves the authenticated workspace
+      // entirely, not a dismissed error message on a still-open gallery.
+      await expect(
+        page.getByRole('heading', { name: '攝影工作台', level: 1 }),
+      ).toBeVisible();
       await expect(
         page.getByRole('heading', { name: '照片', level: 4 }),
-      ).toBeFocused();
+      ).toHaveCount(0);
       await expect(
         page.getByText('versioned-fixture.jpg', { exact: true }),
       ).toHaveCount(0);

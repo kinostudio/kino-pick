@@ -1,3 +1,4 @@
+import { openAnnotationDrawer } from './annotation-drawer-browser.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -258,7 +259,7 @@ async function waitForOptions(
   assert.fail(description + ' was not found after loading available pages');
 }
 
-async function openGuestPhoto(page, base, fixture) {
+async function openGuestPhoto(page, base, fixture, options) {
   const response = await page.goto(
     new URL('/guest/albums/' + encodeURIComponent(fixture.albumId), base).href,
     { waitUntil: 'domcontentloaded' },
@@ -275,7 +276,7 @@ async function openGuestPhoto(page, base, fixture) {
   const dialog = page.locator('[role="dialog"][aria-modal="true"]');
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveAccessibleName(fixture.filename);
-  await openAnnotationTools(dialog);
+  await openAnnotationTools(dialog, options);
 }
 
 async function openLightboxPanel(dialog, name) {
@@ -287,13 +288,11 @@ async function openLightboxPanel(dialog, name) {
   if ((await tab.getAttribute('aria-pressed')) !== 'true') await tab.click();
 }
 
-async function openAnnotationTools(dialog) {
+async function openAnnotationTools(dialog, options) {
   await openLightboxPanel(dialog, '留言');
   const feedback = dialog.locator('summary').filter({ hasText: '留言與註記' });
   await expect(feedback.locator('..')).toHaveAttribute('open', '');
-  const drawing = dialog.locator('summary').filter({ hasText: '圈選或手繪' });
-  if ((await drawing.locator('..').getAttribute('open')) === null)
-    await drawing.click();
+  await openAnnotationDrawer(dialog, options);
 }
 
 function activeCanvasFor(panel) {
@@ -870,6 +869,7 @@ async function openComparisonAfter(page, fixture, versionId, state) {
   await page.getByTestId('guest-compare-open').click();
   const comparison = page.getByTestId('guest-version-comparison');
   await expect(comparison).toBeVisible();
+  await page.getByRole('button', { name: /查看 V\d+ 的留言與註記/ }).click();
   const after = comparison.getByTestId('compare-after');
   const before = comparison.getByTestId('compare-before');
   const more = comparison.getByRole('button', {
@@ -1073,7 +1073,7 @@ export async function runGuestAnnotationsBrowserChecks({
       if (request.method() === 'GET')
         finishedReads.add(new URL(request.url()).pathname);
     });
-    await openGuestPhoto(page, base, fixture);
+    await openGuestPhoto(page, base, fixture, { requireTool: true });
     const dialog = page.getByRole('dialog');
     const thumbnailRail = dialog.getByRole('navigation', {
       name: '相簿照片縮圖列',
@@ -1303,6 +1303,8 @@ export async function runGuestAnnotationsBrowserChecks({
       'button[aria-current="true"]',
     );
     await selectedThumbnail.click();
+    // The modal's focus repair must not steal a normal pointer focus transfer.
+    await expect(selectedThumbnail).toBeFocused();
     await dialog.locator('.kino-photo-detail-header').hover();
     await expect(thumbnailRail).toBeVisible();
     const clickThenLeave = await inspectRail();
@@ -1341,7 +1343,7 @@ export async function runGuestAnnotationsBrowserChecks({
       .getByRole('button', { name: originalLabel, exact: true })
       .click({ position: { x: 20, y: 2 } });
     await expect(activeCanvasFor(currentPanel)).toHaveCount(0);
-    await openAnnotationTools(dialog);
+    await openAnnotationTools(dialog, { requireTool: true });
     await expect(activeCanvasFor(currentPanel)).toBeVisible();
     const currentPageRead = await waitForSharedRead(
       authorState,
@@ -1758,7 +1760,7 @@ export async function runGuestAnnotationsBrowserChecks({
       ),
     ).toHaveCount(0);
 
-    await page.getByTestId('compare-close').click();
+    await page.getByTestId('compare-mode-off').click();
     await openAnnotationTools(dialog);
     const resizedPanel = page.getByTestId('guest-annotations-panel');
     await expect(resizedPanel).toBeVisible();

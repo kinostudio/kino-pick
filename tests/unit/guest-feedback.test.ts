@@ -53,12 +53,14 @@ describe('Guest feedback input boundaries', () => {
 
   it('bounds batch reads and refuses duplicate or malformed targets', () => {
     expect(guestFeedbackPhotoIdsSchema.parse([photo])).toEqual([photo]);
-    for (const values of [
-      [],
-      [photo, photo],
-      ['invalid'],
-      Array.from({ length: 25 }, () => photo),
-    ])
+    const ids = Array.from(
+      { length: 81 },
+      (_, i) => '11111111-1111-4111-8111-' + String(i + 1).padStart(12, '0'),
+    );
+    expect(guestFeedbackPhotoIdsSchema.parse(ids.slice(0, 80))).toHaveLength(
+      80,
+    );
+    for (const values of [[], [photo, photo], ['invalid'], ids])
       expect(guestFeedbackPhotoIdsSchema.safeParse(values).success).toBe(false);
   });
 });

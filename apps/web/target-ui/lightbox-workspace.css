@@ -1,8 +1,6 @@
 /* Shared Owner/Guest lightbox. Keep controls scoped so gallery forms retain their theme. */
 .kino-photo-detail-overlay
-  .kino-photo-detail-dialog:not(.guest-photo-detail-dialog--comparison):not(
-    :has([data-owner-version-comparison-expanded])
-  ) {
+  .kino-photo-detail-dialog:not(.guest-photo-detail-dialog--comparison) {
   gap: 0;
   padding: 0;
   width: 100vw;
@@ -16,7 +14,7 @@
 .kino-photo-detail-overlay
   .kino-photo-detail-dialog:not(.kino-redesign-lightbox):not(
     .guest-photo-detail-dialog--comparison
-  ):not(:has([data-owner-version-comparison-expanded])) {
+  ) {
   --lightbox-rail: 64px;
   transition: grid-template-columns 180ms ease-out;
   grid-template-columns: var(--lightbox-rail) minmax(0, 1fr);
@@ -110,6 +108,7 @@
   color: inherit;
 }
 .kino-photo-detail-overlay .kino-photo-detail-pending {
+  flex: 0 0 auto;
   margin-block: 8px;
   padding: 8px 10px;
   border-color: #555555;
@@ -400,9 +399,7 @@
 }
 @media (hover: none), (max-width: 720px) {
   .kino-photo-detail-overlay
-    .kino-photo-detail-dialog:not(.guest-photo-detail-dialog--comparison):not(
-      :has([data-owner-version-comparison-expanded])
-    ) {
+    .kino-photo-detail-dialog:not(.guest-photo-detail-dialog--comparison) {
     --lightbox-rail: 52px;
   }
   .kino-photo-detail-overlay
@@ -419,9 +416,7 @@
   .kino-photo-detail-overlay
     .kino-photo-detail-dialog:not(.kino-redesign-lightbox):not(
       .guest-photo-detail-dialog--comparison
-    ):not(:has([data-owner-version-comparison-expanded])):has(
-      .kino-photo-detail-canvas-host > *
-    ) {
+    ):has(.kino-photo-detail-canvas-host > *) {
     grid-template-rows: auto minmax(0, 1fr) 44px auto;
     grid-template-areas:
       'header stage'
@@ -584,9 +579,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .kino-photo-detail-overlay
-    .kino-photo-detail-dialog:not(.guest-photo-detail-dialog--comparison):not(
-      :has([data-owner-version-comparison-expanded])
-    ) {
+    .kino-photo-detail-dialog:not(.guest-photo-detail-dialog--comparison) {
     transition: none;
   }
 }
@@ -1059,16 +1052,8 @@
     display: none;
   }
 
-  /* Keep the image and the controls in separate rows. An absolute drawer
-     over the photo intercepts touch drawing and hides part of the image. */
-  .kino-photo-detail-overlay
-    .kino-redesign-lightbox[data-lightbox-panel]:not(
-      [data-lightbox-panel='closed']
-    ):not(.guest-photo-detail-dialog--comparison) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 56px minmax(160px, 1fr) minmax(0, 52dvh);
-    grid-template-areas: 'header' 'stage' 'tools';
-  }
+  /* The responsive drawer tracks below include actions and thumbnails even
+     when collapsed. A shorter area template creates implicit columns. */
   .kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-detail-tools {
     position: static;
     width: 100%;
@@ -1352,13 +1337,6 @@
   }
   .kino-photo-detail-overlay .kino-redesign-lightbox .kino-photo-download {
     top: 52px;
-  }
-  .kino-photo-detail-overlay
-    .kino-redesign-lightbox[data-filmstrip-open='true'][data-lightbox-panel='closed']:not(
-      .guest-photo-detail-dialog--comparison
-    ) {
-    grid-template-rows: 56px minmax(0, 1fr) auto auto;
-    grid-template-areas: 'header' 'stage' 'thumbnails' 'actions';
   }
   .kino-photo-detail-overlay
     .kino-redesign-lightbox[data-filmstrip-open='true'][data-lightbox-panel='closed']
@@ -1827,25 +1805,19 @@
 .kino-owner-comparison-stage:empty {
   display: none;
 }
-.kino-owner-comparison-stage > [data-testid='owner-compare-canvas'] {
-  width: min(100%, 133.333cqh);
-  max-height: 100%;
-}
 .kino-photo-detail-stage:has(.kino-owner-comparison-stage:not(:empty))
   > .kino-photo-zoom {
   visibility: hidden;
 }
 .kino-redesign-lightbox:has(.kino-owner-comparison-stage:not(:empty))
-  .kino-photo-zoom-controls {
-  visibility: hidden;
+  .kino-photo-zoom-controls:not([data-comparison]) {
+  display: none;
 }
 
 /* Drawer geometry changes continuously; the same mounted panel is retained.
    Keep the image and tools in separate grid tracks, even during motion. */
 .kino-photo-detail-overlay
-  .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison):not(
-    :has([data-owner-version-comparison-expanded])
-  ) {
+  .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison) {
   --kino-tools-width: min(372px, 42vw);
   grid-template-columns: minmax(0, 1fr) var(--kino-tools-width);
   transition: grid-template-columns 280ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -1853,13 +1825,11 @@
 .kino-photo-detail-overlay
   .kino-redesign-lightbox[data-lightbox-panel='closed']:not(
     .guest-photo-detail-dialog--comparison
-  ):not(:has([data-owner-version-comparison-expanded])) {
+  ) {
   grid-template-columns: minmax(0, 1fr) 0px;
 }
 .kino-photo-detail-overlay
-  .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison):not(
-    :has([data-owner-version-comparison-expanded])
-  )
+  .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison)
   .kino-photo-detail-tools {
   width: var(--kino-tools-width);
   justify-self: start;
@@ -1869,18 +1839,14 @@
     display 280ms allow-discrete;
 }
 .kino-photo-detail-overlay
-  .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison):not(
-    :has([data-owner-version-comparison-expanded])
-  )
+  .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison)
   .kino-photo-detail-tools[hidden] {
   opacity: 0;
   pointer-events: none;
 }
 @starting-style {
   .kino-photo-detail-overlay
-    .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison):not(
-      :has([data-owner-version-comparison-expanded])
-    )
+    .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison)
     .kino-photo-detail-tools:not([hidden]) {
     opacity: 0;
   }
@@ -1890,7 +1856,7 @@
   .kino-photo-detail-overlay
     .kino-redesign-lightbox[data-lightbox-panel]:not(
       .guest-photo-detail-dialog--comparison
-    ):not(:has([data-owner-version-comparison-expanded])) {
+    ) {
     --kino-tools-height: min(52dvh, calc(100dvh - 216px));
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 56px minmax(0, 1fr) auto auto minmax(
@@ -1903,14 +1869,12 @@
   .kino-photo-detail-overlay
     .kino-redesign-lightbox[data-lightbox-panel='closed']:not(
       .guest-photo-detail-dialog--comparison
-    ):not(:has([data-owner-version-comparison-expanded])) {
+    ) {
     --kino-tools-height: 0px;
     grid-template-rows: 56px minmax(0, 1fr) auto auto minmax(0, 0px);
   }
   .kino-photo-detail-overlay
-    .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison):not(
-      :has([data-owner-version-comparison-expanded])
-    )
+    .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison)
     .kino-photo-detail-tools {
     width: 100%;
     min-height: 0;
@@ -1918,9 +1882,7 @@
     height: min(52dvh, calc(100dvh - 216px));
   }
   .kino-photo-detail-overlay
-    .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison):not(
-      :has([data-owner-version-comparison-expanded])
-    )
+    .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison)
     :is(.kino-lightbox-actions, .kino-photo-detail-thumbnails) {
     max-height: 164px;
     transition:
@@ -1932,9 +1894,7 @@
   .kino-photo-detail-overlay
     .kino-redesign-lightbox[data-lightbox-panel]:not(
       [data-lightbox-panel='closed']
-    ):not(.guest-photo-detail-dialog--comparison):not(
-      :has([data-owner-version-comparison-expanded])
-    )
+    ):not(.guest-photo-detail-dialog--comparison)
     :is(.kino-lightbox-actions, .kino-photo-detail-thumbnails) {
     max-height: 0;
     padding-block: 0;
@@ -1948,14 +1908,12 @@
   .kino-photo-detail-overlay
     .kino-redesign-lightbox[data-lightbox-panel]:not(
       .guest-photo-detail-dialog--comparison
-    ):not(:has([data-owner-version-comparison-expanded]))
+    )
     .kino-lightbox-actions {
     display: flex;
   }
   .kino-photo-detail-overlay
-    .kino-redesign-lightbox[data-lightbox-panel]:not(
-      .guest-photo-detail-dialog
-    ):not(:has([data-owner-version-comparison-expanded]))
+    .kino-redesign-lightbox[data-lightbox-panel]:not(.guest-photo-detail-dialog)
     .kino-lightbox-actions {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1963,7 +1921,7 @@
   .kino-photo-detail-overlay
     .kino-redesign-lightbox[data-filmstrip-open='true'][data-lightbox-panel]:not(
       .guest-photo-detail-dialog--comparison
-    ):not(:has([data-owner-version-comparison-expanded]))
+    )
     .kino-photo-detail-thumbnails {
     display: flex;
   }
@@ -1973,7 +1931,7 @@
   .kino-photo-detail-overlay
     .kino-redesign-lightbox[data-lightbox-panel]:not(
       .guest-photo-detail-dialog--comparison
-    ):not(:has([data-owner-version-comparison-expanded])) {
+    ) {
     --kino-tools-width: min(340px, 50vw);
     grid-template-columns: minmax(0, 1fr) var(--kino-tools-width);
     grid-template-rows: 56px minmax(0, 1fr) auto auto;
@@ -1982,27 +1940,25 @@
   .kino-photo-detail-overlay
     .kino-redesign-lightbox[data-lightbox-panel='closed']:not(
       .guest-photo-detail-dialog--comparison
-    ):not(:has([data-owner-version-comparison-expanded])),
+    ),
   .kino-photo-detail-overlay
     .kino-redesign-lightbox[data-filmstrip-open='true'][data-lightbox-panel='closed']:not(
       .guest-photo-detail-dialog--comparison
-    ):not(:has([data-owner-version-comparison-expanded])) {
+    ) {
     grid-template-columns: minmax(0, 1fr) 0px;
     grid-template-rows: 56px minmax(0, 1fr) auto auto;
     grid-template-areas: 'header tools' 'stage tools' 'thumbnails tools' 'actions tools';
   }
   .kino-photo-detail-overlay
     .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison):not(
-      :has([data-owner-version-comparison-expanded])
-    ):not(.guest-photo-detail-dialog)
+      .guest-photo-detail-dialog
+    )
     .kino-lightbox-actions {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .kino-photo-detail-overlay
-    .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison):not(
-      :has([data-owner-version-comparison-expanded])
-    )
+    .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison)
     .kino-photo-detail-tools {
     width: var(--kino-tools-width);
     align-self: stretch;
@@ -2010,7 +1966,7 @@
   .kino-photo-detail-overlay
     .kino-redesign-lightbox[data-filmstrip-open='true'][data-lightbox-panel]:not(
       .guest-photo-detail-dialog--comparison
-    ):not(:has([data-owner-version-comparison-expanded]))
+    )
     .kino-photo-detail-thumbnails {
     display: flex;
     max-height: 66px;
@@ -2022,9 +1978,7 @@
   .kino-photo-detail-overlay
     .kino-redesign-lightbox[data-filmstrip-open='true'][data-lightbox-panel]:not(
       [data-lightbox-panel='closed']
-    ):not(.guest-photo-detail-dialog--comparison):not(
-      :has([data-owner-version-comparison-expanded])
-    )
+    ):not(.guest-photo-detail-dialog--comparison)
     .kino-photo-detail-thumbnails {
     max-height: 0;
     padding-block: 0;
@@ -2036,18 +1990,194 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .kino-photo-detail-overlay
-    .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison):not(
-      :has([data-owner-version-comparison-expanded])
-    ),
+    .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison),
   .kino-photo-detail-overlay
-    .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison):not(
-      :has([data-owner-version-comparison-expanded])
-    )
+    .kino-redesign-lightbox:not(.guest-photo-detail-dialog--comparison)
     :is(
       .kino-photo-detail-tools,
       .kino-lightbox-actions,
       .kino-photo-detail-thumbnails
     ) {
     transition: none !important;
+  }
+}
+
+.kino-guest-comparison-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  background: #171818;
+  overflow: hidden;
+}
+.kino-guest-comparison-stage:empty {
+  display: none;
+}
+.kino-compare-frame {
+  touch-action: none;
+  position: relative;
+  width: min(100%, calc(100cqh * var(--compare-width)));
+  max-height: 100%;
+  aspect-ratio: var(--compare-width);
+  overflow: hidden;
+  isolation: isolate;
+}
+.kino-compare-frame[data-mode='side'] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.kino-compare-frame img,
+.kino-compare-reveal,
+.kino-compare-split {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.kino-compare-frame img {
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
+.kino-compare-cell {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+.kino-compare-split {
+  cursor: ew-resize;
+  touch-action: none;
+  overflow: hidden;
+}
+.kino-compare-badge {
+  position: absolute;
+  bottom: 12px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: #000000b3;
+  color: white;
+  font-size: 13px;
+  pointer-events: none;
+}
+.kino-compare-badge.left {
+  left: 12px;
+}
+.kino-compare-badge.right {
+  right: 12px;
+}
+.kino-compare-line {
+  position: absolute;
+  inset-block: 0;
+  left: var(--compare-split);
+  width: 2px;
+  transform: translateX(-50%);
+  background: white;
+  pointer-events: none;
+}
+.kino-compare-grip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 2px 12px #0008;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+}
+.kino-compare-grip i {
+  background: #262727;
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+}
+.kino-compare-keyrange {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+.kino-compare-keyrange:focus-visible + .kino-compare-line .kino-compare-grip {
+  outline: 3px solid #829fd9;
+  outline-offset: 2px;
+}
+.kino-photo-detail-overlay .kino-compare-frame .kino-compare-blink {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.kino-photo-detail-overlay .kino-compare-frame .kino-compare-opacity {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(300px, 60%);
+  accent-color: #fff;
+}
+.kino-comparison-extra {
+  margin-block: 8px;
+  color: inherit;
+  font-size: 13px;
+}
+.kino-comparison-extra summary {
+  cursor: pointer;
+  min-height: 32px;
+}
+.kino-guest-compare-panel select,
+.kino-owner-compare-panel select {
+  width: 100%;
+  border: 1px solid #444646;
+  border-radius: 8px;
+  background: #292b2b;
+  color: #fff;
+}
+
+.kino-compare-selects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.kino-compare-selects label {
+  min-width: 0;
+  font-size: 13px;
+}
+.kino-compare-selects select {
+  display: block;
+  margin-top: 4px;
+  padding: 6px 8px;
+  min-height: 40px;
+}
+@media (min-width: 861px) {
+  .kino-compare-frame {
+    width: min(calc(100% - 144px), calc(100cqh * var(--compare-width)));
+  }
+}
+
+.kino-photo-detail-overlay .kino-compare-frame .kino-compare-blink {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #000a;
+  color: #fff;
+  font-size: 13px;
+}
+
+@media (max-width: 860px) {
+  .kino-photo-detail-overlay .kino-compare-frame .kino-compare-blink {
+    top: auto;
+    bottom: 44px;
   }
 }

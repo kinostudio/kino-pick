@@ -14,13 +14,15 @@ import { preserveLightboxNavigationFocus } from './lightbox-navigation-focus';
 const minimumZoom = 50;
 const defaultZoom = 100;
 const zoomStep = 50;
-// Guard browser layout coordinate overflow only; normal zoom has no preset maximum.
-const safeLayoutExtent = 16_000_000;
+const maximumZoom = 500;
 
 export function photoZoomLevelAfterWheel(level: number, deltaY: number) {
   return Math.max(
     minimumZoom,
-    level + (deltaY < 0 ? zoomStep : deltaY > 0 ? -zoomStep : 0),
+    Math.min(
+      maximumZoom,
+      level + (deltaY < 0 ? zoomStep : deltaY > 0 ? -zoomStep : 0),
+    ),
   );
 }
 
@@ -41,6 +43,51 @@ export function photoZoomAnchoredOffset(
   );
 }
 
+export function PhotoZoomControls({
+  level,
+  onChange,
+  comparison = false,
+}: {
+  level: number;
+  onChange: (n: number) => void;
+  comparison?: boolean;
+}) {
+  return (
+    <div
+      className="kino-photo-zoom-controls"
+      data-comparison={comparison || undefined}
+      role="group"
+      aria-label="照片縮放"
+    >
+      <button
+        type="button"
+        aria-label="縮小照片"
+        title="縮小照片"
+        disabled={level <= minimumZoom}
+        onClick={() => onChange(level - zoomStep)}
+      >
+        −
+      </button>
+      <button
+        type="button"
+        aria-label="重設照片縮放"
+        title="重設照片縮放"
+        onClick={() => onChange(defaultZoom)}
+      >
+        {level}%
+      </button>
+      <button
+        type="button"
+        aria-label="放大照片"
+        title="放大照片"
+        disabled={level >= maximumZoom}
+        onClick={() => onChange(level + zoomStep)}
+      >
+        ＋
+      </button>
+    </div>
+  );
+}
 export function PhotoZoom({
   children,
   downloads,
@@ -140,16 +187,7 @@ export function PhotoZoom({
   const changeZoom = useCallback(
     (next: number, clientX?: number, clientY?: number) => {
       const scroll = scrollRef.current;
-      const extent = Math.max(
-        1,
-        scroll?.clientWidth ?? 0,
-        scroll?.clientHeight ?? 0,
-      );
-      const layoutLimit = Math.max(
-        defaultZoom,
-        Math.floor((safeLayoutExtent * 100) / extent / zoomStep) * zoomStep,
-      );
-      next = Math.min(layoutLimit, Math.max(minimumZoom, next));
+      next = Math.min(maximumZoom, Math.max(minimumZoom, next));
       if (next === levelRef.current) return;
       const image = imageRef.current;
       if (scroll && image) {
@@ -335,9 +373,7 @@ export function PhotoZoom({
             }
             if (event.target instanceof HTMLImageElement)
               changeZoom(
-                levelRef.current > defaultZoom
-                  ? defaultZoom
-                  : levelRef.current + zoomStep,
+                levelRef.current > defaultZoom ? defaultZoom : 300,
                 event.clientX,
                 event.clientY,
               );
@@ -349,37 +385,7 @@ export function PhotoZoom({
       {toolbarTarget ? (
         createPortal(
           <>
-            <div
-              className="kino-photo-zoom-controls"
-              role="group"
-              aria-label="照片縮放"
-            >
-              <button
-                type="button"
-                aria-label="縮小照片"
-                title="縮小照片"
-                disabled={level === minimumZoom}
-                onClick={() => changeZoom(levelRef.current - zoomStep)}
-              >
-                −
-              </button>
-              <button
-                type="button"
-                aria-label="重設照片縮放"
-                title="重設照片縮放"
-                onClick={() => changeZoom(defaultZoom)}
-              >
-                {level}%
-              </button>
-              <button
-                type="button"
-                aria-label="放大照片"
-                title="放大照片"
-                onClick={() => changeZoom(levelRef.current + zoomStep)}
-              >
-                ＋
-              </button>
-            </div>
+            <PhotoZoomControls level={level} onChange={changeZoom} />
             {mayDownload && (
               <div className="kino-photo-download">
                 <button
@@ -463,37 +469,7 @@ export function PhotoZoom({
               )}
             </div>
           )}
-          <div
-            className="kino-photo-zoom-controls"
-            role="group"
-            aria-label="照片縮放"
-          >
-            <button
-              type="button"
-              aria-label="縮小照片"
-              title="縮小照片"
-              disabled={level === minimumZoom}
-              onClick={() => changeZoom(levelRef.current - zoomStep)}
-            >
-              −
-            </button>
-            <button
-              type="button"
-              aria-label="重設照片縮放"
-              title="重設照片縮放"
-              onClick={() => changeZoom(defaultZoom)}
-            >
-              {level}%
-            </button>
-            <button
-              type="button"
-              aria-label="放大照片"
-              title="放大照片"
-              onClick={() => changeZoom(levelRef.current + zoomStep)}
-            >
-              ＋
-            </button>
-          </div>
+          <PhotoZoomControls level={level} onChange={changeZoom} />
         </>
       )}
     </div>

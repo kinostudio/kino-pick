@@ -15,8 +15,10 @@ import {
 } from './gallery-sort';
 
 import { LightboxFeedback } from './lightbox-feedback';
+import { guardLightboxFocus, restoreLostLightboxFocus } from './lightbox-focus';
 import { useMasonryGrid } from './masonry-grid';
 import { readGalleryView, type GalleryView } from './gallery-view';
+import { readGuestWithRecovery, waitUntilActive } from './guest-read-recovery';
 import { StudioIcon } from './studio-icons';
 import { PhotoZoom } from './photo-zoom';
 import {
@@ -38,7 +40,7 @@ import {
   matchesPhotoFilter,
   type PhotoFilter,
 } from './guest-photo-filters';
-import { GuestExpiry } from './guest-expiry';
+import { GuestExpiry, useGuestAlbumAccess } from './guest-expiry';
 import { ClientActivityTracker } from './client-activity';
 import { GuestAnnotationsPanel } from './guest-annotations';
 import {
@@ -66,7 +68,10 @@ import {
 } from './guest-downloads';
 import type { ZipQuality } from './zip-download';
 import { GuestDeliveryPanel } from './approved-deliveries';
-import { GuestVersionApprovalsPanel } from './version-approvals';
+import {
+  GuestVersionApprovalsPanel,
+  guestApprovalAccessScope,
+} from './version-approvals';
 import { LightboxPhotoFacts } from './capture-metadata';
 import { usePhotoFilmstripWindow } from './photo-filmstrip';
 import {
@@ -79,12 +84,13 @@ import {
   GuestRatingBadge,
   GuestFeedbackProvider,
   GuestFeedbackControls,
-  GuestFeedbackReadRetry,
+  GuestFeedbackReadStatus,
 } from './guest-feedback';
 
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useId,
   useMemo,
   useRef,
@@ -94,7 +100,7 @@ import { z } from 'zod';
 import { planSelectionBatch } from '../../../packages/domain/src/selection-bounds';
 import { Button } from '@kino-pic/ui';
 import {
-  galleryPageSchema,
+  guestWallPageSchema,
   type GalleryPhoto,
 } from '../../../packages/contracts/src/gallery';
 import {
@@ -109,7 +115,7 @@ type LoadState<T> =
   | { status: 'ready'; value: T }
   | { status: 'error'; statusCode: number; code: string };
 
-type GalleryPage = z.infer<typeof galleryPageSchema>;
+type GalleryPage = z.infer<typeof guestWallPageSchema>;
 function writeGuestPhotoUrl(photo: GalleryPhoto, push: boolean) {
   const link = currentContentLink();
   if (link && photo.linkId) {
@@ -272,6 +278,7 @@ export function GuestAlbumPage({ albumId }: { albumId: string }) {
 
 function GuestAlbumHeader({
   albumId,
+  expiry,
   roundNo = 1,
   roundStatus = 'open',
   loggingOut,
@@ -280,6 +287,7 @@ function GuestAlbumHeader({
   onLogout,
 }: {
   albumId: string;
+  expiry?: string | undefined;
   roundNo?: number;
   roundStatus?: string;
   loggingOut: boolean;
@@ -317,7 +325,7 @@ function GuestAlbumHeader({
                 '瀏覽相簿'
               )}
             </p>
-            <GuestExpiry albumId={albumId} />
+            <GuestExpiry expiry={expiry} />
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -339,9 +347,33 @@ function GuestAlbumHeader({
 }
 
 function GuestAlbumPageContent({ albumId }: { albumId: string }) {
+  const albumAccess = useGuestAlbumAccess(albumId);
   const [gallerySort, setGallerySort] = useState<GallerySort>('newest');
   const [photoFilter, setPhotoFilter] = useState<PhotoFilter>('all');
   const [openPanel, setOpenPanel] = useState<'download' | 'more' | null>(null);
+  const moreAnchorRef = useRef<HTMLDivElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (openPanel !== 'more') return;
+    function outside(e: PointerEvent) {
+      if (
+        e.target instanceof Node &&
+        !moreAnchorRef.current?.contains(e.target)
+      )
+        setOpenPanel(null);
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return;
+      setOpenPanel(null);
+      moreButtonRef.current?.focus();
+    }
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [openPanel]);
   const [visitedPanels, setVisitedPanels] = useState({
     download: false,
     more: false,
@@ -412,6 +444,9 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     [],
   );
   const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [comparisonStage, setComparisonStage] = useState<HTMLDivElement | null>(
+    null,
+  );
   const [comparisonStartMode, setComparisonStartMode] =
     useState<CompareMode>('slider');
   const [annotationPending, setAnnotationPending] = useState(false);
@@ -467,6 +502,32 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     useState<GuestMarkerAnnotations | null>(null);
   const [markerComments, setMarkerComments] =
     useState<GuestMarkerComments | null>(null);
+  const updateWallCommentCount = useCallback(
+    (id: string, versionId: string, count: number) => {
+      setPhotosState((state) => {
+        if (state.status !== 'ready') return state;
+        const needsUpdate = (photo: GalleryPhoto) =>
+          photo.id === id &&
+          photo.versionId === versionId &&
+          photo.visibleCommentCount !== undefined &&
+          photo.visibleCommentCount !== count;
+        if (!state.value.some((page) => page.photos.some(needsUpdate)))
+          return state;
+        return {
+          ...state,
+          value: state.value.map((page) => ({
+            ...page,
+            photos: page.photos.map((photo) =>
+              needsUpdate(photo)
+                ? { ...photo, visibleCommentCount: count }
+                : photo,
+            ),
+          })),
+        };
+      });
+    },
+    [],
+  );
   const [zoomToolbar, setZoomToolbar] = useState<HTMLElement | null>(null);
   const [versionPreview, setVersionPreview] = useState<{
     photoId: string;
@@ -492,7 +553,71 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
   }
   const [lightboxFilmstripOpen, toggleLightboxFilmstrip] =
     useLightboxFilmstrip();
+  const showGuestComments = Boolean(
+    annotationPending ||
+    (albumAccess?.permissions.can_view &&
+      (albumAccess.permissions.can_comment ||
+        albumAccess.permissions.can_annotate)),
+  );
+  const canCompareVersions = Boolean(
+    albumAccess?.permissions.can_view &&
+    albumAccess.permissions.can_compare_versions,
+  );
+  const approvalAccessScope = albumAccess?.permissions.can_view
+    ? guestApprovalAccessScope(albumAccess)
+    : '';
+  const approvalVisibilityScope =
+    approvalAccessScope && activePhoto
+      ? JSON.stringify([
+          approvalAccessScope,
+          activePhoto.id,
+          activePhoto.versionId,
+        ])
+      : '';
+  // Approval presence is a scoped observation, not a capability. Reset
+  // on render when the route, photo, head, or identity changes so a stale
+  // callback (including close/reopen of the same photo) cannot grant a tab.
+  const [approvalAvailability, setApprovalAvailability] = useState({
+    scope: approvalVisibilityScope,
+    available: false,
+  });
+  if (approvalAvailability.scope !== approvalVisibilityScope) {
+    setApprovalAvailability({
+      scope: approvalVisibilityScope,
+      available: false,
+    });
+  }
+  const onApprovalAvailabilityChange = useCallback(
+    (scope: string, available: boolean) => {
+      setApprovalAvailability((current) =>
+        current.scope === scope && current.available !== available
+          ? { scope, available }
+          : current,
+      );
+    },
+    [],
+  );
+  const showGuestVersions =
+    canCompareVersions ||
+    Boolean(
+      approvalVisibilityScope &&
+      approvalAvailability.scope === approvalVisibilityScope &&
+      approvalAvailability.available,
+    );
+  if (!canCompareVersions && comparisonOpen) setComparisonOpen(false);
+  if (lightboxPanel === 'versions' && !showGuestVersions) {
+    setLightboxPanel(null);
+    setVersionPreview(null);
+  }
+  function lightboxPanelAvailable(panel: 'info' | 'comments' | 'versions') {
+    return (
+      panel === 'info' ||
+      (panel === 'comments' ? showGuestComments : showGuestVersions)
+    );
+  }
   function isLightboxPanelBlocked(panel: 'info' | 'comments' | 'versions') {
+    if (!lightboxPanelAvailable(panel) || (annotationPending && comparisonOpen))
+      return true;
     // A recovered or corrupt annotation journal must be visible for recovery.
     // Allow only entering feedback, never closing it or switching away while pending.
     return (
@@ -503,6 +628,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
   function showLightboxPanel(panel: 'info' | 'comments' | 'versions') {
     if (isLightboxPanelBlocked(panel)) return;
     const next = lightboxPanel === panel ? null : panel;
+    if (next !== 'versions') setComparisonOpen(false);
     if (next !== 'versions' || lightboxPanel !== 'versions')
       setVersionPreview(null);
     setLightboxPanel(next);
@@ -547,11 +673,9 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
   const confirmDialogWasOpenRef = useRef(false);
   const logoutRequestIdRef = useRef<string | null>(null);
   const selectionRequestGenerationRef = useRef(0);
-  const receivedPages = useRef<GalleryPage[]>([]);
   const galleryRead = useRef<AbortController | null>(null);
   const onAnnotationsUnauthorized = useCallback(() => {
     galleryRead.current?.abort();
-    receivedPages.current = [];
     // A current Guest 401 invalidates the shared gallery identity, including
     // the Lightbox preview outside the annotations panel. Keep recovery storage.
     selectionRequestGenerationRef.current++;
@@ -651,35 +775,47 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     const { signal } = controller;
     galleryRead.current = controller;
     const read = async () => {
-      const pages = [...receivedPages.current];
-      let cursor = pages.at(-1)?.nextCursor ?? null;
-      const seen = new Set(
-        pages.map((page) => page.nextCursor).filter(Boolean),
-      );
+      const pages: GalleryPage[] = [];
+      let cursor: string | null = null;
+      const seen = new Set<string>();
+      let compactWall = true;
+      const fetchPage = async (token: string | null): Promise<GalleryPage> => {
+        const path = `/api/guest/albums/${albumId}/photos`;
+        const cursorQuery = token ? '?cursor=' + encodeURIComponent(token) : '';
+        if (compactWall) {
+          try {
+            return await requestJson(
+              path + cursorQuery + (token ? '&view=wall' : '?view=wall'),
+              guestWallPageSchema,
+              { signal },
+            );
+          } catch (error) {
+            // Rolling updates can briefly pair new JS with a 24-only Worker.
+            // Only downgrade the optional view; keep the same session and cursor.
+            if (!(
+              error instanceof ApiFailure &&
+              error.statusCode === 400 &&
+              error.code === 'INVALID_INPUT'
+            ))
+              throw error;
+            compactWall = false;
+          }
+        }
+        return requestJson(path + cursorQuery, guestWallPageSchema, { signal });
+      };
+      const readPage = (token: string | null) =>
+        readGuestWithRecovery(
+          () => fetchPage(token),
+          signal,
+          () => {
+            if (pages.length)
+              setPhotosState({ status: 'ready', value: [...pages] });
+            setGalleryPageError('RECONNECTING');
+          },
+        );
       try {
         do {
-          const path =
-            `/api/guest/albums/${albumId}/photos` +
-            (cursor ? '?cursor=' + encodeURIComponent(cursor) : '');
-          let page: GalleryPage;
-          try {
-            page = await requestJson(path, galleryPageSchema, { signal });
-          } catch (error) {
-            // Only retry transient reads, once, from this cursor. Auth failures
-            // and invalid data must not become a loop or expose previous rows.
-            if (
-              signal.aborted ||
-              !(
-                error instanceof TypeError ||
-                (error instanceof ApiFailure &&
-                  [502, 503, 504].includes(error.statusCode))
-              )
-            )
-              throw error;
-            await new Promise((resolve) => setTimeout(resolve, 350));
-            signal.throwIfAborted();
-            page = await requestJson(path, galleryPageSchema, { signal });
-          }
+          const page: GalleryPage = await readPage(cursor);
           signal.throwIfAborted();
           if (page.nextCursor && seen.has(page.nextCursor))
             throw new ApiFailure(409, 'CURSOR_REPEATED');
@@ -692,9 +828,37 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
           if (page.nextCursor) seen.add(page.nextCursor);
           cursor = page.nextCursor;
         } while (cursor);
-        receivedPages.current = pages;
         setGalleryPageError(null);
-        setPhotosState({ status: 'ready', value: pages });
+        setPhotosState({ status: 'ready', value: [...pages] });
+        // Only re-read pages with derivatives actually still in progress.
+        // Don't ask guests to reload, or repeatedly fetch a terminal job.
+        const pending = (page: GalleryPage) =>
+          page.photos.some((photo) =>
+            ['queued', 'running', 'retryable'].includes(photo.processing),
+          );
+        let delay = 5000;
+        while (pages.some(pending)) {
+          await waitUntilActive(delay, signal);
+          delay = Math.min(delay * 2, 60000);
+          for (let i = 0; i < pages.length; i++) {
+            const prior = pages[i]!;
+            if (!pending(prior)) continue;
+            const updated = await readPage(i ? pages[i - 1]!.nextCursor : null);
+            signal.throwIfAborted();
+            if (
+              updated.nextCursor !== prior.nextCursor ||
+              prior.photos.length !== updated.photos.length ||
+              updated.photos.some((p, j) => prior.photos[j]?.id !== p.id)
+            ) {
+              // A concurrent catalog edit invalidated the surrounding cursor chain.
+              setReadAttempt((n) => n + 1);
+              return;
+            }
+            pages[i] = updated;
+            setGalleryPageError(null);
+            setPhotosState({ status: 'ready', value: [...pages] });
+          }
+        }
       } catch (error) {
         if (signal.aborted) return;
         const fail =
@@ -704,7 +868,6 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
         if (fail.statusCode === 401 || fail.statusCode === 403) {
           onAnnotationsUnauthorized();
         } else if (pages.length) {
-          receivedPages.current = pages;
           setPhotosState({ status: 'ready', value: pages });
           setGalleryPageError(fail.code);
         } else {
@@ -1039,8 +1202,22 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     return () => window.removeEventListener('popstate', onHistoryChange);
   }, [activePhoto, photosState]);
 
+  const activeLightboxPhotoId = activePhoto?.id;
+  const lightboxOpen = activeLightboxPhotoId !== undefined;
+  useLayoutEffect(() => {
+    if (lightboxOpen && lightboxRef.current)
+      return guardLightboxFocus(
+        lightboxRef.current,
+        () => lightboxCloseRef.current,
+      );
+  }, [lightboxOpen]);
+  useLayoutEffect(() => {
+    if (activeLightboxPhotoId)
+      restoreLostLightboxFocus(lightboxRef.current, lightboxCloseRef.current);
+  }, [activeLightboxPhotoId]);
+
   // Keyboard navigation for Lightbox
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!activePhoto || photosState.status !== 'ready') return;
     const photos = sortGalleryPhotos(
       photosState.value.flatMap((page) => page.photos),
@@ -1050,31 +1227,6 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      if (e.key === 'Tab') {
-        const focusable = Array.from(
-          lightboxRef.current?.querySelectorAll<HTMLElement>(
-            'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex="0"]',
-          ) ?? [],
-        ).filter((element) => element.getClientRects().length > 0);
-        const first = focusable[0];
-        const last = focusable.at(-1);
-        if (
-          e.shiftKey &&
-          (document.activeElement === first ||
-            !lightboxRef.current?.contains(document.activeElement))
-        ) {
-          e.preventDefault();
-          last?.focus();
-        } else if (
-          !e.shiftKey &&
-          (document.activeElement === last ||
-            !lightboxRef.current?.contains(document.activeElement))
-        ) {
-          e.preventDefault();
-          first?.focus();
-        }
-        return;
-      }
       if (
         annotationPendingRef.current &&
         ['Escape', 'ArrowLeft', 'ArrowRight'].includes(e.key)
@@ -1095,8 +1247,6 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
           closeComparison();
           e.preventDefault();
         } else closeLightbox();
-      } else if (comparisonOpen) {
-        return;
       } else if (
         e.target instanceof HTMLElement &&
         (e.target.matches('input, select, textarea') ||
@@ -1124,10 +1274,16 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
         target.click();
       } else if (e.key === 'ArrowRight' && currentIndex < photos.length - 1) {
         const next = photos[currentIndex + 1];
-        if (next) setActivePhoto(next);
+        if (next) {
+          setComparisonOpen(false);
+          setActivePhoto(next);
+        }
       } else if (e.key === 'ArrowLeft' && currentIndex > 0) {
         const prev = photos[currentIndex - 1];
-        if (prev) setActivePhoto(prev);
+        if (prev) {
+          setComparisonOpen(false);
+          setActivePhoto(prev);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -1261,7 +1417,11 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
         className="guest-studio guest-state-page mx-auto max-w-4xl px-6 py-16 text-center"
         role="status"
       >
-        <span className="sr-only">正在準備相簿</span>
+        {galleryPageError === 'RECONNECTING' ? (
+          '相簿連線暫時中斷，恢復後會自動顯示。'
+        ) : (
+          <span className="sr-only">正在準備相簿</span>
+        )}
       </main>
     );
   }
@@ -1271,6 +1431,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
       return (
         <div className="guest-studio guest-gallery-page guest-download-only min-h-screen bg-stone-50 text-stone-900">
           <GuestAlbumHeader
+            expiry={albumAccess?.inviteExpiresAt}
             albumId={albumId}
             loggingOut={loggingOut}
             downloadOnly
@@ -1324,10 +1485,37 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
   }
 
   const navigatePreview = (photo: GalleryPhoto | undefined) => {
-    if (!photo || annotationPendingRef.current || comparisonOpen) return;
+    if (!photo || annotationPendingRef.current) return;
+    setComparisonOpen(false);
     setActivePhoto(photo);
   };
 
+  // Album-wide photographer notes remain read-only in browse-only links;
+  // never add them to an invitation's private conversation.
+  const photographerFeedback = (active: boolean) =>
+    activePhoto && (
+      <details className="kino-client-feedback-history">
+        <summary>
+          <StudioIcon name="comment" width={20} height={20} />
+          <span>攝影師意見</span>
+        </summary>
+        <AlbumOwnerFeedback
+          hideEmpty
+          key={`owner-feedback:${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
+          role="guest"
+          kind="all"
+          albumId={albumId}
+          photoId={activePhoto.id}
+          versionId={activePhoto.versionId}
+          filename={activePhoto.filename}
+          previewUrl={activePhoto.previewUrl}
+          canvasContainer={active ? annotationCanvasHost : null}
+          onCanvasPortalActiveChange={setOwnerFeedbackCanvasActive}
+          canvasSuppressed={annotationCanvasPortalActive}
+          onUnauthorized={onAnnotationsUnauthorized}
+        />
+      </details>
+    );
   const canSelect = selectionState.status === 'ready';
   const selectionBusy =
     selectionRefreshing || batchMutating || mutatingPhotoId !== null;
@@ -1359,7 +1547,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
               albumId={albumId}
               title={canSelect ? 'Kino Pick 線上挑片' : 'Kino Pick 相簿'}
               fallbackSrc={
-                photos.find((photo) => photo.previewUrl)?.previewUrl ?? null
+                photos.find((photo) => photo.thumbnailUrl)?.thumbnailUrl ?? null
               }
               actions={
                 <>
@@ -1378,16 +1566,119 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                   >
                     <StudioIcon name="download" width={20} height={20} />
                   </button>
-                  <button
-                    type="button"
-                    className="guest-hero-button"
-                    aria-label="更多功能"
-                    title="更多功能"
-                    aria-expanded={openPanel === 'more'}
-                    onClick={() => togglePanel('more')}
-                  >
-                    <StudioIcon name="more" width={22} height={22} />
-                  </button>
+                  <div className="guest-more-anchor" ref={moreAnchorRef}>
+                    <button
+                      type="button"
+                      className="guest-hero-button"
+                      ref={moreButtonRef}
+                      aria-label="更多功能"
+                      title="更多功能"
+                      aria-expanded={openPanel === 'more'}
+                      aria-controls={
+                        openPanel === 'more'
+                          ? 'guest-album-more-menu'
+                          : undefined
+                      }
+                      onClick={() => togglePanel('more')}
+                    >
+                      <StudioIcon name="more" width={22} height={22} />
+                    </button>
+                    {visitedPanels.more && (
+                      <div
+                        className="guest-more-menu"
+                        hidden={openPanel !== 'more'}
+                        id="guest-album-more-menu"
+                        aria-label="更多功能選項"
+                        role="region"
+                      >
+                        {downloadQualities.length > 0 && photos.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (downloadSelectionMode)
+                                cancelDownloadSelection();
+                              else setDownloadSelectionMode(true);
+                              setOpenPanel(null);
+                            }}
+                          >
+                            {downloadSelectionMode ? '結束多選' : '多選照片'}
+                          </button>
+                        )}
+                        <GuestHistoryLink albumId={albumId} />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={loggingOut}
+                          onClick={() => void handleLogout()}
+                          aria-label="登出相簿"
+                        >
+                          {loggingOut ? '登出中…' : '登出相簿'}
+                        </Button>
+                        {(canSelect ||
+                          albumAccess?.permissions.can_comment ||
+                          albumAccess?.permissions.can_tag) && (
+                          <details className="guest-more-extra">
+                            <summary>更多挑片工具</summary>
+                            {canSelect && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={
+                                  photoFilter !== 'all' ||
+                                  Boolean(nextCursor) ||
+                                  roundStatus === 'submitted' ||
+                                  selectionBusy ||
+                                  photos.length === 0 ||
+                                  planSelectionBatch(
+                                    photos,
+                                    selectedMap,
+                                    selectedCount,
+                                    selectionPolicy?.maximum ?? null,
+                                  ).length === 0
+                                }
+                                onClick={() => void selectDisplayedPage(photos)}
+                              >
+                                {photos.length > 0 &&
+                                photos.every(
+                                  (photo) =>
+                                    selectedMap.get(photo.id) ===
+                                    photo.versionId,
+                                )
+                                  ? '已全數選取'
+                                  : '選取全部照片'}
+                              </Button>
+                            )}
+                            {canSelect && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={selectionRefreshing || selectionBusy}
+                                onClick={() => void refreshSelection(true)}
+                                aria-label="重新整理挑片狀態與政策"
+                              >
+                                {selectionRefreshing
+                                  ? '重新整理中…'
+                                  : '重新整理挑片狀態'}
+                              </Button>
+                            )}
+                            {visitedPanels.more && (
+                              <div className="guest-album-utilities">
+                                <GuestBatchCommentComposer
+                                  albumId={albumId}
+                                  photos={photos}
+                                  onUnauthorized={onAnnotationsUnauthorized}
+                                />
+                                <GuestBatchTagControls
+                                  photos={photos}
+                                  selectedPhotoIds={[...selectedMap.keys()]}
+                                />
+                              </div>
+                            )}
+                          </details>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </>
               }
               meta={
@@ -1399,7 +1690,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                       {roundStatus === 'submitted' && '・已送出凍結'}
                     </span>
                   )}
-                  <GuestExpiry albumId={albumId} />
+                  <GuestExpiry expiry={albumAccess?.inviteExpiresAt} />
                 </>
               }
             />
@@ -1483,7 +1774,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                   )}
                 </GuestFavoriteIds>
                 <div className="flex flex-wrap items-center gap-2">
-                  <GuestFeedbackReadRetry />
+                  <GuestFeedbackReadStatus />
                   <GallerySortSelect
                     value={gallerySort}
                     onChange={setGallerySort}
@@ -1527,16 +1818,9 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
 
               {galleryPageError && (
                 <p role="status" className="mb-4 text-sm text-stone-600">
-                  <button
-                    type="button"
-                    className="underline"
-                    onClick={() => {
-                      setGalleryPageError(null);
-                      setReadAttempt((n) => n + 1);
-                    }}
-                  >
-                    繼續讀取其餘照片
-                  </button>
+                  {galleryPageError === 'RECONNECTING'
+                    ? '連線不穩，已顯示可用照片。'
+                    : '部分照片資料無法讀取，請聯絡攝影師。'}
                 </p>
               )}
 
@@ -1565,77 +1849,6 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                       onViewAccessLost={onAnnotationsUnauthorized}
                     />
                     <GuestDeliveryPanel albumId={albumId} />
-                  </div>
-                )}
-              </div>
-              <div
-                className="guest-panel"
-                aria-label="更多功能選項"
-                role="region"
-                hidden={openPanel !== 'more'}
-              >
-                <div className="guest-panel-actions">
-                  {visitedPanels.more && <GuestHistoryLink albumId={albumId} />}
-                  {canSelect && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={
-                        photoFilter !== 'all' ||
-                        Boolean(nextCursor) ||
-                        roundStatus === 'submitted' ||
-                        selectionBusy ||
-                        photos.length === 0 ||
-                        planSelectionBatch(
-                          photos,
-                          selectedMap,
-                          selectedCount,
-                          selectionPolicy?.maximum ?? null,
-                        ).length === 0
-                      }
-                      onClick={() => void selectDisplayedPage(photos)}
-                    >
-                      {photos.length > 0 &&
-                      photos.every(
-                        (photo) =>
-                          selectedMap.get(photo.id) === photo.versionId,
-                      )
-                        ? '已全數選取'
-                        : '選取全部照片'}
-                    </Button>
-                  )}
-                  {canSelect && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={selectionRefreshing || selectionBusy}
-                      onClick={() => void refreshSelection(true)}
-                      aria-label="重新整理挑片狀態與政策"
-                    >
-                      {selectionRefreshing ? '重新整理中…' : '重新整理挑片狀態'}
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={loggingOut}
-                    onClick={() => void handleLogout()}
-                    aria-label="離開相簿"
-                  >
-                    {loggingOut ? '登出中…' : '登出'}
-                  </Button>
-                </div>
-                {visitedPanels.more && (
-                  <div className="guest-album-utilities">
-                    <GuestBatchCommentComposer
-                      albumId={albumId}
-                      photos={photos}
-                      onUnauthorized={onAnnotationsUnauthorized}
-                    />
-                    <GuestBatchTagControls
-                      photos={photos}
-                      selectedPhotoIds={[...selectedMap.keys()]}
-                    />
                   </div>
                 )}
               </div>
@@ -1732,9 +1945,13 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                                   />
                                 ) : (
                                   <div className="flex h-full w-full items-center justify-center text-xs text-stone-400">
-                                    {photo.processing === 'succeeded'
-                                      ? '預覽載入中…'
-                                      : '處理中'}
+                                    {[
+                                      'queued',
+                                      'running',
+                                      'retryable',
+                                    ].includes(photo.processing)
+                                      ? '照片處理中'
+                                      : '尚無可顯示的預覽'}
                                   </div>
                                 )}
                               </button>
@@ -1754,6 +1971,17 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                                 )}
                                 {photo.photographerRecommended && (
                                   <span>攝影師推薦</span>
+                                )}
+                                {(photo.visibleCommentCount ?? 0) > 0 && (
+                                  <span>
+                                    <StudioIcon
+                                      name="comment"
+                                      width={14}
+                                      height={14}
+                                    />
+                                    {photo.visibleCommentCount}
+                                    <span className="sr-only"> 則留言</span>
+                                  </span>
                                 )}
                                 {galleryView === 'masonry' && (
                                   <GuestRatingBadge photo={photo} />
@@ -1976,11 +2204,9 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                   data-filmstrip-open={lightboxFilmstripOpen}
                   aria-labelledby={lightboxTitleId}
                   className={
-                    comparisonOpen
-                      ? 'kino-photo-detail-dialog kino-redesign-lightbox guest-photo-detail-dialog guest-photo-detail-dialog--comparison'
-                      : photoToolsOpen
-                        ? 'kino-photo-detail-dialog kino-redesign-lightbox guest-photo-detail-dialog'
-                        : 'kino-photo-detail-dialog kino-redesign-lightbox guest-photo-detail-dialog kino-photo-detail-dialog--tools-collapsed'
+                    photoToolsOpen
+                      ? 'kino-photo-detail-dialog kino-redesign-lightbox guest-photo-detail-dialog'
+                      : 'kino-photo-detail-dialog kino-redesign-lightbox guest-photo-detail-dialog kino-photo-detail-dialog--tools-collapsed'
                   }
                   tabIndex={-1}
                 >
@@ -2033,201 +2259,191 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                     </div>
                   </div>
 
-                  {comparisonOpen ? (
-                    <div className="guest-photo-comparison-stage">
-                      <GuestVersionComparison
-                        key={`${albumId}:${activePhoto.id}`}
-                        albumId={albumId}
-                        photoId={activePhoto.id}
-                        filename={activePhoto.filename}
-                        initialMode={comparisonStartMode}
-                        onPendingChange={onAnnotationPendingChange}
-                        onUnauthorized={onAnnotationsUnauthorized}
-                        onClose={() => {
-                          if (annotationPendingRef.current) return;
-                          closeComparison();
-                        }}
+                  <div className="guest-photo-pane">
+                    <div className="kino-photo-detail-stage guest-photo-stage">
+                      {!comparisonOpen && historicalPreview && (
+                        <p role="status" className="kino-version-preview-label">
+                          正在查看第 {historicalPreview.versionNo} 版
+                        </p>
+                      )}
+                      {!comparisonOpen &&
+                        !annotationCanvasPortalActive &&
+                        !ownerFeedbackCanvasActive &&
+                        (historicalPreview?.url || activePhoto.previewUrl ? (
+                          <PhotoZoom
+                            photoKey={`${activePhoto.id}:${historicalPreview?.versionId ?? activePhoto.versionId}`}
+                            toolbarTarget={zoomToolbar}
+                            downloads={
+                              historicalPreview
+                                ? {}
+                                : {
+                                    preview: downloadQualities.includes(
+                                      'preview',
+                                    )
+                                      ? downloadHref(
+                                          activePhoto.id,
+                                          activePhoto.versionId,
+                                          'preview',
+                                        )
+                                      : undefined,
+                                    original: downloadQualities.includes(
+                                      'original',
+                                    )
+                                      ? downloadHref(
+                                          activePhoto.id,
+                                          activePhoto.versionId,
+                                          'original',
+                                        )
+                                      : undefined,
+                                  }
+                            }
+                          >
+                            <TrackedPhotoImage
+                              photoId={activePhoto.id}
+                              versionId={
+                                historicalPreview?.versionId ??
+                                activePhoto.versionId
+                              }
+                              src={
+                                historicalPreview?.url ??
+                                activePhoto.previewUrl ??
+                                undefined
+                              }
+                              alt={
+                                historicalPreview
+                                  ? `${activePhoto.filename}，第 ${historicalPreview.versionNo} 版`
+                                  : activePhoto.filename
+                              }
+                              fetchPriority="high"
+                              decoding="async"
+                              className="kino-photo-detail-image guest-photo-detail-image"
+                            />
+                            {!historicalPreview && (
+                              <LightboxCommentMarkers
+                                markers={linkedGuestCommentMarkers(
+                                  markerAnnotations,
+                                  markerComments,
+                                  activePhoto.id,
+                                  activePhoto.versionId,
+                                )}
+                                onActivate={(commentId) => {
+                                  setLightboxPanel('comments');
+                                  requestAnimationFrame(() =>
+                                    requestAnimationFrame(() => {
+                                      const item =
+                                        lightboxRef.current?.querySelector<HTMLElement>(
+                                          `[data-testid="comment-item-${commentId}"]`,
+                                        );
+                                      item?.scrollIntoView({
+                                        block: 'center',
+                                      });
+                                      item?.focus({ preventScroll: true });
+                                    }),
+                                  );
+                                }}
+                              />
+                            )}
+                          </PhotoZoom>
+                        ) : (
+                          <p role="status" className="kino-photo-detail-error">
+                            大圖預覽處理中…
+                          </p>
+                        ))}
+                      <div
+                        ref={setComparisonStage}
+                        className="kino-guest-comparison-stage"
+                      />
+                      <div
+                        ref={setAnnotationCanvasHostRef}
+                        className="kino-photo-detail-canvas-host"
                       />
                     </div>
-                  ) : (
-                    <div className="guest-photo-pane">
-                      <div className="kino-photo-detail-stage guest-photo-stage">
-                        {historicalPreview && (
-                          <p
-                            role="status"
-                            className="kino-version-preview-label"
-                          >
-                            正在查看第 {historicalPreview.versionNo} 版
+                    <aside
+                      id={photoToolsId}
+                      hidden={!photoToolsOpen}
+                      inert={!photoToolsOpen}
+                      className="kino-photo-detail-tools guest-photo-tools"
+                    >
+                      <div className="kino-lightbox-panel-header">
+                        <PrototypeSegment
+                          className="kino-lightbox-panel-tabs"
+                          label="照片詳細分類"
+                          value={lightboxPanel ?? 'closed'}
+                        >
+                          {(['info', 'comments', 'versions'] as const)
+                            .filter(lightboxPanelAvailable)
+                            .map((panel) => (
+                              <button
+                                key={panel}
+                                type="button"
+                                disabled={isLightboxPanelBlocked(panel)}
+                                aria-pressed={lightboxPanel === panel}
+                                onClick={() => {
+                                  if (lightboxPanel !== panel)
+                                    showLightboxPanel(panel);
+                                }}
+                              >
+                                {panel === 'info'
+                                  ? '資訊'
+                                  : panel === 'comments'
+                                    ? '留言'
+                                    : '版本'}
+                              </button>
+                            ))}
+                        </PrototypeSegment>
+                        <button
+                          type="button"
+                          className="kino-lightbox-panel-close"
+                          aria-label="收起詳細"
+                          onClick={() => {
+                            setComparisonOpen(false);
+                            setLightboxPanel(null);
+                          }}
+                          disabled={annotationPending}
+                        >
+                          <StudioIcon name="close" width={20} height={20} />
+                        </button>
+                      </div>
+                      {activePhoto.photographerRecommended &&
+                        lightboxPanel === 'info' && (
+                          <p className="guest-photographer-badge">
+                            <StudioIcon
+                              name="star"
+                              width={20}
+                              height={20}
+                              fill="currentColor"
+                            />{' '}
+                            攝影師推薦
                           </p>
                         )}
-                        {!annotationCanvasPortalActive &&
-                          !ownerFeedbackCanvasActive &&
-                          (historicalPreview?.url || activePhoto.previewUrl ? (
-                            <PhotoZoom
-                              photoKey={`${activePhoto.id}:${historicalPreview?.versionId ?? activePhoto.versionId}`}
-                              toolbarTarget={zoomToolbar}
-                              downloads={
-                                historicalPreview
-                                  ? {}
-                                  : {
-                                      preview: downloadQualities.includes(
-                                        'preview',
-                                      )
-                                        ? downloadHref(
-                                            activePhoto.id,
-                                            activePhoto.versionId,
-                                            'preview',
-                                          )
-                                        : undefined,
-                                      original: downloadQualities.includes(
-                                        'original',
-                                      )
-                                        ? downloadHref(
-                                            activePhoto.id,
-                                            activePhoto.versionId,
-                                            'original',
-                                          )
-                                        : undefined,
-                                    }
-                              }
-                            >
-                              <TrackedPhotoImage
-                                photoId={activePhoto.id}
-                                versionId={
-                                  historicalPreview?.versionId ??
-                                  activePhoto.versionId
-                                }
-                                src={
-                                  historicalPreview?.url ??
-                                  activePhoto.previewUrl ??
-                                  undefined
-                                }
-                                alt={
-                                  historicalPreview
-                                    ? `${activePhoto.filename}，第 ${historicalPreview.versionNo} 版`
-                                    : activePhoto.filename
-                                }
-                                fetchPriority="high"
-                                decoding="async"
-                                className="kino-photo-detail-image guest-photo-detail-image"
-                              />
-                              {!historicalPreview && (
-                                <LightboxCommentMarkers
-                                  markers={linkedGuestCommentMarkers(
-                                    markerAnnotations,
-                                    markerComments,
-                                    activePhoto.id,
-                                    activePhoto.versionId,
-                                  )}
-                                  onActivate={(commentId) => {
-                                    setLightboxPanel('comments');
-                                    requestAnimationFrame(() =>
-                                      requestAnimationFrame(() => {
-                                        const item =
-                                          lightboxRef.current?.querySelector<HTMLElement>(
-                                            `[data-testid="comment-item-${commentId}"]`,
-                                          );
-                                        item?.scrollIntoView({
-                                          block: 'center',
-                                        });
-                                        item?.focus({ preventScroll: true });
-                                      }),
-                                    );
-                                  }}
-                                />
-                              )}
-                            </PhotoZoom>
-                          ) : (
-                            <p
-                              role="status"
-                              className="kino-photo-detail-error"
-                            >
-                              大圖預覽處理中…
-                            </p>
-                          ))}
-                        <div
-                          ref={setAnnotationCanvasHostRef}
-                          className="kino-photo-detail-canvas-host"
+                      {lightboxPanel === 'info' && (
+                        <LightboxPhotoFacts
+                          key={`${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
+                          filename={activePhoto.filename}
+                          width={activePhoto.width}
+                          height={activePhoto.height}
+                          url={`/api/guest/photos/${encodeURIComponent(activePhoto.id)}/versions/${encodeURIComponent(activePhoto.versionId)}/capture-metadata`}
                         />
-                      </div>
-                      <aside
-                        id={photoToolsId}
-                        hidden={!photoToolsOpen}
-                        inert={!photoToolsOpen}
-                        className="kino-photo-detail-tools guest-photo-tools"
+                      )}
+                      <details
+                        data-lightbox-panel="info"
+                        className="kino-lightbox-tool kino-info-disclosure"
+                        open
                       >
-                        <div className="kino-lightbox-panel-header">
-                          <PrototypeSegment
-                            className="kino-lightbox-panel-tabs"
-                            label="照片詳細分類"
-                            value={lightboxPanel ?? 'closed'}
-                          >
-                            {(['info', 'comments', 'versions'] as const).map(
-                              (panel) => (
-                                <button
-                                  key={panel}
-                                  type="button"
-                                  disabled={isLightboxPanelBlocked(panel)}
-                                  aria-pressed={lightboxPanel === panel}
-                                  onClick={() => {
-                                    if (lightboxPanel !== panel)
-                                      showLightboxPanel(panel);
-                                  }}
-                                >
-                                  {panel === 'info'
-                                    ? '資訊'
-                                    : panel === 'comments'
-                                      ? '留言'
-                                      : '版本'}
-                                </button>
-                              ),
-                            )}
-                          </PrototypeSegment>
-                          <button
-                            type="button"
-                            className="kino-lightbox-panel-close"
-                            aria-label="收起詳細"
-                            onClick={() => setLightboxPanel(null)}
-                            disabled={annotationPending}
-                          >
-                            <StudioIcon name="close" width={20} height={20} />
-                          </button>
-                        </div>
-                        {activePhoto.photographerRecommended &&
-                          lightboxPanel === 'info' && (
-                            <p className="guest-photographer-badge">
-                              <StudioIcon
-                                name="star"
-                                width={20}
-                                height={20}
-                                fill="currentColor"
-                              />{' '}
-                              攝影師推薦
-                            </p>
-                          )}
-                        {lightboxPanel === 'info' && (
-                          <LightboxPhotoFacts
-                            key={`${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
-                            filename={activePhoto.filename}
-                            width={activePhoto.width}
-                            height={activePhoto.height}
-                            url={`/api/guest/photos/${encodeURIComponent(activePhoto.id)}/versions/${encodeURIComponent(activePhoto.versionId)}/capture-metadata`}
-                          />
-                        )}
-                        <details
-                          data-lightbox-panel="info"
-                          className="kino-lightbox-tool kino-info-disclosure"
-                          open
-                        >
-                          <summary>
-                            <span>我的標籤</span>
-                          </summary>
-                          <GuestTagControls
-                            photoId={activePhoto.id}
-                            versionId={activePhoto.versionId}
-                            compact
-                          />
-                        </details>
+                        <summary>
+                          <span>我的標籤</span>
+                        </summary>
+                        <GuestTagControls
+                          photoId={activePhoto.id}
+                          versionId={activePhoto.versionId}
+                          compact
+                        />
+                      </details>
+                      {!showGuestComments &&
+                        albumAccess?.permissions.can_view &&
+                        lightboxPanel === 'info' &&
+                        photographerFeedback(true)}
+                      {!comparisonOpen && showGuestComments && (
                         <LightboxFeedback
                           key={activePhoto.id + ':' + activePhoto.versionId}
                           drawing={(drawingActive) => (
@@ -2270,45 +2486,41 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                                 filename={activePhoto.filename}
                                 onUnauthorized={onAnnotationsUnauthorized}
                                 onMarkerSnapshot={setMarkerComments}
+                                extraHistory={photographerFeedback(
+                                  feedbackActive,
+                                )}
+                                onVisibleCommentCount={updateWallCommentCount}
                               />
-                              <details className="kino-client-feedback-history">
-                                <summary>
-                                  <StudioIcon
-                                    name="comment"
-                                    width={20}
-                                    height={20}
-                                  />
-                                  <span>攝影師意見</span>
-                                </summary>
-                                <AlbumOwnerFeedback
-                                  key={`owner-feedback:${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
-                                  role="guest"
-                                  kind="all"
-                                  albumId={albumId}
-                                  photoId={activePhoto.id}
-                                  versionId={activePhoto.versionId}
-                                  filename={activePhoto.filename}
-                                  previewUrl={activePhoto.previewUrl}
-                                  canvasContainer={
-                                    feedbackActive ? annotationCanvasHost : null
-                                  }
-                                  onCanvasPortalActiveChange={
-                                    setOwnerFeedbackCanvasActive
-                                  }
-                                  canvasSuppressed={
-                                    annotationCanvasPortalActive
-                                  }
-                                  onUnauthorized={onAnnotationsUnauthorized}
-                                />
-                              </details>
+                              {!albumAccess?.permissions.can_comment &&
+                                photographerFeedback(feedbackActive)}
                             </>
                           )}
                         </LightboxFeedback>
-                        <section
-                          data-lightbox-panel="versions"
-                          className="kino-info-section"
-                        >
-                          {!annotationPending && (
+                      )}
+                      <section
+                        data-lightbox-panel="versions"
+                        className="kino-info-section"
+                      >
+                        {canCompareVersions && comparisonOpen && (
+                          <GuestVersionComparison
+                            key={`${albumId}:${activePhoto.id}`}
+                            albumId={albumId}
+                            photoId={activePhoto.id}
+                            filename={activePhoto.filename}
+                            initialMode={comparisonStartMode}
+                            canvasTarget={comparisonStage}
+                            toolbar={zoomToolbar}
+                            onPendingChange={onAnnotationPendingChange}
+                            onUnauthorized={onAnnotationsUnauthorized}
+                            onClose={() => {
+                              if (annotationPendingRef.current) return;
+                              closeComparison();
+                            }}
+                          />
+                        )}
+                        {canCompareVersions &&
+                          !annotationPending &&
+                          !comparisonOpen && (
                             <GuestVersionComparisonButton
                               key={`${albumId}:${activePhoto.id}`}
                               albumId={albumId}
@@ -2317,6 +2529,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                               buttonRef={comparisonButtonRef}
                               onOpen={(mode) => {
                                 if (!annotationPendingRef.current) {
+                                  setLightboxPanel('versions');
                                   setComparisonStartMode(mode);
                                   setComparisonOpen(true);
                                 }
@@ -2326,211 +2539,198 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                               }}
                             />
                           )}
-                          {lightboxPanel === 'versions' && (
-                            <GuestVersionCards
-                              key={`${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
-                              albumId={albumId}
-                              photoId={activePhoto.id}
-                              onPreviewVersion={(version) =>
-                                setVersionPreview({
-                                  photoId: activePhoto.id,
-                                  headVersionId: activePhoto.versionId,
-                                  versionId: version.versionId,
-                                  versionNo: version.versionNo,
-                                  url: version.previewUrl,
-                                })
-                              }
-                            />
-                          )}
+                        {canCompareVersions && lightboxPanel === 'versions' && (
+                          <GuestVersionCards
+                            key={`${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
+                            albumId={albumId}
+                            photoId={activePhoto.id}
+                            onPreviewVersion={(version) => {
+                              setComparisonOpen(false);
+                              setVersionPreview({
+                                photoId: activePhoto.id,
+                                headVersionId: activePhoto.versionId,
+                                versionId: version.versionId,
+                                versionNo: version.versionNo,
+                                url: version.previewUrl,
+                              });
+                            }}
+                          />
+                        )}
+                        {approvalVisibilityScope && (
                           <GuestVersionApprovalsPanel
-                            key={
-                              'version-approvals:' +
-                              albumId +
-                              ':' +
-                              activePhoto.id +
-                              ':' +
-                              activePhoto.versionId
-                            }
+                            key={approvalVisibilityScope}
                             albumId={albumId}
                             photoId={activePhoto.id}
                             filename={activePhoto.filename}
+                            accessScope={approvalAccessScope}
+                            visibilityScope={approvalVisibilityScope}
+                            onAvailabilityChange={onApprovalAvailabilityChange}
                           />
-                        </section>
-                      </aside>
+                        )}
+                      </section>
+                    </aside>
+                  </div>
+                  <div
+                    className="kino-lightbox-actions"
+                    role="group"
+                    aria-label="照片操作"
+                  >
+                    <div className="kino-guest-feedback-row">
+                      <GuestFeedbackControls photo={activePhoto} compact />
                     </div>
-                  )}
-                  {!comparisonOpen && (
-                    <>
-                      <div
-                        className="kino-lightbox-actions"
-                        role="group"
-                        aria-label="照片操作"
-                      >
-                        <div className="kino-guest-feedback-row">
-                          <GuestFeedbackControls photo={activePhoto} compact />
-                        </div>
-                        <div className="kino-guest-action-row">
-                          {canSelect && (
-                            <label
-                              className="guest-photo-selection flex cursor-pointer items-center gap-1.5 text-sm"
-                              data-selected={selectedMap.has(activePhoto.id)}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={selectedMap.has(activePhoto.id)}
-                                disabled={
-                                  roundStatus === 'submitted' ||
-                                  selectionBusy ||
-                                  (!selectedMap.has(activePhoto.id) &&
-                                    selectionAtMaximum)
-                                }
-                                onChange={() =>
-                                  void toggleSelection(activePhoto)
-                                }
-                                aria-label="選這張"
-                                className="guest-photo-selection-input"
-                              />
-                              {selectedMap.has(activePhoto.id) && (
-                                <StudioIcon
-                                  name="check"
-                                  width={18}
-                                  height={18}
-                                  aria-hidden="true"
-                                />
-                              )}
-                              <span>
-                                {selectedMap.has(activePhoto.id)
-                                  ? '已選'
-                                  : '選這張'}
-                              </span>
-                            </label>
+                    <div className="kino-guest-action-row">
+                      {canSelect && (
+                        <label
+                          className="guest-photo-selection flex cursor-pointer items-center gap-1.5 text-sm"
+                          data-selected={selectedMap.has(activePhoto.id)}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedMap.has(activePhoto.id)}
+                            disabled={
+                              roundStatus === 'submitted' ||
+                              selectionBusy ||
+                              (!selectedMap.has(activePhoto.id) &&
+                                selectionAtMaximum)
+                            }
+                            onChange={() => void toggleSelection(activePhoto)}
+                            aria-label="選這張"
+                            className="guest-photo-selection-input"
+                          />
+                          {selectedMap.has(activePhoto.id) && (
+                            <StudioIcon
+                              name="check"
+                              width={18}
+                              height={18}
+                              aria-hidden="true"
+                            />
                           )}
-                          {(['comments', 'versions'] as const).map((panel) => (
-                            <button
-                              key={panel}
-                              type="button"
-                              disabled={isLightboxPanelBlocked(panel)}
-                              aria-label={
-                                panel === 'comments' ? '留言' : '版本'
+                          <span>
+                            {selectedMap.has(activePhoto.id)
+                              ? '已選'
+                              : '選這張'}
+                          </span>
+                        </label>
+                      )}
+                      {(['comments', 'versions'] as const)
+                        .filter(lightboxPanelAvailable)
+                        .map((panel) => (
+                          <button
+                            key={panel}
+                            type="button"
+                            disabled={isLightboxPanelBlocked(panel)}
+                            aria-label={panel === 'comments' ? '留言' : '版本'}
+                            aria-pressed={lightboxPanel === panel}
+                            onClick={() => showLightboxPanel(panel)}
+                          >
+                            <StudioIcon
+                              name={
+                                panel === 'comments' ? 'comment' : 'version'
                               }
-                              aria-pressed={lightboxPanel === panel}
-                              onClick={() => showLightboxPanel(panel)}
-                            >
-                              <StudioIcon
-                                name={
-                                  panel === 'comments' ? 'comment' : 'version'
-                                }
-                                width={20}
-                                height={20}
-                              />
-                              <span className="kino-lightbox-action-label">
-                                {panel === 'comments' ? '留言' : '版本'}
-                              </span>
-                            </button>
-                          ))}
-                          <button
-                            type="button"
-                            className="kino-filmstrip-toggle"
-                            aria-label={
-                              lightboxFilmstripOpen
-                                ? '收起相簿照片縮圖列'
-                                : '顯示相簿照片縮圖列'
-                            }
-                            title={
-                              lightboxFilmstripOpen
-                                ? '收起縮圖列'
-                                : '顯示縮圖列'
-                            }
-                            aria-expanded={lightboxFilmstripOpen}
-                            onClick={toggleLightboxFilmstrip}
-                          >
-                            <StudioIcon name="image" width={20} height={20} />
-                          </button>
-                        </div>
-                      </div>
-                      <div className="kino-photo-detail-navigation">
-                        <button
-                          type="button"
-                          className="kino-photo-detail-step"
-                          aria-label="上一張照片"
-                          title="上一張照片"
-                          disabled={annotationPending || activePhotoIndex <= 0}
-                          onClick={() =>
-                            navigatePreview(photos[activePhotoIndex - 1])
-                          }
-                        >
-                          <StudioIcon
-                            name="chevronDown"
-                            width={20}
-                            height={20}
-                            style={{ transform: 'rotate(90deg)' }}
-                          />
-                        </button>
-                        <span className="kino-photo-detail-index">
-                          {activePhotoIndex + 1} / {photos.length}
-                        </span>
-                        <button
-                          type="button"
-                          className="kino-photo-detail-step"
-                          aria-label="下一張照片"
-                          title="下一張照片"
-                          disabled={
-                            annotationPending ||
-                            activePhotoIndex >= photos.length - 1
-                          }
-                          onClick={() =>
-                            navigatePreview(photos[activePhotoIndex + 1])
-                          }
-                        >
-                          <StudioIcon
-                            name="chevronDown"
-                            width={20}
-                            height={20}
-                            style={{ transform: 'rotate(-90deg)' }}
-                          />
-                        </button>
-                      </div>
-                      <nav
-                        ref={photoFilmstripRef}
-                        className="kino-photo-detail-thumbnails"
-                        aria-label="相簿照片縮圖列"
-                      >
-                        {photoFilmstripItems.map(({ photo, index }) => (
-                          <button
-                            key={photo.id}
-                            type="button"
-                            className="kino-photo-detail-thumbnail"
-                            aria-label={`切換至第 ${index + 1} 張：${photo.filename}`}
-                            title={`${index + 1}. ${photoDisplayName(photo.filename)}`}
-                            data-picked={
-                              (canSelect && selectedMap.has(photo.id)) ||
-                              undefined
-                            }
-                            aria-current={
-                              photo.id === activePhoto.id ? 'true' : undefined
-                            }
-                            disabled={annotationPending}
-                            onClick={() => navigatePreview(photo)}
-                          >
-                            {photo.thumbnailUrl ? (
-                              <img
-                                src={photo.thumbnailUrl}
-                                className="kino-photo-detail-thumbnail-image"
-                                alt=""
-                                loading="eager"
-                                draggable={false}
-                                onContextMenu={(event) =>
-                                  event.preventDefault()
-                                }
-                              />
-                            ) : (
-                              index + 1
-                            )}
+                              width={20}
+                              height={20}
+                            />
+                            <span className="kino-lightbox-action-label">
+                              {panel === 'comments' ? '留言' : '版本'}
+                            </span>
                           </button>
                         ))}
-                      </nav>
-                    </>
-                  )}
+                      <button
+                        type="button"
+                        className="kino-filmstrip-toggle"
+                        aria-label={
+                          lightboxFilmstripOpen
+                            ? '收起相簿照片縮圖列'
+                            : '顯示相簿照片縮圖列'
+                        }
+                        title={
+                          lightboxFilmstripOpen ? '收起縮圖列' : '顯示縮圖列'
+                        }
+                        aria-expanded={lightboxFilmstripOpen}
+                        onClick={toggleLightboxFilmstrip}
+                      >
+                        <StudioIcon name="image" width={20} height={20} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="kino-photo-detail-navigation">
+                    <button
+                      type="button"
+                      className="kino-photo-detail-step"
+                      aria-label="上一張照片"
+                      title="上一張照片"
+                      disabled={annotationPending || activePhotoIndex <= 0}
+                      onClick={() =>
+                        navigatePreview(photos[activePhotoIndex - 1])
+                      }
+                    >
+                      <StudioIcon
+                        name="chevronDown"
+                        width={20}
+                        height={20}
+                        style={{ transform: 'rotate(90deg)' }}
+                      />
+                    </button>
+                    <span className="kino-photo-detail-index">
+                      {activePhotoIndex + 1} / {photos.length}
+                    </span>
+                    <button
+                      type="button"
+                      className="kino-photo-detail-step"
+                      aria-label="下一張照片"
+                      title="下一張照片"
+                      disabled={
+                        annotationPending ||
+                        activePhotoIndex >= photos.length - 1
+                      }
+                      onClick={() =>
+                        navigatePreview(photos[activePhotoIndex + 1])
+                      }
+                    >
+                      <StudioIcon
+                        name="chevronDown"
+                        width={20}
+                        height={20}
+                        style={{ transform: 'rotate(-90deg)' }}
+                      />
+                    </button>
+                  </div>
+                  <nav
+                    ref={photoFilmstripRef}
+                    className="kino-photo-detail-thumbnails"
+                    aria-label="相簿照片縮圖列"
+                  >
+                    {photoFilmstripItems.map(({ photo, index }) => (
+                      <button
+                        key={photo.id}
+                        type="button"
+                        className="kino-photo-detail-thumbnail"
+                        aria-label={`切換至第 ${index + 1} 張：${photo.filename}`}
+                        title={`${index + 1}. ${photoDisplayName(photo.filename)}`}
+                        data-picked={
+                          (canSelect && selectedMap.has(photo.id)) || undefined
+                        }
+                        aria-current={
+                          photo.id === activePhoto.id ? 'true' : undefined
+                        }
+                        disabled={annotationPending}
+                        onClick={() => navigatePreview(photo)}
+                      >
+                        {photo.thumbnailUrl ? (
+                          <img
+                            src={photo.thumbnailUrl}
+                            className="kino-photo-detail-thumbnail-image"
+                            alt=""
+                            loading="eager"
+                            draggable={false}
+                            onContextMenu={(event) => event.preventDefault()}
+                          />
+                        ) : (
+                          index + 1
+                        )}
+                      </button>
+                    ))}
+                  </nav>
                 </div>
               </div>
             )}

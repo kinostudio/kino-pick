@@ -9,6 +9,7 @@ import {
 } from './content-links';
 import { useLightboxFilmstrip } from './lightbox-filmstrip';
 import { LightboxFeedback } from './lightbox-feedback';
+import { guardLightboxFocus, restoreLostLightboxFocus } from './lightbox-focus';
 import type { AlbumReviewSummary } from './album-review-summary';
 import { useMasonryGrid } from './masonry-grid';
 import {
@@ -410,20 +411,6 @@ function PhotoStatusTile({
   );
 }
 
-function focusableElements(container: HTMLElement) {
-  return Array.from(
-    container.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    ),
-  ).filter(
-    (element) =>
-      element.getClientRects().length > 0 &&
-      !element.hasAttribute('hidden') &&
-      element.getAttribute('aria-hidden') !== 'true' &&
-      getComputedStyle(element).visibility !== 'hidden',
-  );
-}
-
 function PhotoPinButton({
   photo,
   pending,
@@ -504,6 +491,7 @@ export function AlbumGallery({
   uploadContext,
   onUpload,
   utilities,
+  albumSettings,
 }: {
   albumId: string;
   albumLinkId?: number | undefined;
@@ -517,6 +505,7 @@ export function AlbumGallery({
   refreshReviewSummary: () => void;
   onUpload?: (() => void) | undefined;
   utilities?: React.ReactNode;
+  albumSettings?: React.ReactNode;
   uploadContext?: {
     workspaceId: string;
     projectId: string;
@@ -977,6 +966,7 @@ export function AlbumGallery({
   const [zoomToolbar, setZoomToolbar] = useState<HTMLElement | null>(null);
   const [comparisonCanvasHost, setComparisonCanvasHost] =
     useState<HTMLDivElement | null>(null);
+  const [versionPreviewRequest, setVersionPreviewRequest] = useState(0);
   const [versionPreview, setVersionPreview] = useState<{
     photoId: string;
     headVersionId: string;
@@ -1791,14 +1781,14 @@ export function AlbumGallery({
     [advancePhotoSelectionGeneration, albumId, commitGallery],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!lightboxOpen) return;
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const focusFrame = window.requestAnimationFrame(() => {
-      closeButtonRef.current?.focus();
-    });
+    const cleanupFocus = dialogRef.current
+      ? guardLightboxFocus(dialogRef.current, () => closeButtonRef.current)
+      : undefined;
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
@@ -1822,7 +1812,9 @@ export function AlbumGallery({
       if (
         (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
         event.target instanceof Element &&
-        event.target.closest('[data-photo-version-panel]')
+        event.target.closest(
+          '[data-photo-version-panel], input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+        )
       )
         return;
       if (event.key === 'Escape') {
@@ -1840,40 +1832,24 @@ export function AlbumGallery({
         moveLightboxRef.current(1);
         return;
       }
-      if (event.key !== 'Tab' || !dialogRef.current) return;
-
-      const focusable = focusableElements(dialogRef.current);
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const current = document.activeElement;
-      if (!first || !last) {
-        event.preventDefault();
-        dialogRef.current.focus();
-      } else if (
-        event.shiftKey &&
-        (current === first || current === dialogRef.current)
-      ) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && current === last) {
-        event.preventDefault();
-        first.focus();
-      } else if (!dialogRef.current.contains(current)) {
-        event.preventDefault();
-        first.focus();
-      }
     }
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      window.cancelAnimationFrame(focusFrame);
       window.removeEventListener('keydown', handleKeyDown);
+      cleanupFocus?.();
       document.body.style.overflow = previousOverflow;
       const returnTarget = returnFocusRef.current;
       if (returnTarget?.isConnected) returnTarget.focus();
       returnFocusRef.current = null;
     };
   }, [closeLightbox, lightboxOpen]);
+
+  const activeLightboxPhotoId = activePhoto?.id;
+  useLayoutEffect(() => {
+    if (activeLightboxPhotoId)
+      restoreLostLightboxFocus(dialogRef.current, closeButtonRef.current);
+  }, [activeLightboxPhotoId]);
 
   const formattedDate = useCallback((value: string) => {
     return new Intl.DateTimeFormat('zh-TW', {
@@ -1890,6 +1866,7 @@ export function AlbumGallery({
 
   const downloadControls = (
     <ZipDownloadBar
+      triggerLabel="下載照片"
       className={
         pickMode
           ? 'owner-gallery-download is-picking'
@@ -2045,26 +2022,12 @@ export function AlbumGallery({
                         ownerMoreRef.current.open = false;
                     }}
                   >
-                    {pickMode ? '結束多選' : '多選'}
+                    {pickMode ? '結束多選' : '多選照片'}
                   </button>
                 )}
                 {!pickMode &&
                   galleryForRender.photos.length > 0 &&
                   downloadControls}
-                <button
-                  type="button"
-                  aria-label={galleryForRender.loading ? '載入中…' : '重新整理'}
-                  title={galleryForRender.loading ? '載入中…' : '重新整理'}
-                  className="min-h-10 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                  disabled={galleryForRender.loading}
-                  onClick={() => {
-                    void loadFirstPage();
-                    refreshReviewSummary();
-                  }}
-                >
-                  <StudioIcon name="refresh" width={18} height={18} />
-                  重新整理
-                </button>
                 {utilities}
                 {uploadContext && (
                   <>
@@ -2072,6 +2035,11 @@ export function AlbumGallery({
                       key={albumId}
                       albumId={albumId}
                     />
+                  </>
+                )}
+                {albumSettings}
+                {uploadContext && (
+                  <>
                     <details className="studio-settings">
                       <summary>進階相簿整理</summary>
                       <MatchingFilenameIndexPanel
@@ -2086,6 +2054,20 @@ export function AlbumGallery({
                     </details>
                   </>
                 )}
+                <button
+                  type="button"
+                  aria-label={galleryForRender.loading ? '載入中…' : '重新整理'}
+                  title={galleryForRender.loading ? '載入中…' : '重新整理'}
+                  className="min-h-10 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                  disabled={galleryForRender.loading}
+                  onClick={() => {
+                    void loadFirstPage();
+                    refreshReviewSummary();
+                  }}
+                >
+                  <StudioIcon name="refresh" width={18} height={18} />
+                  重新整理
+                </button>
               </div>
             </details>
           </div>
@@ -2872,6 +2854,8 @@ export function AlbumGallery({
                     data-lightbox-panel="versions"
                   >
                     <OwnerVersionComparisonPanel
+                      previewRequest={versionPreviewRequest}
+                      toolbar={zoomToolbar}
                       key={
                         'owner-version-comparison:' +
                         albumId +
@@ -2920,6 +2904,7 @@ export function AlbumGallery({
                     <PhotoVersionsPanel
                       photoId={activePhoto.id}
                       onPreviewVersion={(version) => {
+                        setVersionPreviewRequest((request) => request + 1);
                         setVersionPreview(
                           version.processing === 'succeeded' &&
                             version.previewUrl

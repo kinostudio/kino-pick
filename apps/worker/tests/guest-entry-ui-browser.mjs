@@ -992,7 +992,7 @@ export async function runGuestEntryUiChecks({
         await ownerPage.page.goto(
           `${base}/dashboard/projects/${projectId}?albumId=${albumId}`,
         );
-        await ownerPage.page.locator('summary[aria-label="下載"]').click();
+        await ownerPage.page.locator('summary[aria-label="下載照片"]').click();
         await ownerPage.page
           .getByRole('button', { name: '全部', exact: true })
           .click();

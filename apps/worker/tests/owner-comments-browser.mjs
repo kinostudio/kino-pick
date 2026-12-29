@@ -393,7 +393,9 @@ export async function openOwnerPhoto({
     'section[aria-label="照片留言討論串：' + filename + '"]',
   );
   await expect(panel).toBeVisible();
-  await expect(panel.getByLabel('客戶邀請', { exact: true })).toBeVisible();
+  await expect(
+    panel.getByLabel('和哪條連結的客戶對話', { exact: true }),
+  ).toBeVisible();
   return { dialog, panel };
 }
 
@@ -642,6 +644,7 @@ export async function openGuestPanel({
     await versionsTab.click();
   await page.getByTestId('guest-compare-open').click();
   await expect(page.getByTestId('guest-version-comparison')).toBeVisible();
+  await page.getByRole('button', { name: /查看 V\d+ 的留言與註記/ }).click();
   const before = page.getByTestId('compare-before');
   const after = page.getByTestId('compare-after');
   await expect
@@ -1300,7 +1303,7 @@ export async function runOwnerCommentsBrowserChecks({
     await expect(
       reopened.panel
         .getByRole('article', { name: '攝影師回覆' })
-        .filter({ hasText: /第 3 次修訂 · 回覆已刪除/u }),
+        .filter({ hasText: /回覆已刪除/u }),
     ).toBeVisible();
     await expect(
       reopened.panel.getByRole('button', { name: '編輯回覆', exact: true }),
