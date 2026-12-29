@@ -677,7 +677,7 @@ export function VersionUploadPanel({
     if (!limits || !limits.enabled) return;
 
     setNotice('');
-    setStage('正在檢查照片格式、尺寸與雜湊…');
+    setStage('正在檢查照片…');
     let nextPrepared: PreparedImage | null = null;
     try {
       nextPrepared = await prepareImage(selected, {
@@ -713,7 +713,7 @@ export function VersionUploadPanel({
       setNotice(
         saved
           ? '原檔大小、格式、雜湊及尺寸均符合保存的工作；重試會沿用原始請求。'
-          : '照片檢查完成。按下建立版本後，才會先保存操作記錄再送出請求。',
+          : '照片檢查完成，尚未上傳。',
       );
     } catch (error) {
       if (isActive(generation)) {
@@ -1088,11 +1088,11 @@ export function VersionUploadPanel({
   return (
     <section
       aria-labelledby={titleId}
-      className="min-w-0 max-w-full rounded-lg border border-stone-300 bg-white p-3 text-stone-900 sm:p-4"
+      className="kino-version-upload min-w-0 max-w-full"
       data-photo-version-upload-panel
     >
       <h2 id={titleId} className="text-base font-semibold">
-        建立照片版本
+        上傳新版本
       </h2>
       {capability.status === 'loading' && (
         <p className="mt-3 text-sm text-stone-600" role="status">
@@ -1106,7 +1106,7 @@ export function VersionUploadPanel({
       )}
       {capability.status === 'unavailable' && (
         <p
-          className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-950"
+          className="kino-upload-warning mt-3 rounded-md p-3 text-sm"
           role="status"
         >
           {capability.message}
@@ -1119,7 +1119,7 @@ export function VersionUploadPanel({
       )}
       {journalState === 'blocked' && journalIssue && (
         <p
-          className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-950"
+          className="kino-upload-warning mt-3 rounded-md p-3 text-sm"
           role="alert"
         >
           {journalIssue}
@@ -1128,15 +1128,14 @@ export function VersionUploadPanel({
 
       {capability.status === 'ready' && journalState === 'ready' && (
         <>
-          <p className="mt-3 rounded-md bg-stone-100 p-3 text-sm leading-6 text-stone-700">
-            {versioningMode === 'off'
-              ? '此專案模式只允許明確確認的「取代目前版本」。舊版本與原始檔會保留；完成後不會自動切換目前版本。'
-              : '此模式允許手動新增修訂版本。系統不會依檔名自動判斷版本，也不會自動切換目前版本。'}
+          <p className="kino-upload-hint">
+            {versioningMode === 'off' ? '此專案僅允許取代版本。' : ''}
+            舊版本會保留。上傳後，訪客仍看到原本的版本，直到你手動切換。
           </p>
 
           {entries.length > 1 && (
             <p
-              className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-950"
+              className="kino-upload-warning mt-3 rounded-md p-3 text-sm"
               role="alert"
             >
               這張照片有多筆未解決的本機工作記錄。為避免混用不同操作，本面板已停止新請求；請交由管理者逐筆檢查。
@@ -1144,7 +1143,7 @@ export function VersionUploadPanel({
           )}
 
           {activeItem && (
-            <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3">
+            <div className="kino-upload-warning mt-3 rounded-md border p-3">
               <h3 className="font-semibold">接續已保存的版本工作</h3>
               <dl className="mt-2 grid min-w-0 grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
                 <dt className="text-stone-600">原始檔</dt>
@@ -1173,7 +1172,7 @@ export function VersionUploadPanel({
             </div>
           )}
 
-          <div className="mt-4 grid min-w-0 gap-3">
+          <div className="mt-4 grid min-w-0 gap-4">
             <div>
               <label
                 htmlFor={fileLabelId}
@@ -1189,39 +1188,54 @@ export function VersionUploadPanel({
                 onChange={(event) => void selectFile(event)}
                 className="mt-1 block min-h-11 w-full min-w-0 rounded-md border border-stone-300 bg-white p-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:bg-stone-100"
               />
+              {prepared && (
+                <div className="mt-3 flex min-w-0 items-center gap-3 rounded-md bg-stone-50 p-2">
+                  {/* This is a short-lived local object URL; it is never sent to an image optimizer. */}
+                  <img
+                    src={prepared.previewUrl}
+                    alt="所選照片的本機預覽"
+                    className="size-16 shrink-0 rounded object-contain"
+                  />
+                  <p className="min-w-0 break-words text-sm text-stone-700">
+                    {file?.name} · {file?.size.toLocaleString()} bytes ·{' '}
+                    {prepared.width} × {prepared.height}
+                  </p>
+                </div>
+              )}
             </div>
 
             {!activeItem && (
               <>
                 <div>
-                  <label
-                    htmlFor={changeTypeId}
-                    className="block text-sm font-medium"
-                  >
-                    版本操作
-                  </label>
-                  <select
-                    id={changeTypeId}
-                    value={changeType}
+                  <fieldset
+                    className="min-w-0"
                     disabled={disabled || versioningMode === 'off'}
-                    onChange={(event) => {
-                      setSelectedChangeType(
-                        event.currentTarget.value === 'replace_current'
-                          ? 'replace_current'
-                          : 'new_retouch',
-                      );
-                      setConfirmReplace(false);
-                    }}
-                    className="mt-1 block min-h-11 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-base disabled:bg-stone-100"
                   >
-                    <option value="new_retouch">新增修圖版本</option>
-                    <option value="replace_current">指定取代目前版本</option>
-                  </select>
-                  <p className="mt-1 text-sm text-stone-600">
-                    兩種操作都保留歷史版本；處理完成後仍需明確切換目前版本。
-                  </p>
+                    <legend className="text-sm font-semibold">版本類型</legend>
+                    {(['new_retouch', 'replace_current'] as const).map(
+                      (type) => (
+                        <label className="kino-upload-option" key={type}>
+                          <input
+                            type="radio"
+                            name={changeTypeId}
+                            value={type}
+                            checked={changeType === type}
+                            onChange={() => {
+                              setSelectedChangeType(type);
+                              setConfirmReplace(false);
+                            }}
+                          />
+                          {type === 'new_retouch'
+                            ? '新增修圖版本'
+                            : '取代目前版本'}
+                        </label>
+                      ),
+                    )}
+                  </fieldset>
+                </div>
+                <div>
                   <label htmlFor={noteId} className="block text-sm font-medium">
-                    版本說明
+                    版本說明（選填）
                   </label>
                   <textarea
                     id={noteId}
@@ -1230,7 +1244,8 @@ export function VersionUploadPanel({
                       setChangeNote(event.currentTarget.value)
                     }
                     maxLength={4000}
-                    rows={3}
+                    rows={2}
+                    placeholder="例如：調暖膚色、移除路人"
                     disabled={disabled}
                     className="mt-1 block min-h-20 w-full min-w-0 rounded-md border border-stone-300 bg-white px-3 py-2 text-base focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:bg-stone-100"
                   />
@@ -1240,7 +1255,7 @@ export function VersionUploadPanel({
                     htmlFor={labelsId}
                     className="block text-sm font-medium"
                   >
-                    標籤（每行或逗號分隔，最多 16 個）
+                    標籤（選填）
                   </label>
                   <textarea
                     id={labelsId}
@@ -1248,14 +1263,19 @@ export function VersionUploadPanel({
                     onChange={(event) =>
                       setLabelsText(event.currentTarget.value)
                     }
+                    placeholder="例如：精修, 可輸出"
+                    aria-describedby={labelsId + '-hint'}
                     maxLength={1200}
                     rows={2}
                     disabled={disabled}
                     className="mt-1 block min-h-16 w-full min-w-0 rounded-md border border-stone-300 bg-white px-3 py-2 text-base focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:bg-stone-100"
                   />
+                  <p id={labelsId + '-hint'} className="kino-upload-hint">
+                    以換行或逗號分隔，最多 16 個。
+                  </p>
                 </div>
                 {changeType === 'replace_current' && (
-                  <label className="flex min-w-0 items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                  <label className="kino-upload-warning flex min-h-11 min-w-0 items-start gap-2 rounded-md border p-3 text-sm">
                     <input
                       type="checkbox"
                       checked={confirmReplace}
@@ -1265,29 +1285,12 @@ export function VersionUploadPanel({
                       disabled={disabled}
                       className="mt-1 size-4 shrink-0 accent-amber-800"
                     />
-                    <span>
-                      我確認這是取代目前照片版本的明確操作，並了解舊版本會保留且不會自動成為目前版本。
-                    </span>
+                    <span>我確認要建立取代版本，稍後再手動切換。</span>
                   </label>
                 )}
               </>
             )}
           </div>
-
-          {prepared && (
-            <div className="mt-3 flex min-w-0 items-center gap-3 rounded-md bg-stone-50 p-2">
-              {/* This is a short-lived local object URL; it is never sent to an image optimizer. */}
-              <img
-                src={prepared.previewUrl}
-                alt="所選照片的本機預覽"
-                className="size-16 shrink-0 rounded object-cover"
-              />
-              <p className="min-w-0 break-words text-sm text-stone-700">
-                {file?.name} · {file?.size.toLocaleString()} bytes ·{' '}
-                {prepared.width} × {prepared.height}
-              </p>
-            </div>
-          )}
 
           <div className="mt-4 flex min-w-0 flex-wrap gap-2">
             <button
@@ -1301,9 +1304,9 @@ export function VersionUploadPanel({
                   !confirmReplace)
               }
               onClick={() => void runUpload()}
-              className="min-h-11 min-w-0 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
+              className="kino-upload-primary min-h-11 min-w-0 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {activeItem ? '接續同一版本工作' : '建立版本工作並上傳'}
+              {activeItem ? '接續上傳' : '建立版本並上傳'}
             </button>
             {activeItem && (
               <button
@@ -1318,7 +1321,7 @@ export function VersionUploadPanel({
           </div>
 
           {confirmCancel && activeItem && (
-            <div className="mt-3 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-950">
+            <div className="kino-upload-danger mt-3 rounded-md border p-3 text-sm">
               <p>
                 取消會先向伺服器確認原工作，並依原本工作金鑰執行保護。若伺服器已收到照片，系統會保留工作供檢查。
               </p>
@@ -1342,16 +1345,12 @@ export function VersionUploadPanel({
               </div>
             </div>
           )}
-
-          <p className="mt-3 text-xs leading-5 text-stone-600">
-            本機只保存固定目標、請求識別碼及照片指紋，不保存照片檔、預覽內容或短效上傳授權。
-          </p>
         </>
       )}
 
       {(stage || notice) && (
         <p
-          className="mt-3 rounded-md bg-sky-50 p-3 text-sm leading-6 text-sky-950"
+          className="kino-upload-status mt-3 text-sm leading-6"
           role="status"
           aria-live="polite"
         >
