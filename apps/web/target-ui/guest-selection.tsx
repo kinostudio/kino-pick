@@ -15,7 +15,7 @@ import {
 } from './gallery-sort';
 
 import { LightboxFeedback } from './lightbox-feedback';
-import { containLightboxTab, restoreLostLightboxFocus } from './lightbox-focus';
+import { guardLightboxFocus, restoreLostLightboxFocus } from './lightbox-focus';
 import { useMasonryGrid } from './masonry-grid';
 import { readGalleryView, type GalleryView } from './gallery-view';
 import { readGuestWithRecovery, waitUntilActive } from './guest-read-recovery';
@@ -1154,6 +1154,14 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
   }, [activePhoto, photosState]);
 
   const activeLightboxPhotoId = activePhoto?.id;
+  const lightboxOpen = activeLightboxPhotoId !== undefined;
+  useLayoutEffect(() => {
+    if (lightboxOpen && lightboxRef.current)
+      return guardLightboxFocus(
+        lightboxRef.current,
+        () => lightboxCloseRef.current,
+      );
+  }, [lightboxOpen]);
   useLayoutEffect(() => {
     if (activeLightboxPhotoId)
       restoreLostLightboxFocus(lightboxRef.current, lightboxCloseRef.current);
@@ -1170,10 +1178,6 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      if (e.key === 'Tab') {
-        if (lightboxRef.current) containLightboxTab(e, lightboxRef.current);
-        return;
-      }
       if (
         annotationPendingRef.current &&
         ['Escape', 'ArrowLeft', 'ArrowRight'].includes(e.key)

@@ -9,7 +9,7 @@ import {
 } from './content-links';
 import { useLightboxFilmstrip } from './lightbox-filmstrip';
 import { LightboxFeedback } from './lightbox-feedback';
-import { containLightboxTab, restoreLostLightboxFocus } from './lightbox-focus';
+import { guardLightboxFocus, restoreLostLightboxFocus } from './lightbox-focus';
 import type { AlbumReviewSummary } from './album-review-summary';
 import { useMasonryGrid } from './masonry-grid';
 import {
@@ -1786,7 +1786,9 @@ export function AlbumGallery({
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    restoreLostLightboxFocus(dialogRef.current, closeButtonRef.current);
+    const cleanupFocus = dialogRef.current
+      ? guardLightboxFocus(dialogRef.current, () => closeButtonRef.current)
+      : undefined;
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
@@ -1830,12 +1832,12 @@ export function AlbumGallery({
         moveLightboxRef.current(1);
         return;
       }
-      if (dialogRef.current) containLightboxTab(event, dialogRef.current);
     }
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
+      cleanupFocus?.();
       document.body.style.overflow = previousOverflow;
       const returnTarget = returnFocusRef.current;
       if (returnTarget?.isConnected) returnTarget.focus();

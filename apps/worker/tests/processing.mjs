@@ -870,12 +870,30 @@ export async function processingChecks({
         for (const key of ['Tab', 'Shift+Tab']) {
           for (let index = 0; index < 24; index++) {
             await page.keyboard.press(key);
+            const focus = await dialog.evaluate((element) => ({
+              inside: element.contains(document.activeElement),
+              active: document.activeElement?.outerHTML.slice(0, 400),
+              dialog: element.outerHTML.slice(0, 400),
+              candidates: Array.from(
+                element.querySelectorAll(
+                  'button, a[href], input, select, textarea, summary, [tabindex]',
+                ),
+              )
+                .filter((node) => node.getClientRects().length > 0)
+                .map((node) => ({
+                  name:
+                    node.getAttribute('aria-label') ||
+                    node.textContent?.slice(0, 80),
+                  tabIndex: node.tabIndex,
+                  hidden: Boolean(
+                    node.closest('[inert],[hidden],[aria-hidden="true"]'),
+                  ),
+                })),
+            }));
             assert.equal(
-              await dialog.evaluate((element) =>
-                element.contains(document.activeElement),
-              ),
+              focus.inside,
               true,
-              `Lightbox focus escaped on ${key} (${index})`,
+              `Lightbox focus escaped on ${key} (${index}): ${JSON.stringify(focus)}`,
             );
           }
         }

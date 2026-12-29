@@ -74,4 +74,69 @@ export function restoreLostLightboxFocus(
 ) {
   if (!dialog || dialog.contains(document.activeElement)) return;
   (close ?? dialog).focus({ preventScroll: true });
+  if (!dialog.contains(document.activeElement))
+    dialog.focus({ preventScroll: true });
+}
+
+/** The dialog is rendered with aria-modal, rather than showModal(). Trap Tab
+ * in capture before child widgets can stop propagation. When asynchronous
+ * image/tool loading removes a focused node, focus can fall to <body> without
+ * a focusin event; observe the dialog's changing controls as well. Keep one
+ * guard for the whole open session to avoid restoring the gallery trigger on
+ * every photo change. */
+export function guardLightboxFocus(
+  dialog: HTMLElement,
+  getClose: () => HTMLButtonElement | null,
+) {
+  let disposed = false;
+  const anotherModalOwnsFocus = () => {
+    const activeModal = document.activeElement?.closest<HTMLElement>(
+      'dialog[open], [role="dialog"][aria-modal="true"]',
+    );
+    return Boolean(
+      activeModal &&
+      activeModal !== dialog &&
+      activeModal.getClientRects().length > 0 &&
+      !activeModal.closest('[inert], [hidden], [aria-hidden="true"]'),
+    );
+  };
+  const restore = () => {
+    if (!disposed && dialog.isConnected && !anotherModalOwnsFocus())
+      restoreLostLightboxFocus(dialog, getClose());
+  };
+  const onFocusOut = () => queueMicrotask(restore);
+  const onTab = (event: KeyboardEvent) => {
+    if (event.key !== 'Tab' || !dialog.isConnected || anotherModalOwnsFocus())
+      return;
+    containLightboxTab(event, dialog);
+    // An ancestor's bubble handler must not choose a second destination.
+    event.stopPropagation();
+    restore();
+  };
+  const observer = new MutationObserver(restore);
+  observer.observe(dialog, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: [
+      'hidden',
+      'inert',
+      'disabled',
+      'aria-hidden',
+      'open',
+      'data-lightbox-panel',
+      'data-filmstrip-open',
+    ],
+  });
+  document.addEventListener('keydown', onTab, true);
+  document.addEventListener('focusin', restore, true);
+  dialog.addEventListener('focusout', onFocusOut);
+  restore();
+  return () => {
+    disposed = true;
+    observer.disconnect();
+    dialog.removeEventListener('focusout', onFocusOut);
+    document.removeEventListener('keydown', onTab, true);
+    document.removeEventListener('focusin', restore, true);
+  };
 }
