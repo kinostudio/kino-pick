@@ -625,10 +625,11 @@ async function checkViewOnlyEntry({
     await expect
       .poll(() => state.observations.accessReads.length)
       .toBeGreaterThan(0);
-    await dialog
-      .getByRole('group', { name: '照片操作' })
-      .getByRole('button', { name: '版本', exact: true })
-      .click();
+    // The prototype hides version controls completely for view-only guests.
+    await expect(
+      dialog.getByRole('button', { name: '版本', exact: true }),
+    ).toHaveCount(0);
+    await state.page.keyboard.press('Backslash');
     assert.ok(
       state.observations.galleryReads
         .flatMap((read) => read.body?.photos ?? [])
@@ -1066,10 +1067,11 @@ export async function runGuestVersionBrowserChecks({
       await comparison.getByText('檢視工具', { exact: true }).click();
       const zoom = state.page.getByTestId('compare-zoom');
       await zoom.press('Home');
-      for (let step = 0; step < 2; step += 1) {
+      await expect(zoom).toHaveValue('0.5');
+      for (const level of ['1', '1.5', '2']) {
         await zoom.press('ArrowRight');
+        await expect(zoom).toHaveValue(level);
       }
-      await expect(zoom).toHaveValue('2');
       const panX = state.page.getByTestId('compare-pan-x');
       const panY = state.page.getByTestId('compare-pan-y');
       await expect(panX).toBeEnabled();

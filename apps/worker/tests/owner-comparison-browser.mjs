@@ -559,6 +559,9 @@ export async function runOwnerComparisonBrowserChecks({
           name: '比較畫面縮放',
         });
         await zoomControl.press('Home');
+        await expect(zoomControl).toHaveValue('0.5');
+        await zoomControl.press('ArrowRight');
+        await expect(zoomControl).toHaveValue('1');
         await zoomControl.press('ArrowRight');
         await expect(zoomControl).toHaveValue('1.5');
         await expect
@@ -608,11 +611,21 @@ export async function runOwnerComparisonBrowserChecks({
         exact: true,
       });
       await openPreview.click();
-      await page
-        .getByRole('dialog')
-        .getByRole('group', { name: '照片操作' })
-        .getByRole('button', { name: '版本', exact: true })
-        .click();
+      await expect(dialog).toBeVisible();
+      // The prototype remembers the last detail tab; mobile hides the
+      // action rail while the restored versions drawer is already open.
+      const versionsTab = dialog
+        .getByRole('group', { name: '照片詳細分類' })
+        .getByRole('button', { name: '版本', exact: true });
+      if (
+        !(await versionsTab.isVisible()) ||
+        (await versionsTab.getAttribute('aria-pressed')) !== 'true'
+      ) {
+        await dialog
+          .getByRole('group', { name: '照片操作' })
+          .getByRole('button', { name: '版本', exact: true })
+          .click();
+      }
       const reopenedEntry = page.getByTestId('owner-version-comparison-entry');
       await expect(reopenedEntry).toBeVisible();
       await reopenedEntry.click();
@@ -651,10 +664,14 @@ export async function runOwnerComparisonBrowserChecks({
       await expect(canvas).toHaveCount(0);
       await expect(pair).toHaveCount(0);
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expect(page.getByRole('alert').first()).toBeVisible();
+      // Expiry of the owner session leaves the authenticated workspace
+      // entirely, not a dismissed error message on a still-open gallery.
+      await expect(
+        page.getByRole('heading', { name: '攝影工作台', level: 1 }),
+      ).toBeVisible();
       await expect(
         page.getByRole('heading', { name: '照片', level: 4 }),
-      ).toBeFocused();
+      ).toHaveCount(0);
       await expect(
         page.getByText('versioned-fixture.jpg', { exact: true }),
       ).toHaveCount(0);
