@@ -242,8 +242,9 @@ export async function runGuestSelectionBrowserChecks({
     await page.keyboard.press('Escape');
     await expect(more).toBeFocused();
     await expect(more).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByRole('region', { name: '更多功能選項' })).toBeHidden();
-
+    await expect(
+      page.getByRole('region', { name: '更多功能選項' }),
+    ).toBeHidden();
 
     const photoList = page.getByRole('list', { name: '相簿照片列表' });
     // 超過 24 張不分頁：整本自動載完。
