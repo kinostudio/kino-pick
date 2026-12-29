@@ -449,10 +449,11 @@ try {
       });
     }
     const guestDialog = await openGuestLightbox(guestPage, fixture);
-    // ZIP selection and per-photo downloads each read once; the injected503 adds one retry.
+    // This invitation has neither rating nor favorite rights, so the feedback
+    // capability endpoint is never requested. Downloads and deliveries still retry.
     await expect
       .poll(() => [...initialReadAttempts.values()])
-      .toEqual([2, 3, 2]);
+      .toEqual([0, 3, 2]);
     await expect(
       guestPage.getByTestId('guest-download-photo').first(),
     ).toBeAttached();

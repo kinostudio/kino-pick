@@ -36,14 +36,14 @@ export function GuestExpiry({ albumId }: { albumId: string }) {
   if (!expiry) return null;
   return (
     <p className="guest-share-expiry text-xs text-stone-600">
-      分享有效至{' '}
+      有效至{' '}
       <time dateTime={expiry}>
         {new Intl.DateTimeFormat('zh-TW', {
-          dateStyle: 'medium',
-          timeStyle: 'short',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
         }).format(new Date(expiry))}
       </time>
-      （目前裝置時區）
     </p>
   );
 }

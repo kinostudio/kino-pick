@@ -39,25 +39,21 @@ describe('gallery sorting for loaded photos', () => {
   }
 });
 
-describe('gallery sort pagination notice', () => {
-  it('shows a visible loaded-only caption while more photos remain', () => {
-    const element = GallerySortSelect({
-      value: 'oldest',
-      onChange: () => {},
-      hasMore: true,
-    });
-    const [select, caption] = element.props.children;
-    expect(select.props['aria-label']).toBe('排序已載入照片');
-    expect(caption.props.children).toBe('僅排序已載入照片');
-  });
-  it('hides the notice after all photos load', () => {
-    const element = GallerySortSelect({
-      value: 'oldest',
-      onChange: () => {},
-      hasMore: false,
-    });
-    const [select, caption] = element.props.children;
-    expect(select.props['aria-label']).toBe('照片排序');
-    expect(caption).toBe(false);
-  });
+describe('gallery sort accessibility', () => {
+  it.each([
+    [true, '排序已載入照片'],
+    [false, '照片排序'],
+  ] as const)(
+    'keeps the scope in the accessible name only (%s)',
+    (hasMore, name) => {
+      const select = GallerySortSelect({
+        value: 'oldest',
+        onChange: () => {},
+        hasMore,
+      });
+      expect(select.type).toBe('select');
+      expect(select.props['aria-label']).toBe(name);
+      expect(select.props.title).toBeUndefined();
+    },
+  );
 });

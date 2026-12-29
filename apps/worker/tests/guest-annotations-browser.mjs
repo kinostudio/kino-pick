@@ -1190,11 +1190,7 @@ export async function runGuestAnnotationsBrowserChecks({
     // This fixture denies selection, rating and favorites. Wait for the real
     // permission reads (and the initial UI hydration) before measuring layout.
     const albumPath = `/api/guest/albums/${fixture.albumId}`;
-    for (const pathname of [
-      `${albumPath}/selection`,
-      '/api/guest/feedback/capabilities',
-      `${albumPath}/access`,
-    ]) {
+    for (const pathname of [`${albumPath}/selection`, `${albumPath}/access`]) {
       await expect.poll(() => finishedReads.has(pathname)).toBe(true);
     }
     await page.evaluate(async () => {

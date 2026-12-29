@@ -44,34 +44,26 @@ export function GallerySortSelect({
   hasMore: boolean;
 }) {
   return (
-    <span className="inline-flex flex-col gap-1">
-      <select
-        aria-label={hasMore ? '排序已載入照片' : '照片排序'}
-        title={hasMore ? '排序已載入照片' : '照片排序'}
-        value={value}
-        onChange={(event) => {
-          const sort = event.currentTarget.value;
-          for (const [, options] of sortGroups) {
-            for (const [key] of options) if (key === sort) return onChange(key);
-          }
-        }}
-        className="gallery-sort-select min-h-11 rounded-[10px] border border-[#0000001f] bg-white px-3 text-[15px] text-[#1a1b1b]"
-      >
-        {sortGroups.map(([label, options]) => (
-          <optgroup key={label} label={label}>
-            {options.map(([key, direction]) => (
-              <option key={key} value={key}>
-                {label}：{direction}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
-      {hasMore && (
-        <span className="whitespace-nowrap text-center text-xs leading-none text-[#6b6c6c]">
-          僅排序已載入照片
-        </span>
-      )}
-    </span>
+    <select
+      aria-label={hasMore ? '排序已載入照片' : '照片排序'}
+      value={value}
+      onChange={(event) => {
+        const sort = event.currentTarget.value;
+        for (const [, options] of sortGroups) {
+          for (const [key] of options) if (key === sort) return onChange(key);
+        }
+      }}
+      className="gallery-sort-select min-h-11 rounded-[10px] border border-[#0000001f] bg-white px-3 text-[15px] text-[#1a1b1b]"
+    >
+      {sortGroups.map(([label, options]) => (
+        <optgroup key={label} label={label}>
+          {options.map(([key, direction]) => (
+            <option key={key} value={key}>
+              {label}：{direction}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
   );
 }
