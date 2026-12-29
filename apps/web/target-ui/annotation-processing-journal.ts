@@ -1,4 +1,4 @@
-import { hasPotentialAlbumRecovery } from './owner-journal-recovery';
+import { hasPotentialAlbumRecovery } from './owner-journal-recovery.ts';
 import { z } from 'zod';
 import {
   annotationProcessingSnapshotSchema,

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hasPotentialAlbumRecovery } from '../../apps/web/target-ui/owner-journal-recovery';
+import { hasPotentialAlbumRecovery } from '../../apps/web/target-ui/owner-journal-recovery.ts';
 
 const album = 'album';
 const prefix = 'kino-pic:owner-comments:v1:';
