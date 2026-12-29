@@ -589,7 +589,7 @@
   pointer-events: none;
 }
 
-.owner-photo-review-badges > span {
+.owner-photo-review-badges > :is(span, .gallery-pin-badge-button) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -602,6 +602,36 @@
   line-height: 1.2;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.owner-photo-review-badges > .gallery-pin-badge-button {
+  pointer-events: auto;
+  position: relative;
+  border: 0;
+  cursor: pointer;
+  font-weight: inherit;
+}
+.gallery-pin-badge-button::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+@media (hover: hover) {
+  .owner-album-gallery
+    .gallery-photo-card:not(:hover):not(:focus-within)
+    .gallery-pin-badge-button[aria-pressed='false'] {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.gallery-pin-badge-button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.owner-photo-review-badges svg {
+  width: 14px;
+  height: 14px;
 }
 
 .owner-photo-review-selected {
@@ -1022,7 +1052,7 @@
     grid-column: 2;
     grid-row: 2;
   }
-  .owner-photo-review-badges > span {
+  .owner-photo-review-badges > :is(span, .gallery-pin-badge-button) {
     padding-inline: 6px;
   }
   .owner-album-gallery .gallery-list .gallery-mark-controls {
@@ -1065,4 +1095,91 @@
   min-height: 44px;
   border-radius: 10px;
   border-color: #0000001f;
+}
+
+/* Album menu follows the prototype's compact 220px menu, not a bottom sheet. */
+.owner-gallery-more > .owner-gallery-more-panel {
+  width: min(220px, calc(100vw - 32px));
+  padding: 6px;
+  border-radius: 14px;
+  max-height: var(--kino-more-height, 65dvh);
+  box-shadow:
+    0 0 0 1px #0000001a,
+    0 12px 32px #0003;
+}
+.owner-gallery-more-panel > * + * {
+  margin-block-start: 0;
+}
+.studio-shell .owner-gallery-more-panel > button,
+.studio-shell .owner-gallery-more-panel > details > summary,
+.studio-shell
+  .owner-gallery-more-panel
+  > .owner-gallery-download
+  .kino-zip-bar__button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 44px;
+  padding: 0 12px;
+  gap: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #434645;
+  font-size: 14px;
+  font-weight: 400;
+  text-align: start;
+  text-decoration: none;
+}
+.studio-shell .owner-gallery-more-panel > button:hover:not(:disabled),
+.studio-shell .owner-gallery-more-panel > details > summary:hover,
+.studio-shell
+  .owner-gallery-more-panel
+  > .owner-gallery-download
+  .kino-zip-bar__button:hover {
+  background: #f3f3f3;
+}
+.studio-shell .owner-gallery-more-panel :is(button, summary):focus-visible {
+  outline: 2px solid #24498a;
+  outline-offset: -2px;
+}
+.owner-gallery-more-panel > .owner-gallery-download,
+.owner-gallery-more-panel > .owner-gallery-download > details {
+  display: block;
+  width: 100%;
+}
+.owner-gallery-more-panel .owner-gallery-download [aria-label='下載方式'] {
+  width: 100%;
+  max-width: 100%;
+}
+@media (max-width: 1100px) {
+  .owner-gallery-more > .owner-gallery-more-panel {
+    position: fixed;
+    inset: var(--kino-more-top, 116px) max(16px, 1.6vw) auto auto;
+  }
+}
+
+/* Existing detailed settings remain usable when a menu entry is expanded. */
+.owner-gallery-more > .owner-gallery-more-panel:has(> details[open]) {
+  width: min(320px, calc(100vw - 32px));
+}
+
+.owner-gallery-more-panel
+  > details:is(
+    .studio-settings,
+    .studio-project-settings,
+    .studio-album-settings
+  ) {
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+}
+.owner-gallery-more-panel
+  > details[open]:is(
+    .studio-settings,
+    .studio-project-settings,
+    .studio-album-settings
+  ) {
+  padding-bottom: 8px;
 }

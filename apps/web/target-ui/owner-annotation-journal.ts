@@ -1,3 +1,4 @@
+import { hasPotentialAlbumRecovery } from './owner-journal-recovery';
 import { z } from 'zod';
 import {
   annotationGeometrySchema,
@@ -151,6 +152,15 @@ let nextClaimToken = 0;
 
 function scopeKey(ownerId: string, albumId: string) {
   return JSON.stringify([ownerId, albumId]);
+}
+
+export function hasPotentialOwnerAnnotationRecovery(albumId: string): boolean {
+  return hasPotentialAlbumRecovery(
+    albumId,
+    'kino-pic:owner-annotations:v1:',
+    snapshots,
+    (scope) => scope.endsWith(',' + JSON.stringify(albumId) + ']'),
+  );
 }
 
 function storageKey(ownerId: string, albumId: string) {

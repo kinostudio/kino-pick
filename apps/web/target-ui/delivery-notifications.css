@@ -76,3 +76,40 @@
   color: #727272;
   font-size: 12px;
 }
+
+:is(.studio-album-slot-notifications, .guest-hero-top)
+  .delivery-notifications
+  > summary {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 10px;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+}
+:is(.studio-album-slot-notifications, .guest-hero-top)
+  .delivery-notifications
+  > summary
+  svg {
+  width: 20px;
+  height: 20px;
+}
+:is(.studio-album-slot-notifications, .guest-hero-top)
+  .delivery-notifications
+  > summary:focus-visible {
+  outline-width: 2px;
+  outline-offset: -2px;
+}
+.studio-album-slot-notifications .delivery-notifications__panel {
+  width: min(320px, calc(100vw - 32px));
+  border-radius: 14px;
+}
+@media (max-width: 860px) {
+  .studio-album-slot-notifications .delivery-notifications__panel {
+    position: fixed;
+    inset: 60px 16px auto auto;
+  }
+}

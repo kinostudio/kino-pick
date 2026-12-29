@@ -1,4 +1,6 @@
 'use client';
+import { hasPotentialAnnotationProcessingRecovery } from './annotation-processing-journal';
+import { hasPotentialOwnerAnnotationRecovery } from './owner-annotation-journal';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { photoDisplayName } from './photo-filename';
@@ -478,9 +480,11 @@ export function OwnerAnnotationsPanel({
       phase === 'loading' &&
       ((authoringCapability === 'enabled' &&
         !editorUnauthorized &&
-        (!actor || journalScopeLoaded !== JSON.stringify([actor, albumId]))) ||
+        (!actor || journalScopeLoaded !== JSON.stringify([actor, albumId])) &&
+        hasPotentialOwnerAnnotationRecovery(albumId)) ||
         (processingCapability === 'enabled' &&
-          processingJournalScopeLoaded === '')));
+          processingJournalScopeLoaded === '' &&
+          hasPotentialAnnotationProcessingRecovery(albumId))));
   const scopeSelectionLocked =
     editorPending && annotationJournal.kind === 'none';
   useEffect(() => {

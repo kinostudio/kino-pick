@@ -1363,7 +1363,11 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
               }
               actions={
                 <>
-                  <GuestDeliveryNotifications albumId={albumId} />
+                  <GuestDeliveryNotifications
+                    albumId={albumId}
+                    onOpen={() => setOpenPanel(null)}
+                    anotherPanelOpen={openPanel !== null}
+                  />
                   <button
                     type="button"
                     className="guest-hero-button"
@@ -1745,11 +1749,14 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                                     置頂
                                   </span>
                                 )}
-                                {galleryView === 'masonry' && (
-                                  <GuestRatingBadge photo={photo} />
+                                {(photo.versionNo ?? 1) > 1 && (
+                                  <span>V{photo.versionNo}</span>
                                 )}
                                 {photo.photographerRecommended && (
                                   <span>攝影師推薦</span>
+                                )}
+                                {galleryView === 'masonry' && (
+                                  <GuestRatingBadge photo={photo} />
                                 )}
                               </span>
                               {canSelect && !downloadSelectionMode && (
@@ -2146,6 +2153,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                       <aside
                         id={photoToolsId}
                         hidden={!photoToolsOpen}
+                        inert={!photoToolsOpen}
                         className="kino-photo-detail-tools guest-photo-tools"
                       >
                         <div className="kino-lightbox-panel-header">

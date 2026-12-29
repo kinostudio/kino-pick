@@ -534,6 +534,7 @@
   white-space: nowrap;
 }
 .guest-photo-grid .guest-photo-marks > [role='img'] {
+  letter-spacing: -0.5px;
   color: #ffd65c;
   font-size: 12px;
 }

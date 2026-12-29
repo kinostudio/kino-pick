@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import {
   guestDeliveryNotificationFeedSchema,
@@ -106,12 +106,22 @@ export function OwnerDeliveryNotifications({
   );
 }
 
-export function GuestDeliveryNotifications({ albumId }: { albumId: string }) {
+export function GuestDeliveryNotifications({
+  albumId,
+  onOpen,
+  anotherPanelOpen,
+}: {
+  albumId: string;
+  onOpen?: () => void;
+  anotherPanelOpen?: boolean;
+}) {
   return (
     <DeliveryNotifications
       key={'guest:' + albumId}
       mode="guest"
       scopeId={albumId}
+      onOpen={onOpen}
+      anotherPanelOpen={anotherPanelOpen}
     />
   );
 }
@@ -119,14 +129,47 @@ export function GuestDeliveryNotifications({ albumId }: { albumId: string }) {
 function DeliveryNotifications({
   mode,
   scopeId,
+  onOpen,
+  anotherPanelOpen,
 }: {
   mode: Mode;
   scopeId: string;
+  onOpen?: (() => void) | undefined;
+  anotherPanelOpen?: boolean | undefined;
 }) {
   const generation = useRef(0);
   const active = useRef<AbortController | null>(null);
   const [state, setState] = useState<FeedState>({ status: 'closed' });
   const id = `delivery-notifications-${mode}-${scopeId}`;
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (anotherPanelOpen && detailsRef.current) detailsRef.current.open = false;
+  }, [anotherPanelOpen]);
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      const details = detailsRef.current;
+      if (
+        details?.open &&
+        event.target instanceof Node &&
+        !details.contains(event.target)
+      )
+        details.open = false;
+    };
+    const escape = (event: KeyboardEvent) => {
+      const details = detailsRef.current;
+      if (details?.open && event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        details.open = false;
+        details.querySelector('summary')?.focus();
+      }
+    };
+    window.addEventListener('pointerdown', dismiss);
+    window.addEventListener('keydown', escape);
+    return () => {
+      window.removeEventListener('pointerdown', dismiss);
+      window.removeEventListener('keydown', escape);
+    };
+  }, []);
 
   async function open() {
     const current = ++generation.current;
@@ -151,6 +194,7 @@ function DeliveryNotifications({
 
   function toggle(event: React.SyntheticEvent<HTMLDetailsElement>) {
     if (event.currentTarget.open) {
+      onOpen?.();
       void open();
     } else {
       generation.current += 1;
@@ -161,7 +205,12 @@ function DeliveryNotifications({
   }
 
   return (
-    <details className="delivery-notifications" onToggle={toggle}>
+    <details
+      ref={detailsRef}
+      name="kino-album-actions"
+      className="delivery-notifications"
+      onToggle={toggle}
+    >
       <summary aria-label="近期通知" aria-controls={id}>
         <StudioIcon name="bell" width={18} height={18} />
         <span>通知</span>

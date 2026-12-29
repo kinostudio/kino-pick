@@ -1,3 +1,4 @@
+import { hasPotentialAlbumRecovery } from './owner-journal-recovery';
 import { z } from 'zod';
 import {
   ownerCommentCommandSchema,
@@ -83,6 +84,15 @@ const listeners = new Map<string, Set<Listener>>();
 
 function scopeKey(actorId: string, albumId: string) {
   return actorId + ':' + albumId;
+}
+
+export function hasPotentialOwnerCommentRecovery(albumId: string): boolean {
+  return hasPotentialAlbumRecovery(
+    albumId,
+    'kino-pic:owner-comments:v1:',
+    snapshots,
+    (scope) => scope.endsWith(':' + albumId),
+  );
 }
 
 function storageKey(actorId: string, albumId: string) {

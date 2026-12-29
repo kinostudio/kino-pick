@@ -309,7 +309,12 @@ export class D1GuestGalleryRepository {
     return hashGuestSessionSecret(secret);
   }
 
-  async list(secret: string | null, albumId: string, cursor?: string) {
+  async list(
+    secret: string | null,
+    albumId: string,
+    cursor?: string,
+    showVersionNumber = false,
+  ) {
     const album = z.uuid().parse(albumId);
     const after = decodeWorkspaceCursor(cursor);
     const hash = await this.secretHash(secret);
@@ -318,7 +323,11 @@ export class D1GuestGalleryRepository {
         'WITH guest_scope AS (' +
           currentGuestScopeSql +
           '), page_rows AS (' +
-          "SELECT p.id,v.id AS versionId,p.original_filename AS filename,v.width,v.height,p.created_at AS createdAt,COALESCE(j.status,'unavailable') AS processing " +
+          'SELECT p.id,v.id AS versionId,' +
+          (showVersionNumber
+            ? `CASE WHEN (gs.permissions_mask & ${canCompareBit})=${canCompareBit} THEN v.version_no END`
+            : 'NULL') +
+          " AS versionNo,p.original_filename AS filename,v.width,v.height,p.created_at AS createdAt,COALESCE(j.status,'unavailable') AS processing " +
           'FROM guest_scope gs ' +
           'JOIN photos p ON p.workspace_id=gs.workspace_id AND p.project_id=gs.project_id AND p.album_id=gs.album_id ' +
           'JOIN photo_version_heads head ON head.photo_id=p.id AND head.workspace_id=p.workspace_id AND head.project_id=p.project_id AND head.album_id=p.album_id ' +
@@ -327,9 +336,9 @@ export class D1GuestGalleryRepository {
           'LEFT JOIN image_processing_jobs j ON j.id=original.id ' +
           'WHERE gs.album_id=? AND (? IS NULL OR(p.created_at,p.id)<(?,?)) ' +
           'ORDER BY p.created_at DESC,p.id DESC LIMIT 25) ' +
-          'SELECT id,versionId,filename,width,height,createdAt,processing,0 AS guestScopeMarker FROM page_rows ' +
+          'SELECT id,versionId,versionNo,filename,width,height,createdAt,processing,0 AS guestScopeMarker FROM page_rows ' +
           'UNION ALL ' +
-          "SELECT NULL,NULL,NULL,NULL,NULL,NULL,'unavailable',1 FROM guest_scope WHERE album_id=? AND NOT EXISTS(SELECT 1 FROM page_rows)",
+          "SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,'unavailable',1 FROM guest_scope WHERE album_id=? AND NOT EXISTS(SELECT 1 FROM page_rows)",
       )
       .bind(
         hash,
@@ -360,6 +369,7 @@ export class D1GuestGalleryRepository {
         id: row.id,
         linkId: links.get(String(row.id)),
         versionId: row.versionId,
+        ...(row.versionNo != null ? { versionNo: row.versionNo } : {}),
         filename: row.filename,
         width: row.width,
         height: row.height,

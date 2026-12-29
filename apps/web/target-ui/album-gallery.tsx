@@ -35,8 +35,8 @@ import {
   PhotographerRecommendationPolicy,
   PhotographerPhotoEditor,
   GalleryMarkControls,
-  GalleryMarkSave,
-  type GalleryMarkChange,
+  usePhotoMetadataQueue,
+  type PhotoMetadata,
 } from './photographer-recommendations';
 import './photo-detail.css';
 import './album-gallery-view.css';
@@ -109,6 +109,7 @@ const galleryPhotoSchema = z
     id: z.string().min(1),
     linkId: z.number().int().positive().safe().optional(),
     versionId: z.string().min(1),
+    versionNo: z.number().int().positive().safe().optional(),
     filename: z.string().min(1),
     ...galleryMarkFields,
     photographerRecommended: z.boolean().optional(),
@@ -148,6 +149,8 @@ type PhotoPinIntent = {
   body: z.infer<typeof setPhotoPinSchema>;
   actor: string;
   session: string;
+  uncertain?: boolean;
+  desiredSequence: number;
 };
 
 type GalleryState = {
@@ -427,12 +430,14 @@ function PhotoPinButton({
   retryTarget,
   onClick,
   compact = false,
+  badge = false,
 }: {
   photo: GalleryPhoto;
   pending: boolean;
   retryTarget: boolean | undefined;
   onClick: () => void;
   compact?: boolean;
+  badge?: boolean;
 }) {
   if (photo.isPinned === undefined || photo.pinRevision === undefined)
     return null;
@@ -449,17 +454,21 @@ function PhotoPinButton({
   return (
     <button
       type="button"
-      className={`gallery-photo-pin-button${compact ? ' gallery-photo-pin-button-detail' : ''}`}
+      className={
+        badge
+          ? 'gallery-pin-badge-button'
+          : `gallery-photo-pin-button${compact ? ' gallery-photo-pin-button-detail' : ''}`
+      }
       aria-label={`${actionLabel}：${photo.filename}`}
       aria-pressed={photo.isPinned}
       title={`${actionLabel}：${photoDisplayName(photo.filename)}`}
-      disabled={pending}
+      aria-busy={pending}
       onClick={onClick}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path
           d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6"
-          fill={photo.isPinned ? 'currentColor' : 'none'}
+          fill={photo.isPinned && !badge ? 'currentColor' : 'none'}
           stroke="currentColor"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -467,6 +476,7 @@ function PhotoPinButton({
         />
       </svg>
       {compact && <span>{actionLabel}</span>}
+      {badge && <span>置頂</span>}
     </button>
   );
 }
@@ -515,6 +525,60 @@ export function AlbumGallery({
 }) {
   // ZIP downloads: an explicit pick mode adds a tick box to ready photos.
   const ownerMoreRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      const more = ownerMoreRef.current;
+      if (
+        more?.open &&
+        event.target instanceof Node &&
+        !more.contains(event.target)
+      )
+        more.open = false;
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      const more = ownerMoreRef.current;
+      if (more?.open && event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        more.open = false;
+        more.querySelector('summary')?.focus();
+      }
+    };
+    const alignMenu = () => {
+      const more = ownerMoreRef.current;
+      const trigger = more?.querySelector('summary');
+      if (!more?.open || !trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const top = Math.max(8, rect.bottom + 6);
+      if (rect.bottom < 0 || top >= window.innerHeight - 44) {
+        more.open = false;
+        return;
+      }
+      more.style.setProperty('--kino-more-top', top + 'px');
+      const uploadTop = document
+        .querySelector('.kino-upload-window')
+        ?.getBoundingClientRect().top;
+      const limit =
+        uploadTop && uploadTop > top + 132
+          ? uploadTop - 8
+          : window.innerHeight - 8;
+      more.style.setProperty(
+        '--kino-more-height',
+        Math.max(44, limit - top) + 'px',
+      );
+    };
+    window.addEventListener('pointerdown', closeOutside);
+    window.addEventListener('keydown', closeOnEscape);
+    window.addEventListener('resize', alignMenu);
+    window.addEventListener('scroll', alignMenu, true);
+    document.addEventListener('toggle', alignMenu, true);
+    return () => {
+      window.removeEventListener('pointerdown', closeOutside);
+      window.removeEventListener('keydown', closeOnEscape);
+      window.removeEventListener('resize', alignMenu);
+      window.removeEventListener('scroll', alignMenu, true);
+      document.removeEventListener('toggle', alignMenu, true);
+    };
+  }, []);
   const [pickMode, setPickMode] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const loadAllForQuality = useCallback(
@@ -533,10 +597,6 @@ export function AlbumGallery({
     },
     [albumId],
   );
-  const [galleryMark, setGalleryMark] = useState<GalleryMarkChange | null>(
-    null,
-  );
-  const [galleryMarkError, setGalleryMarkError] = useState('');
   const [recommendationPending, setRecommendationPending] = useState(false);
   const recommendationPendingRef = useRef(false);
   const onRecommendationPendingChange = useCallback((pending: boolean) => {
@@ -550,9 +610,15 @@ export function AlbumGallery({
   const [pinPendingPhotoIds, setPinPendingPhotoIds] = useState<
     ReadonlySet<string>
   >(() => new Set());
-  const [pinStateUncertain, setPinStateUncertain] = useState(false);
+  const [pinPreview, setPinPreview] = useState<ReadonlyMap<string, boolean>>(
+    () => new Map(),
+  );
+  const pinDesired = useRef(new Map<string, boolean>());
+  const pinDesiredSequence = useRef(new Map<string, number>());
   const pinRefreshPendingRef = useRef(false);
-  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinErrors, setPinErrors] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
   const [pinRetryTargets, setPinRetryTargets] = useState<
     ReadonlyMap<string, boolean>
   >(() => new Map());
@@ -601,11 +667,7 @@ export function AlbumGallery({
     albumCommentPending ||
     albumAnnotationPending ||
     ownerAnnotationPending;
-  const otherPending =
-    deliveryPending ||
-    recommendationPending ||
-    pinPendingPhotoIds.size > 0 ||
-    pinStateUncertain;
+  const otherPending = deliveryPending || recommendationPending;
   const anyPending = feedbackPending || versionPending || otherPending;
   const versionPendingRef = useRef(false);
   const onVersionPendingChange = useCallback((pending: boolean) => {
@@ -637,11 +699,109 @@ export function AlbumGallery({
   };
   useMasonryGrid(masonryList, galleryView === 'masonry', 290);
   const galleryRef = useRef(gallery);
-  const galleryForRender = useMemo(
-    () =>
-      gallery.albumId === albumId ? gallery : initialGalleryState(albumId),
-    [albumId, gallery],
+  const changeSequence = useRef(0);
+  const confirmedMarks = useRef(
+    new Map<
+      string,
+      {
+        sequence: number;
+        patch: Pick<
+          GalleryPhoto,
+          'photographerRating' | 'photographerLabel' | 'photographerRecommended'
+        >;
+      }
+    >(),
   );
+  const confirmedPins = useRef(
+    new Map<
+      string,
+      {
+        sequence: number;
+        patch: Pick<GalleryPhoto, 'isPinned' | 'pinRevision'>;
+      }
+    >(),
+  );
+  // An older gallery GET can finish after a mutation; do not let it undo
+  // confirmed edits. Later reads still use the server's current values.
+  const preserveNewerEdits = useCallback(
+    (photos: GalleryPhoto[], started: number) =>
+      photos.map((photo) => {
+        const mark = confirmedMarks.current.get(
+          photo.id + ':' + photo.versionId,
+        );
+        const pin = confirmedPins.current.get(photo.id);
+        if (
+          (!mark || mark.sequence <= started) &&
+          (!pin || pin.sequence <= started)
+        )
+          return photo;
+        return {
+          ...photo,
+          ...(mark && mark.sequence > started && mark.patch),
+          ...(pin && pin.sequence > started && pin.patch),
+        };
+      }),
+    [],
+  );
+  const markSaved = useCallback((photo: PhotoMetadata) => {
+    confirmedMarks.current.set(photo.photoId + ':' + photo.versionId, {
+      sequence: ++changeSequence.current,
+      patch: {
+        photographerRating: photo.rating.effective,
+        photographerLabel: photo.label.effective,
+        photographerRecommended: photo.decision.recommended,
+      },
+    });
+    const current = galleryRef.current;
+    const next = {
+      ...current,
+      photos: current.photos.map((p) =>
+        p.id === photo.photoId && p.versionId === photo.versionId
+          ? {
+              ...p,
+              photographerRating: photo.rating.effective,
+              photographerLabel: photo.label.effective,
+              photographerRecommended: photo.decision.recommended,
+            }
+          : p,
+      ),
+    };
+    galleryRef.current = next;
+    setGallery(next);
+  }, []);
+  const metadataQueue = usePhotoMetadataQueue(markSaved);
+  const galleryForRender = useMemo(() => {
+    if (gallery.albumId !== albumId) return initialGalleryState(albumId);
+    if (!metadataQueue.patches.size && !pinPreview.size) return gallery;
+    return {
+      ...gallery,
+      photos: gallery.photos.map((photo) => {
+        const patch = metadataQueue.patches.get(
+          photo.id + ':' + photo.versionId,
+        );
+        const pinned = pinPreview.get(photo.id);
+        if (!patch && pinned === undefined) return photo;
+        return {
+          ...photo,
+          ...(pinned !== undefined && { isPinned: pinned }),
+          ...(patch?.rating &&
+            patch.rating.state !== 'inherit' && {
+              photographerRating:
+                patch.rating.state === 'set' ? patch.rating.value : null,
+            }),
+          ...(patch?.label &&
+            patch.label.state !== 'inherit' && {
+              photographerLabel:
+                patch.label.state === 'set' ? patch.label.value : null,
+            }),
+          ...(patch?.decision &&
+            patch.decision !== 'inherit' && {
+              photographerRecommended: patch.decision === 'recommend',
+            }),
+        };
+      }),
+    };
+  }, [albumId, gallery, metadataQueue.patches, pinPreview]);
   const [gallerySort, setGallerySort] = useState<GallerySort>('newest');
   const sortedPhotos = useMemo(
     () => sortGalleryPhotos(galleryForRender.photos, gallerySort),
@@ -800,6 +960,12 @@ export function AlbumGallery({
     typeof window !== 'undefined' && window.innerWidth > 1100 ? 'info' : null,
   );
   const photoToolsOpen = lightboxPanel !== null;
+  const [comparisonShortcut, setComparisonShortcut] = useState<{
+    photoId: string;
+    generation: number;
+    request: number;
+  } | null>(null);
+  const lightboxShortcutRef = useRef<(key: string) => void>(() => {});
   const [markerAnnotations, setMarkerAnnotations] =
     useState<OwnerMarkerAnnotations | null>(null);
   const [markerComments, setMarkerComments] =
@@ -844,38 +1010,6 @@ export function AlbumGallery({
     }
   }
 
-  const markSaved = useCallback(
-    (photo: {
-      photoId: string;
-      versionId: string;
-      rating: { effective: number | null };
-      label: { effective: GalleryPhoto['photographerLabel'] };
-      decision: { recommended: boolean };
-    }) => {
-      const current = galleryRef.current;
-      const next = {
-        ...current,
-        photos: current.photos.map((p) =>
-          p.id === photo.photoId && p.versionId === photo.versionId
-            ? {
-                ...p,
-                photographerRating: photo.rating.effective,
-                photographerLabel: photo.label.effective,
-                photographerRecommended: photo.decision.recommended,
-              }
-            : p,
-        ),
-      };
-      galleryRef.current = next;
-      setGallery(next);
-      setGalleryMark(null);
-    },
-    [],
-  );
-  const markFailed = useCallback((message: string) => {
-    setGalleryMarkError(message);
-    setGalleryMark(null);
-  }, []);
   const commitGallery = useCallback((next: GalleryState) => {
     galleryRef.current = next;
     setGallery(next);
@@ -933,6 +1067,7 @@ export function AlbumGallery({
     const controller = new AbortController();
     requestController.current = controller;
     const generation = ++requestSequence.current;
+    const started = changeSequence.current;
     advancePhotoSelectionGeneration();
     activePhotoIdRef.current = null;
     setActivePhotoSelection(null);
@@ -954,7 +1089,7 @@ export function AlbumGallery({
         return;
       commitGallery({
         albumId,
-        photos: deduplicatePhotos(result.photos),
+        photos: deduplicatePhotos(preserveNewerEdits(result.photos, started)),
         nextCursor: result.nextCursor,
         loading: false,
         loadingMore: false,
@@ -975,7 +1110,12 @@ export function AlbumGallery({
       if (generation === requestSequence.current)
         requestController.current = null;
     }
-  }, [advancePhotoSelectionGeneration, albumId, commitGallery]);
+  }, [
+    advancePhotoSelectionGeneration,
+    albumId,
+    commitGallery,
+    preserveNewerEdits,
+  ]);
 
   const loadNextPage = useCallback(async () => {
     const current = galleryRef.current;
@@ -992,6 +1132,7 @@ export function AlbumGallery({
     const controller = new AbortController();
     requestController.current = controller;
     const generation = ++requestSequence.current;
+    const started = changeSequence.current;
     commitGallery({ ...current, loadingMore: true, error: null });
 
     try {
@@ -1001,7 +1142,10 @@ export function AlbumGallery({
       const latest = galleryRef.current;
       commitGallery({
         ...latest,
-        photos: mergePhotos(latest.photos, result.photos),
+        photos: mergePhotos(
+          latest.photos,
+          preserveNewerEdits(result.photos, started),
+        ),
         nextCursor: result.nextCursor,
         loading: false,
         loadingMore: false,
@@ -1020,7 +1164,7 @@ export function AlbumGallery({
       if (generation === requestSequence.current)
         requestController.current = null;
     }
-  }, [albumId, commitGallery]);
+  }, [albumId, commitGallery, preserveNewerEdits]);
 
   // A matching photo may be beyond the first page. Fetch further pages while the
   // summary says that the active review filter still has unseen matches.
@@ -1084,6 +1228,7 @@ export function AlbumGallery({
       const controller = new AbortController();
       requestController.current = controller;
       const generation = ++requestSequence.current;
+      const started = changeSequence.current;
       commitGallery({
         ...current,
         loading: current.photos.length === 0,
@@ -1119,7 +1264,7 @@ export function AlbumGallery({
         commitGallery({
           albumId,
           photos: deduplicatePhotos([
-            ...photos,
+            ...preserveNewerEdits(photos, started),
             ...(keepLoadedPages &&
             !refreshLoadedPages &&
             latest.photos.length > 24
@@ -1150,7 +1295,7 @@ export function AlbumGallery({
           requestController.current = null;
       }
     },
-    [albumId, commitGallery],
+    [albumId, commitGallery, preserveNewerEdits],
   );
 
   const setPhotoPinned = useCallback(
@@ -1158,150 +1303,191 @@ export function AlbumGallery({
       if (
         !uploadContext ||
         photo.isPinned === undefined ||
-        photo.pinRevision === undefined ||
-        pinPendingRef.current.has(photo.id)
+        photo.pinRevision === undefined
       )
         return;
-
-      pinPendingRef.current.add(photo.id);
-      setPinPendingPhotoIds((current) => new Set(current).add(photo.id));
-      setPinError(null);
-
-      try {
-        let intent = pinIntentsRef.current.get(photo.id);
-        if (!intent) {
-          const identity = ownerIdentitySchema.parse(
-            await readPinJson('/api/v1/me', {
-              headers: { Accept: 'application/json' },
-            }),
-          );
-          const body = setPhotoPinSchema.parse({
-            requestId: crypto.randomUUID(),
-            expectedRevision: photo.pinRevision,
-            isPinned: !photo.isPinned,
-          });
-          intent = {
-            body,
-            actor: identity.actor.id,
-            session: identity.sessionId,
-          };
-          pinIntentsRef.current.set(photo.id, intent);
-        }
-
-        setPinStateUncertain(true);
-        const response = setPhotoPinResultSchema.parse(
-          await readPinJson(
-            '/api/v1/photos/' + encodeURIComponent(photo.id) + '/pin',
-            {
-              method: 'PUT',
-              headers: {
-                Accept: 'application/json',
-                'Content-Type': 'application/json',
-                'X-Kino-Expected-Actor': intent.actor,
-                'X-Kino-Expected-Session': intent.session,
-              },
-              body: JSON.stringify(intent.body),
-            },
-          ),
+      const id = photo.id;
+      const retry = pinIntentsRef.current.get(id);
+      let commandIdentity = retry
+        ? { actor: retry.actor, session: retry.session }
+        : undefined;
+      if (!retry || pinPendingRef.current.has(id)) {
+        const target = !(pinDesired.current.get(id) ?? photo.isPinned);
+        pinDesired.current.set(id, target);
+        pinDesiredSequence.current.set(
+          id,
+          (pinDesiredSequence.current.get(id) ?? 0) + 1,
         );
-
-        if (
-          response.photo.photoId !== photo.id ||
-          response.photo.albumId !== albumId ||
-          response.photo.isPinned !== intent.body.isPinned ||
-          response.photo.revision < intent.body.expectedRevision ||
-          (response.changed &&
-            response.photo.revision !== intent.body.expectedRevision + 1) ||
-          (!response.changed &&
-            response.photo.revision !== intent.body.expectedRevision)
-        )
-          throw new PinProtocolError();
-
-        pinIntentsRef.current.delete(photo.id);
-        setPinRetryTargets((current) => {
-          if (!current.has(photo.id)) return current;
-          const next = new Map(current);
-          next.delete(photo.id);
-          return next;
+        setPinPreview(new Map(pinDesired.current));
+      }
+      if (pinPendingRef.current.has(id)) return;
+      pinPendingRef.current.add(id);
+      setPinPendingPhotoIds(new Set(pinPendingRef.current));
+      setPinErrors((old) => {
+        const next = new Map(old);
+        next.delete(id);
+        return next;
+      });
+      setPinRetryTargets((old) => {
+        const next = new Map(old);
+        next.delete(id);
+        return next;
+      });
+      let confirmed =
+        galleryRef.current.photos.find((item) => item.id === id) ?? photo;
+      const readCurrentPin = async () => {
+        const signal = new AbortController().signal;
+        const seen = new Set<string>();
+        let cursor: string | null = null;
+        do {
+          const page = await fetchAlbumPhotos(albumId, cursor, signal);
+          const fresh = page.photos.find((item) => item.id === id);
+          if (fresh?.isPinned !== undefined && fresh.pinRevision !== undefined)
+            return { isPinned: fresh.isPinned, pinRevision: fresh.pinRevision };
+          cursor = page.nextCursor;
+          if (cursor !== null) {
+            if (seen.has(cursor)) throw new PinProtocolError();
+            seen.add(cursor);
+          }
+        } while (cursor !== null);
+        throw new PinProtocolError();
+      };
+      const applyConfirmed = (isPinned: boolean, pinRevision: number) => {
+        confirmedPins.current.set(id, {
+          sequence: ++changeSequence.current,
+          patch: { isPinned, pinRevision },
         });
+        confirmed = { ...confirmed, isPinned, pinRevision };
         const current = galleryRef.current;
-        if (current.albumId === albumId) {
+        if (current.albumId === albumId)
           commitGallery({
             ...current,
             photos: current.photos.map((item) =>
-              item.id === photo.id
-                ? {
-                    ...item,
-                    isPinned: response.photo.isPinned,
-                    pinRevision: response.photo.revision,
-                  }
-                : item,
+              item.id === id ? { ...item, isPinned, pinRevision } : item,
             ),
           });
+      };
+      try {
+        while (
+          pinIntentsRef.current.has(id) ||
+          pinDesired.current.get(id) !== confirmed.isPinned
+        ) {
+          let intent = pinIntentsRef.current.get(id);
+          if (!intent) {
+            if (!commandIdentity) {
+              const identity = ownerIdentitySchema.parse(
+                await readPinJson('/api/v1/me', {
+                  headers: { Accept: 'application/json' },
+                }),
+              );
+              commandIdentity = {
+                actor: identity.actor.id,
+                session: identity.sessionId,
+              };
+            }
+            const target = pinDesired.current.get(id);
+            if (target === undefined || target === confirmed.isPinned) break;
+            const body = setPhotoPinSchema.parse({
+              requestId: crypto.randomUUID(),
+              expectedRevision: confirmed.pinRevision,
+              isPinned: target,
+            });
+            intent = {
+              body,
+              actor: commandIdentity.actor,
+              session: commandIdentity.session,
+              desiredSequence: pinDesiredSequence.current.get(id) ?? 0,
+            };
+            pinIntentsRef.current.set(id, intent);
+          }
+          const response = setPhotoPinResultSchema.parse(
+            await readPinJson(
+              '/api/v1/photos/' + encodeURIComponent(id) + '/pin',
+              {
+                method: 'PUT',
+                headers: {
+                  Accept: 'application/json',
+                  'Content-Type': 'application/json',
+                  'X-Kino-Expected-Actor': intent.actor,
+                  'X-Kino-Expected-Session': intent.session,
+                },
+                body: JSON.stringify(intent.body),
+              },
+            ),
+          );
+          if (
+            response.photo.photoId !== id ||
+            response.photo.albumId !== albumId ||
+            response.photo.isPinned !== intent.body.isPinned ||
+            response.photo.revision !==
+              intent.body.expectedRevision + Number(response.changed)
+          )
+            throw new PinProtocolError();
+          // Replayed acknowledgements describe the original operation, not
+          // necessarily the current pin after another tab's edits.
+          if (intent.uncertain) {
+            const fresh = await readCurrentPin();
+            applyConfirmed(fresh.isPinned, fresh.pinRevision);
+            if (pinDesiredSequence.current.get(id) === intent.desiredSequence)
+              pinDesired.current.set(id, fresh.isPinned);
+          } else {
+            applyConfirmed(response.photo.isPinned, response.photo.revision);
+          }
+          pinIntentsRef.current.delete(id);
         }
-        setPinError(null);
-        setPinStateUncertain(pinIntentsRef.current.size > 0);
-        if (activePhotoIdRef.current === photo.id)
-          pinRefreshPendingRef.current = true;
-        else void refreshFirstPagePreservingPhoto();
+        pinDesired.current.delete(id);
+        pinDesiredSequence.current.delete(id);
+        // Refresh once all active pin edits have settled (server cursor has pinned order).
+        pinRefreshPendingRef.current = true;
       } catch (error) {
-        const definiteHttpFailure =
+        const definite =
           error instanceof PinHttpError &&
           [400, 401, 403, 404, 409, 422].includes(error.status);
-        const hasRetryableIntent = pinIntentsRef.current.has(photo.id);
-        if (!hasRetryableIntent) {
-          setPinStateUncertain(pinIntentsRef.current.size > 0);
-          setPinError(
-            error instanceof PinHttpError && error.status === 401
-              ? '登入狀態已逾期，請重新登入後再設定置頂。'
-              : error instanceof PinHttpError && error.status === 403
-                ? '目前登入身分無法修改此照片的置頂狀態。'
-                : '無法確認攝影師身分，置頂狀態尚未變更。',
-          );
-        } else if (definiteHttpFailure) {
-          pinIntentsRef.current.delete(photo.id);
-          setPinRetryTargets((current) => {
-            if (!current.has(photo.id)) return current;
-            const next = new Map(current);
-            next.delete(photo.id);
-            return next;
-          });
-          setPinStateUncertain(pinIntentsRef.current.size > 0);
-          setPinError(
-            error instanceof PinHttpError && error.status === 409
-              ? '置頂資料已變更，相簿正在更新，請重新確認。'
-              : error instanceof PinHttpError && error.status === 401
-                ? '登入狀態已逾期，請重新登入後再設定置頂。'
-                : error instanceof PinHttpError && error.status === 403
-                  ? '目前登入身分無法修改此照片的置頂狀態。'
-                  : '置頂設定未套用，請確認相簿資料後再試。',
-          );
+        const intent = pinIntentsRef.current.get(id);
+        if (!intent || (definite && !intent.uncertain)) {
           if (error instanceof PinHttpError && error.status === 409) {
-            if (activePhotoIdRef.current === photo.id) {
-              pinRefreshPendingRef.current = true;
-            } else {
-              void refreshFirstPagePreservingPhoto();
+            try {
+              const fresh = await readCurrentPin();
+              applyConfirmed(fresh.isPinned, fresh.pinRevision);
+            } catch {
+              // Keep the explicit rollback warning if the refresh is unavailable.
             }
+            pinRefreshPendingRef.current = true;
           }
+          pinIntentsRef.current.delete(id);
+          pinDesired.current.delete(id);
+          pinDesiredSequence.current.delete(id);
+          setPinErrors((old) =>
+            new Map(old).set(
+              id,
+              error instanceof PinHttpError && error.status === 409
+                ? '置頂資料已變更，尚未儲存的操作已取消，請重新確認。'
+                : '置頂未儲存（含尚未送出的變更），請重新操作。',
+            ),
+          );
         } else {
-          const retryTarget = pinIntentsRef.current.get(photo.id)?.body
-            .isPinned;
-          if (retryTarget !== undefined)
-            setPinRetryTargets((current) => {
-              const next = new Map(current);
-              next.set(photo.id, retryTarget);
-              return next;
-            });
-          setPinStateUncertain(true);
-          setPinError('置頂操作結果尚未確認；再次點擊會重試同一筆操作。');
+          // Auth failure on a replay does not settle the original uncertain PUT.
+          intent.uncertain = true;
+          setPinRetryTargets((old) =>
+            new Map(old).set(id, intent.body.isPinned),
+          );
+          setPinErrors((old) =>
+            new Map(old).set(id, '置頂儲存結果尚未確認，請重試原操作。'),
+          );
         }
       } finally {
-        pinPendingRef.current.delete(photo.id);
-        setPinPendingPhotoIds((current) => {
-          const next = new Set(current);
-          next.delete(photo.id);
-          return next;
-        });
+        pinPendingRef.current.delete(id);
+        setPinPendingPhotoIds(new Set(pinPendingRef.current));
+        setPinPreview(new Map(pinDesired.current));
+        if (
+          !pinPendingRef.current.size &&
+          !pinIntentsRef.current.size &&
+          pinRefreshPendingRef.current &&
+          !activePhotoIdRef.current
+        ) {
+          pinRefreshPendingRef.current = false;
+          void refreshFirstPagePreservingPhoto(true, true);
+        }
       }
     },
     [albumId, commitGallery, refreshFirstPagePreservingPhoto, uploadContext],
@@ -1323,6 +1509,7 @@ export function AlbumGallery({
     const controller = new AbortController();
     requestController.current = controller;
     const generation = ++requestSequence.current;
+    const started = changeSequence.current;
 
     void fetchAlbumPhotos(albumId, null, controller.signal)
       .then((result) => {
@@ -1330,7 +1517,7 @@ export function AlbumGallery({
           return;
         commitGallery({
           albumId,
-          photos: deduplicatePhotos(result.photos),
+          photos: deduplicatePhotos(preserveNewerEdits(result.photos, started)),
           nextCursor: result.nextCursor,
           loading: false,
           loadingMore: false,
@@ -1359,7 +1546,7 @@ export function AlbumGallery({
       requestController.current?.abort();
       requestController.current = null;
     };
-  }, [albumId, commitGallery]);
+  }, [albumId, commitGallery, preserveNewerEdits]);
 
   const activePhoto =
     activePhotoId === null
@@ -1385,6 +1572,22 @@ export function AlbumGallery({
     ? readyPhotos.findIndex((photo) => photo.id === activePhoto.id)
     : -1;
   const lightboxOpen = activePhoto !== undefined;
+  lightboxShortcutRef.current = (key: string) => {
+    if (key.toLowerCase() === 'i') {
+      showLightboxPanel('info');
+      return;
+    }
+    if (!activePhoto || !uploadContext) return;
+    if (lightboxPanel !== 'versions') {
+      if (isLightboxPanelBlocked('versions')) return;
+      showLightboxPanel('versions');
+    } else if (anyPending) return;
+    setComparisonShortcut((old) => ({
+      photoId: activePhoto.id,
+      generation: activePhotoSelectionGeneration,
+      request: (old?.request ?? 0) + 1,
+    }));
+  };
 
   useEffect(() => {
     if (lightboxPanel !== 'comments' || !activePhoto?.id) return;
@@ -1401,9 +1604,15 @@ export function AlbumGallery({
     usePhotoFilmstripWindow(readyPhotos, activePhotoIndex);
 
   useEffect(() => {
-    if (!pinRefreshPendingRef.current || lightboxOpen) return;
+    if (
+      !pinRefreshPendingRef.current ||
+      lightboxOpen ||
+      pinPendingRef.current.size ||
+      pinIntentsRef.current.size
+    )
+      return;
     pinRefreshPendingRef.current = false;
-    void refreshFirstPagePreservingPhoto();
+    void refreshFirstPagePreservingPhoto(true, true);
   }, [lightboxOpen, refreshFirstPagePreservingPhoto]);
 
   useEffect(() => {
@@ -1482,9 +1691,7 @@ export function AlbumGallery({
       albumCommentPendingRef.current ||
       albumAnnotationPendingRef.current ||
       ownerAnnotationPendingRef.current ||
-      recommendationPendingRef.current ||
-      pinPendingRef.current.size > 0 ||
-      pinIntentsRef.current.size > 0
+      recommendationPendingRef.current
     )
       return false;
     const linkedPhotoId = currentPhotoId();
@@ -1516,9 +1723,7 @@ export function AlbumGallery({
         albumCommentPendingRef.current ||
         albumAnnotationPendingRef.current ||
         ownerAnnotationPendingRef.current ||
-        recommendationPendingRef.current ||
-        pinPendingRef.current.size > 0 ||
-        pinIntentsRef.current.size > 0
+        recommendationPendingRef.current
       )
         return;
       const photos = readyPhotos;
@@ -1597,6 +1802,23 @@ export function AlbumGallery({
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
+      if (event.key.toLowerCase() === 'i' || event.key === '\\') {
+        if (
+          event.repeat ||
+          event.isComposing ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          (event.target instanceof Element &&
+            event.target.closest(
+              'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+            ))
+        )
+          return;
+        event.preventDefault();
+        lightboxShortcutRef.current(event.key);
+        return;
+      }
       if (
         (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
         event.target instanceof Element &&
@@ -1802,7 +2024,11 @@ export function AlbumGallery({
                 <StudioIcon name="big" width={20} height={20} />
               </button>
             </PrototypeSegment>
-            <details ref={ownerMoreRef} className="owner-gallery-more">
+            <details
+              ref={ownerMoreRef}
+              name="kino-album-actions"
+              className="owner-gallery-more"
+            >
               <summary aria-label="更多相簿功能" title="更多相簿功能">
                 <StudioIcon name="more" width={20} height={20} />
               </summary>
@@ -1865,15 +2091,17 @@ export function AlbumGallery({
           </div>
         </div>
 
-        {galleryMark && (
-          <GalleryMarkSave
-            key={galleryMark.photoId + galleryMark.versionId}
-            change={galleryMark}
-            onSaved={markSaved}
-            onFailure={markFailed}
-          />
-        )}
-        {galleryMarkError && <p role="alert">{galleryMarkError}</p>}
+        {Array.from(metadataQueue.errors, ([key, message]) => (
+          <p key={key} role="alert">
+            {galleryForRender.photos.find(
+              (photo) => photo.id + ':' + photo.versionId === key,
+            )?.filename ?? '照片'}
+            ：{message}{' '}
+            <button type="button" onClick={() => metadataQueue.retry(key)}>
+              {metadataQueue.patches.has(key) ? '重試原操作' : '知道了'}
+            </button>
+          </p>
+        ))}
         {pickMode && (
           <div className="owner-multi-tray" aria-label="多選操作">
             <button
@@ -1913,11 +2141,13 @@ export function AlbumGallery({
           </p>
         )}
 
-        {pinError && (
-          <p className="mt-3 text-sm text-rose-700" role="alert">
-            {pinError}
+        {Array.from(pinErrors, ([id, message]) => (
+          <p key={id} className="mt-3 text-sm text-rose-700" role="alert">
+            {galleryForRender.photos.find((photo) => photo.id === id)
+              ?.filename ?? '照片'}
+            ：{message}
           </p>
-        )}
+        ))}
 
         {galleryForRender.loading && (
           <p className="mt-5 text-sm text-stone-600" role="status">
@@ -2007,19 +2237,8 @@ export function AlbumGallery({
             {visiblePhotos.map((photo) => {
               const review = reviewSummary?.photos[photo.id];
               const displayFilename = photoDisplayName(photo.filename);
-              const mark =
-                galleryMark?.photoId === photo.id &&
-                galleryMark.versionId === photo.versionId
-                  ? galleryMark
-                  : null;
-              const rating =
-                mark?.field === 'rating'
-                  ? mark.value
-                  : (photo.photographerRating ?? null);
-              const label =
-                mark?.field === 'label'
-                  ? mark.value
-                  : (photo.photographerLabel ?? null);
+              const rating = photo.photographerRating ?? null;
+              const label = photo.photographerLabel ?? null;
               const imageKey = thumbnailKey(photo);
               const thumbnailFailed = failedThumbnails.has(imageKey);
               const showThumbnail = canShowThumbnail(photo) && !thumbnailFailed;
@@ -2200,29 +2419,58 @@ export function AlbumGallery({
                       <GalleryMarkControls
                         rating={rating}
                         label={label}
-                        disabled={!!galleryMark || anyPending || pickMode}
+                        disabled={pickMode || anyPending}
                         onChange={(patch) => {
-                          setGalleryMarkError('');
-                          setGalleryMark({
-                            photoId: photo.id,
-                            versionId: photo.versionId,
-                            ...patch,
-                          });
+                          if (patch.field === 'rating')
+                            metadataQueue.enqueue(photo.id, photo.versionId, {
+                              rating:
+                                patch.value === null
+                                  ? { state: 'clear' }
+                                  : { state: 'set', value: patch.value },
+                            });
+                          else
+                            metadataQueue.enqueue(photo.id, photo.versionId, {
+                              label:
+                                patch.value === null
+                                  ? { state: 'clear' }
+                                  : { state: 'set', value: patch.value },
+                            });
                         }}
                       />
                     )}
                   {(galleryView === 'list' ||
+                    (photo.versionNo ?? 1) > 1 ||
                     photo.isPinned ||
+                    (uploadContext &&
+                      galleryView === 'masonry' &&
+                      !pickMode &&
+                      photo.isPinned !== undefined &&
+                      photo.pinRevision !== undefined) ||
                     (galleryView === 'masonry' && (rating || label)) ||
                     photo.photographerRecommended ||
                     (review &&
                       (review.commentCount > 0 || review.delivered))) && (
                     <div className="owner-photo-review-badges">
-                      {photo.isPinned && (
+                      {uploadContext &&
+                      galleryView === 'masonry' &&
+                      !pickMode &&
+                      photo.isPinned !== undefined &&
+                      photo.pinRevision !== undefined ? (
+                        <PhotoPinButton
+                          photo={photo}
+                          pending={pinPendingPhotoIds.has(photo.id)}
+                          retryTarget={pinRetryTargets.get(photo.id)}
+                          onClick={() => void setPhotoPinned(photo)}
+                          badge
+                        />
+                      ) : photo.isPinned ? (
                         <span>
                           <StudioIcon name="pin" width={14} height={14} />
                           置頂
                         </span>
+                      ) : null}
+                      {(photo.versionNo ?? 1) > 1 && (
+                        <span>V{photo.versionNo}</span>
                       )}
                       {photo.photographerRecommended && <span>推薦</span>}
                       {galleryView === 'masonry' && rating && (
@@ -2264,18 +2512,6 @@ export function AlbumGallery({
                       )}
                     </div>
                   )}
-                  {uploadContext &&
-                    galleryView === 'masonry' &&
-                    !pickMode &&
-                    photo.isPinned !== undefined &&
-                    photo.pinRevision !== undefined && (
-                      <PhotoPinButton
-                        photo={photo}
-                        pending={pinPendingPhotoIds.has(photo.id)}
-                        retryTarget={pinRetryTargets.get(photo.id)}
-                        onClick={() => void setPhotoPinned(photo)}
-                      />
-                    )}
                   {photo.processing === 'retryable' && uploadContext && (
                     <ProcessingReview
                       key={`${photo.id}:${photo.versionId}:retry`}
@@ -2401,9 +2637,30 @@ export function AlbumGallery({
                     攝影師推薦
                   </span>
                 )}
-                {pinError && (
+                {Array.from(
+                  metadataQueue.errors,
+                  ([key, message]) =>
+                    key === activePhoto.id + ':' + activePhoto.versionId && (
+                      <p
+                        className="kino-photo-detail-pin-error"
+                        role="alert"
+                        key={key}
+                      >
+                        {message}{' '}
+                        <button
+                          type="button"
+                          onClick={() => metadataQueue.retry(key)}
+                        >
+                          {metadataQueue.patches.has(key)
+                            ? '重試原操作'
+                            : '知道了'}
+                        </button>
+                      </p>
+                    ),
+                )}
+                {pinErrors.has(activePhoto.id) && (
                   <p className="kino-photo-detail-pin-error" role="alert">
-                    {pinError}
+                    {pinErrors.get(activePhoto.id)}
                   </p>
                 )}
                 {!annotationCanvasPortalActive &&
@@ -2489,6 +2746,7 @@ export function AlbumGallery({
               <aside
                 id={photoToolsId}
                 hidden={!photoToolsOpen}
+                inert={!photoToolsOpen}
                 className="kino-photo-detail-tools"
                 onClickCapture={(event) => {
                   const trigger =
@@ -2563,6 +2821,29 @@ export function AlbumGallery({
                         toolbarTarget={photographerToolbar}
                         onPendingChange={onRecommendationPendingChange}
                         onSaved={markSaved}
+                        initialMarks={
+                          activePhoto.photographerRecommended === undefined
+                            ? undefined
+                            : {
+                                rating: activePhoto.photographerRating ?? null,
+                                label: activePhoto.photographerLabel ?? null,
+                                recommended:
+                                  activePhoto.photographerRecommended,
+                              }
+                        }
+                        savedPhoto={metadataQueue.confirmed.get(
+                          activePhoto.id + ':' + activePhoto.versionId,
+                        )}
+                        pendingPatch={metadataQueue.patches.get(
+                          activePhoto.id + ':' + activePhoto.versionId,
+                        )}
+                        onChange={(patch) =>
+                          metadataQueue.enqueue(
+                            activePhoto.id,
+                            activePhoto.versionId,
+                            patch,
+                          )
+                        }
                       />
                     </section>
                   )}
@@ -2605,6 +2886,13 @@ export function AlbumGallery({
                       photoId={activePhoto.id}
                       filename={activePhoto.filename}
                       expectedCurrentVersionId={activePhoto.versionId}
+                      openRequest={
+                        comparisonShortcut?.photoId === activePhoto.id &&
+                        comparisonShortcut.generation ===
+                          activePhotoSelectionGeneration
+                          ? comparisonShortcut.request
+                          : 0
+                      }
                       canvasTarget={
                         lightboxPanel === 'versions'
                           ? comparisonCanvasHost

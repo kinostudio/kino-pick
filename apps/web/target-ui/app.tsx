@@ -756,6 +756,7 @@ function ProjectPage({
                           <details
                             ref={albumSwitcher}
                             className="owner-album-switcher"
+                            name="kino-album-actions"
                           >
                             <summary aria-label="切換相簿">
                               <span>{album.name}</span>

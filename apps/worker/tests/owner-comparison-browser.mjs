@@ -399,17 +399,13 @@ export async function runOwnerComparisonBrowserChecks({
         albumName,
         filename: 'versioned-fixture.jpg',
       });
-      await dialog
-        .getByRole('group', { name: '照片操作' })
-        .getByRole('button', { name: '版本', exact: true })
-        .click();
+      await page.keyboard.press('Backslash');
       const entry = page.getByTestId('owner-version-comparison-entry');
-      await expect(entry).toBeVisible();
-      await entry.click();
-
       const canvas = page.getByTestId('owner-compare-canvas');
       const pair = page.getByTestId('owner-version-comparison-pair');
       const versionSelect = page.getByTestId('owner-version-comparison-select');
+      await expect(canvas).toBeVisible();
+      await page.keyboard.press('Backslash');
       await expect(canvas).toBeVisible();
       await expect(
         dialog
@@ -527,6 +523,42 @@ export async function runOwnerComparisonBrowserChecks({
         await button.click();
         await expect(button).toHaveAttribute('aria-pressed', 'true');
         await expect(canvas).toBeVisible();
+        const zoomControl = dialog.getByRole('slider', {
+          name: '比較畫面縮放',
+        });
+        await zoomControl.press('Home');
+        await zoomControl.press('ArrowRight');
+        await expect(zoomControl).toHaveValue('1.5');
+        await expect
+          .poll(() =>
+            canvas
+              .locator('img')
+              .evaluateAll((images) =>
+                images.map((image) => image.style.transform),
+              ),
+          )
+          .toEqual([
+            'translate(0%, 0%) scale(1.5)',
+            'translate(0%, 0%) scale(1.5)',
+          ]);
+        if (mode === 'side') {
+          await expect(canvas.locator('img')).toHaveCount(2);
+        }
+        if (mode === 'overlay') {
+          const clickSwitch = page.getByTestId('owner-compare-overlay-toggle');
+          const imageOpacity = () =>
+            canvas
+              .locator('img')
+              .evaluateAll((images) =>
+                images.map((image) => image.style.opacity),
+              );
+          await clickSwitch.click();
+          await expect.poll(imageOpacity).toEqual(['0', '1']);
+          await clickSwitch.press('Space');
+          await expect.poll(imageOpacity).toEqual(['1', '0']);
+          await clickSwitch.click();
+          await expect.poll(imageOpacity).toEqual(['1', '0.5']);
+        }
       }
       assert.deepEqual(observations.headMutations, []);
       assert.deepEqual(await readHeadSnapshot(db, photoId), expectedHead);

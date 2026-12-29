@@ -433,6 +433,7 @@ app.get('/api/guest/albums/:albumId/photos', async (c) => {
       secret,
       c.req.param('albumId'),
       query.cursor,
+      guestVersionComparisonCapability(c.env),
     );
     if (photographerRecommendationsCapability(c.env)) {
       const recommended = await readPhotographerRecommendationBadges(

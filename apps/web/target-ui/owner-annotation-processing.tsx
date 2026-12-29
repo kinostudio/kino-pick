@@ -1,4 +1,5 @@
 'use client';
+import { hasPotentialAnnotationProcessingRecovery } from './annotation-processing-journal';
 
 import {
   useCallback,
@@ -619,7 +620,9 @@ export function OwnerAnnotationProcessingPanel({
     current.featureEnabled &&
     (preparing ||
       journalPending ||
-      (requiresJournalHydration && !journalScopeReady));
+      (requiresJournalHydration &&
+        !journalScopeReady &&
+        hasPotentialAnnotationProcessingRecovery(albumId)));
   useEffect(() => {
     const reported = pending;
     if (lastPendingReportRef.current !== reported) {
