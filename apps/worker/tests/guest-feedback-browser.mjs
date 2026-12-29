@@ -426,7 +426,9 @@ function assertInitialReads(
 ) {
   // React may commit more than one gallery page together. Access is checked
   // before feedback capabilities; browse-only guests skip the latter entirely.
-  const hydrations = observations.accessReads - 3;
+  // Expiry and background activity read access eagerly. Downloads are now
+  // mounted only after opening the download panel, not on album entry.
+  const hydrations = observations.accessReads - 2;
   assert.ok(
     hydrations >= (canRate && canFavorite ? 2 : 1) &&
       hydrations <= readsPerLoad,
