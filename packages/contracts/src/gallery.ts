@@ -9,6 +9,7 @@ export const galleryPhotoSchema = z
     id: z.uuid(),
     linkId: z.number().int().positive().safe().optional(),
     versionId: z.uuid(),
+    versionNo: z.number().int().positive().safe().optional(),
     filename: z.string().min(1).max(255),
     ...galleryMarkFields,
     photographerRecommended: z.boolean().optional(),

@@ -518,6 +518,8 @@ async function checkDisabledWorker({
       { waitUntil: 'networkidle' },
     );
     assert.equal(response?.status(), 200);
+    assert.equal(state.observations.capabilities.length, 0);
+    await openGuestMenu(state.page);
     await expect
       .poll(() => state.observations.capabilities.length)
       .toBeGreaterThan(0);

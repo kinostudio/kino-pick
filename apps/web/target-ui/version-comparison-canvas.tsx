@@ -36,6 +36,7 @@ export type VersionComparisonCanvasProps = {
   panY: number;
   opacity: number;
   manualOverlayMode: ManualOverlayMode;
+  onManualOverlayModeChange: (mode: ManualOverlayMode) => void;
   onImageError: (id: string) => void;
   testIdPrefix?: string;
   ariaLabel?: string;
@@ -54,6 +55,7 @@ export function VersionComparisonCanvas({
   panY,
   opacity,
   manualOverlayMode,
+  onManualOverlayModeChange,
   onImageError,
   testIdPrefix = 'compare',
   ariaLabel = '版本比較畫布',
@@ -177,18 +179,22 @@ export function VersionComparisonCanvas({
               draggable={false}
               onError={() => onImageError(before.id)}
               className="absolute inset-0 h-full w-full select-none object-contain"
+              style={{ transform }}
             />
-            <img
-              key={afterImageKey}
-              src={after.src}
-              alt={after.alt}
-              draggable={false}
-              onError={() => onImageError(after.id)}
-              className="absolute inset-0 h-full w-full select-none object-contain"
-              style={{
-                clipPath: 'inset(0 0 0 ' + splitDisplayPosition + ')',
-              }}
-            />
+            <div
+              className="absolute inset-0"
+              style={{ clipPath: 'inset(0 0 0 ' + splitDisplayPosition + ')' }}
+            >
+              <img
+                key={afterImageKey}
+                src={after.src}
+                alt={after.alt}
+                draggable={false}
+                onError={() => onImageError(after.id)}
+                className="absolute inset-0 h-full w-full select-none object-contain"
+                style={{ transform }}
+              />
+            </div>
             <div
               aria-hidden="true"
               className="pointer-events-none absolute left-3 top-3 z-10 rounded bg-black/65 px-2 py-1 text-[10px] font-semibold tracking-wide text-white shadow"
@@ -289,6 +295,7 @@ export function VersionComparisonCanvas({
               onError={() => onImageError(before.id)}
               className="absolute inset-0 h-full w-full select-none object-contain"
               style={{
+                transform,
                 opacity: manualOverlayMode === 'after' ? 0 : 1,
               }}
             />
@@ -300,6 +307,7 @@ export function VersionComparisonCanvas({
               onError={() => onImageError(after.id)}
               className="absolute inset-0 h-full w-full select-none object-contain"
               style={{
+                transform,
                 opacity:
                   manualOverlayMode === 'before'
                     ? 0
@@ -307,6 +315,28 @@ export function VersionComparisonCanvas({
                       ? 1
                       : opacity / 100,
               }}
+            />
+            <button
+              type="button"
+              data-testid={testIdPrefix + '-overlay-toggle'}
+              aria-label={
+                manualOverlayMode === null
+                  ? '點擊切換至' + after.label
+                  : manualOverlayMode === 'after'
+                    ? '點擊切換至' + before.label
+                    : '恢復透明重疊'
+              }
+              title="點擊切換比較版本"
+              className="absolute inset-0 cursor-pointer border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+              onClick={() =>
+                onManualOverlayModeChange(
+                  manualOverlayMode === null
+                    ? 'after'
+                    : manualOverlayMode === 'after'
+                      ? 'before'
+                      : null,
+                )
+              }
             />
           </div>
         )}

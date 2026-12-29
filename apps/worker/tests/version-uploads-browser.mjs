@@ -671,7 +671,7 @@ export async function runVersionUploadsBrowserChecks({
       await expect(uploadPanel.locator('input[type="file"]')).toHaveCount(0);
       await expect(
         uploadPanel.getByRole('button', {
-          name: /建立版本工作並上傳|接續同一版本工作/,
+          name: /建立版本並上傳|接續上傳/,
         }),
       ).toHaveCount(0);
       await expect
@@ -707,7 +707,7 @@ export async function runVersionUploadsBrowserChecks({
       const uploadPanel = page.locator('[data-photo-version-upload-panel]');
       await expect(uploadPanel).toBeVisible();
       await expect(
-        uploadPanel.getByRole('heading', { name: '建立照片版本' }),
+        uploadPanel.getByRole('heading', { name: '上傳新版本' }),
       ).toBeVisible();
       await expect
         .poll(() => enabled.observations.capabilityReads.length)
@@ -717,22 +717,22 @@ export async function runVersionUploadsBrowserChecks({
         true,
       );
 
-      const operation = uploadPanel.getByLabel('版本操作', { exact: true });
-      await expect(operation).toHaveValue('new_retouch');
-      await expect(operation.locator('option')).toHaveCount(2);
-      await operation.selectOption('replace_current');
-      const replacementConfirm =
-        '我確認這是取代目前照片版本的明確操作，並了解舊版本會保留且不會自動成為目前版本。';
+      const operation = uploadPanel.getByRole('group', { name: '版本類型' });
+      await expect(
+        operation.getByRole('radio', { name: '新增修圖版本' }),
+      ).toBeChecked();
+      await operation.getByRole('radio', { name: '取代目前版本' }).check();
+      const replacementConfirm = '我確認要建立取代版本，稍後再手動切換。';
       const confirmation = uploadPanel.getByLabel(replacementConfirm, {
         exact: true,
       });
       await expect(confirmation).toBeVisible();
       await confirmation.check();
       await uploadPanel
-        .getByLabel('版本說明', { exact: true })
+        .getByLabel('版本說明（選填）', { exact: true })
         .fill('Browser acceptance replacement');
       await uploadPanel
-        .getByLabel('標籤（每行或逗號分隔，最多 16 個）', { exact: true })
+        .getByLabel('標籤（選填）', { exact: true })
         .fill('browser,acceptance');
 
       const original = pngFixture();
@@ -742,9 +742,16 @@ export async function runVersionUploadsBrowserChecks({
         mimeType: 'image/png',
         buffer: original,
       });
-      await expect(uploadPanel.getByText(/照片檢查完成/)).toBeVisible();
+      const ready = uploadPanel
+        .getByRole('status')
+        .filter({ hasText: '照片檢查完成，尚未上傳。' });
+      await expect(ready).toBeVisible();
+      // Regression: the drawer used to inherit white text on a light status surface.
+      await expect(ready).toHaveCSS('color', 'rgb(241, 241, 240)');
+      await expect(ready).toHaveCSS('background-color', 'rgb(32, 34, 34)');
+      assert.equal(enabled.observations.initRequests.length, 0);
       const submit = uploadPanel.getByRole('button', {
-        name: '建立版本工作並上傳',
+        name: '建立版本並上傳',
         exact: true,
       });
       await expect(submit).toBeEnabled();
@@ -832,7 +839,7 @@ export async function runVersionUploadsBrowserChecks({
         restoredPanel.getByText(/原檔大小、格式、雜湊及尺寸均符合/),
       ).toBeVisible();
       await restoredPanel
-        .getByRole('button', { name: '接續同一版本工作', exact: true })
+        .getByRole('button', { name: '接續上傳', exact: true })
         .click();
       await expect
         .poll(() => enabled.observations.completionRequests.length)
@@ -854,7 +861,7 @@ export async function runVersionUploadsBrowserChecks({
       await expect(restoredDialog).toBeVisible();
       await expect(
         restoredPanel.getByRole('button', {
-          name: '接續同一版本工作',
+          name: '接續上傳',
           exact: true,
         }),
       ).toHaveCount(0);

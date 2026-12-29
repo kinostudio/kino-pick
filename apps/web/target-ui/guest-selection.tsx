@@ -79,9 +79,17 @@ import {
   GuestRatingBadge,
   GuestFeedbackProvider,
   GuestFeedbackControls,
+  GuestFeedbackReadRetry,
 } from './guest-feedback';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { z } from 'zod';
 import { planSelectionBatch } from '../../../packages/domain/src/selection-bounds';
 import { Button } from '@kino-pic/ui';
@@ -229,6 +237,8 @@ async function loadGuestSelectionSnapshot(
         throw new ApiFailure(409, 'SELECTION_CHANGED');
       }
 
+      if (seenCursors.size === 0) return { page: firstPage, selectedMap };
+
       // Confirm the cursor walk still matches the current first-page revision.
       const confirmedPage = await requestJson(
         `/api/guest/albums/${albumId}/selection`,
@@ -332,6 +342,14 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
   const [gallerySort, setGallerySort] = useState<GallerySort>('newest');
   const [photoFilter, setPhotoFilter] = useState<PhotoFilter>('all');
   const [openPanel, setOpenPanel] = useState<'download' | 'more' | null>(null);
+  const [visitedPanels, setVisitedPanels] = useState({
+    download: false,
+    more: false,
+  });
+  const togglePanel = (panel: 'download' | 'more') => {
+    setVisitedPanels((old) => (old[panel] ? old : { ...old, [panel]: true }));
+    setOpenPanel((old) => (old === panel ? null : panel));
+  };
   const [galleryView, setGalleryView] = useState<GalleryView>(() => {
     const fallback = readGalleryView(window.location.search);
     try {
@@ -403,8 +421,11 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     setAnnotationPending(pending);
   }, []);
   const restoreComparisonFocusRef = useRef(false);
+  const allowedCompareEntryRef = useRef<HTMLButtonElement | null>(null);
+  const infoEntryRef = useRef<HTMLButtonElement | null>(null);
   const comparisonButtonRef = useCallback(
     (button: HTMLButtonElement | null) => {
+      allowedCompareEntryRef.current = button;
       if (button && restoreComparisonFocusRef.current) {
         restoreComparisonFocusRef.current = false;
         button.focus();
@@ -526,7 +547,11 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
   const confirmDialogWasOpenRef = useRef(false);
   const logoutRequestIdRef = useRef<string | null>(null);
   const selectionRequestGenerationRef = useRef(0);
+  const receivedPages = useRef<GalleryPage[]>([]);
+  const galleryRead = useRef<AbortController | null>(null);
   const onAnnotationsUnauthorized = useCallback(() => {
+    galleryRead.current?.abort();
+    receivedPages.current = [];
     // A current Guest 401 invalidates the shared gallery identity, including
     // the Lightbox preview outside the annotations panel. Keep recovery storage.
     selectionRequestGenerationRef.current++;
@@ -618,70 +643,100 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     [albumId],
   );
 
+  // Keep the transport paginated, but publish a stable catalog instead of
+  // re-sorting, hydrating feedback and laying out the wall on every response.
+  const [readAttempt, setReadAttempt] = useState(0);
   useEffect(() => {
-    let active = true;
-    void requestJson(`/api/guest/albums/${albumId}/photos`, galleryPageSchema)
-      .then((photosData) => {
-        if (!active) return;
-        setPhotosState({ status: 'ready', value: [photosData] });
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    galleryRead.current = controller;
+    const read = async () => {
+      const pages = [...receivedPages.current];
+      let cursor = pages.at(-1)?.nextCursor ?? null;
+      const seen = new Set(
+        pages.map((page) => page.nextCursor).filter(Boolean),
+      );
+      try {
+        do {
+          const path =
+            `/api/guest/albums/${albumId}/photos` +
+            (cursor ? '?cursor=' + encodeURIComponent(cursor) : '');
+          let page: GalleryPage;
+          try {
+            page = await requestJson(path, galleryPageSchema, { signal });
+          } catch (error) {
+            // Only retry transient reads, once, from this cursor. Auth failures
+            // and invalid data must not become a loop or expose previous rows.
+            if (
+              signal.aborted ||
+              !(
+                error instanceof TypeError ||
+                (error instanceof ApiFailure &&
+                  [502, 503, 504].includes(error.statusCode))
+              )
+            )
+              throw error;
+            await new Promise((resolve) => setTimeout(resolve, 350));
+            signal.throwIfAborted();
+            page = await requestJson(path, galleryPageSchema, { signal });
+          }
+          signal.throwIfAborted();
+          if (page.nextCursor && seen.has(page.nextCursor))
+            throw new ApiFailure(409, 'CURSOR_REPEATED');
+          if (pages.length === 0 && page.nextCursor) {
+            // Real first-screen images start now. Keep these DOM nodes mounted;
+            // a separate image preload could fetch protected no-store URLs twice.
+            setPhotosState({ status: 'ready', value: [page] });
+          }
+          pages.push(page);
+          if (page.nextCursor) seen.add(page.nextCursor);
+          cursor = page.nextCursor;
+        } while (cursor);
+        receivedPages.current = pages;
+        setGalleryPageError(null);
+        setPhotosState({ status: 'ready', value: pages });
+      } catch (error) {
+        if (signal.aborted) return;
         const fail =
-          err instanceof ApiFailure
-            ? err
+          error instanceof ApiFailure
+            ? error
             : new ApiFailure(503, 'SERVICE_UNAVAILABLE');
-        setPhotosState({
-          status: 'error',
-          statusCode: fail.statusCode,
-          code: fail.code,
-        });
-      });
-
-    queueMicrotask(() => {
-      if (active) void refreshSelection(true);
-    });
-
-    return () => {
-      active = false;
-      selectionRequestGenerationRef.current += 1;
+        if (fail.statusCode === 401 || fail.statusCode === 403) {
+          onAnnotationsUnauthorized();
+        } else if (pages.length) {
+          receivedPages.current = pages;
+          setPhotosState({ status: 'ready', value: pages });
+          setGalleryPageError(fail.code);
+        } else {
+          setPhotosState({
+            status: 'error',
+            statusCode: fail.statusCode,
+            code: fail.code,
+          });
+        }
+      }
     };
-  }, [albumId, refreshSelection]);
-
-  // 伺服器一次回 24 張；這裡自動把整本接著載完，畫面不分頁。
+    void read();
+    return () => {
+      controller.abort();
+      if (galleryRead.current === controller) galleryRead.current = null;
+    };
+  }, [albumId, readAttempt, onAnnotationsUnauthorized]);
   const nextCursor =
     photosState.status === 'ready'
       ? (photosState.value.at(-1)?.nextCursor ?? null)
       : null;
+
   useEffect(() => {
-    if (!nextCursor || galleryPageError) return;
     let active = true;
-    void requestJson(
-      `/api/guest/albums/${albumId}/photos?cursor=${encodeURIComponent(nextCursor)}`,
-      galleryPageSchema,
-    )
-      .then((page) => {
-        if (!active) return;
-        setPhotosState((current) =>
-          current.status === 'ready' &&
-          current.value.at(-1)?.nextCursor === nextCursor
-            ? { status: 'ready', value: [...current.value, page] }
-            : current,
-        );
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        if (err instanceof ApiFailure && err.statusCode === 401)
-          onAnnotationsUnauthorized();
-        else
-          setGalleryPageError(
-            err instanceof ApiFailure ? err.code : 'SERVICE_UNAVAILABLE',
-          );
-      });
+    queueMicrotask(() => {
+      if (active) void refreshSelection(true);
+    });
     return () => {
       active = false;
+      selectionRequestGenerationRef.current += 1;
     };
-  }, [albumId, nextCursor, galleryPageError, onAnnotationsUnauthorized]);
+  }, [refreshSelection]);
 
   const applySelectionResult = (
     photoId: string,
@@ -1048,6 +1103,25 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
           e.target.isContentEditable)
       ) {
         return;
+      } else if (e.key.toLowerCase() === 'i' || e.key === '\\') {
+        if (
+          e.isComposing ||
+          e.keyCode === 229 ||
+          e.ctrlKey ||
+          e.altKey ||
+          e.metaKey ||
+          (e.shiftKey && e.key.toLowerCase() !== 'i') ||
+          e.repeat ||
+          annotationPendingRef.current
+        )
+          return;
+        const target =
+          e.key === '\\'
+            ? allowedCompareEntryRef.current
+            : infoEntryRef.current;
+        if (!target || target.disabled) return;
+        e.preventDefault();
+        target.click();
       } else if (e.key === 'ArrowRight' && currentIndex < photos.length - 1) {
         const next = photos[currentIndex + 1];
         if (next) setActivePhoto(next);
@@ -1120,11 +1194,17 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     return () => document.removeEventListener('keydown', handleDialogKeyDown);
   }, [confirmSubmitOpen, submitting]);
 
-  const loadedPhotos =
-    photosState.status === 'ready'
-      ? photosState.value.flatMap((page) => page.photos)
-      : [];
-  const photos = sortGalleryPhotos(loadedPhotos, gallerySort);
+  const loadedPhotos = useMemo(
+    () =>
+      photosState.status === 'ready'
+        ? photosState.value.flatMap((page) => page.photos)
+        : [],
+    [photosState],
+  );
+  const photos = useMemo(
+    () => sortGalleryPhotos(loadedPhotos, gallerySort),
+    [loadedPhotos, gallerySort],
+  );
 
   useEffect(() => {
     const photoId = initialPhotoIdRef.current;
@@ -1181,7 +1261,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
         className="guest-studio guest-state-page mx-auto max-w-4xl px-6 py-16 text-center"
         role="status"
       >
-        <p className="text-stone-600">載入相簿中…</p>
+        <span className="sr-only">正在準備相簿</span>
       </main>
     );
   }
@@ -1227,10 +1307,17 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
           role="alert"
           className="guest-state-card rounded-lg border border-amber-300 bg-amber-50 p-6 text-stone-900"
         >
-          <h2 className="text-lg font-semibold">存取受限</h2>
-          <p className="mt-2 text-sm text-stone-700">
-            目前無法載入相簿內容，請稍後重新整理。
-          </p>
+          <h2 className="text-lg font-semibold">目前無法開啟相簿</h2>
+          <button
+            type="button"
+            className="mt-2 min-h-11 underline"
+            onClick={() => {
+              setPhotosState({ status: 'loading' });
+              setReadAttempt((n) => n + 1);
+            }}
+          >
+            重新讀取相簿
+          </button>
         </section>
       </main>
     );
@@ -1276,16 +1363,18 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
               }
               actions={
                 <>
-                  <GuestDeliveryNotifications albumId={albumId} />
+                  <GuestDeliveryNotifications
+                    albumId={albumId}
+                    onOpen={() => setOpenPanel(null)}
+                    anotherPanelOpen={openPanel !== null}
+                  />
                   <button
                     type="button"
                     className="guest-hero-button"
                     aria-label="下載"
                     title="下載"
                     aria-expanded={openPanel === 'download'}
-                    onClick={() =>
-                      setOpenPanel(openPanel === 'download' ? null : 'download')
-                    }
+                    onClick={() => togglePanel('download')}
                   >
                     <StudioIcon name="download" width={20} height={20} />
                   </button>
@@ -1295,9 +1384,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                     aria-label="更多功能"
                     title="更多功能"
                     aria-expanded={openPanel === 'more'}
-                    onClick={() =>
-                      setOpenPanel(openPanel === 'more' ? null : 'more')
-                    }
+                    onClick={() => togglePanel('more')}
                   >
                     <StudioIcon name="more" width={22} height={22} />
                   </button>
@@ -1305,11 +1392,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
               }
               meta={
                 <>
-                  <span>
-                    {nextCursor && !galleryPageError
-                      ? `載入中… 已 ${photos.length} 張`
-                      : `${photos.length} 張照片`}
-                  </span>
+                  {!nextCursor && <span>{photos.length} 張照片</span>}
                   {canSelect && (
                     <span>
                       第 {roundNo} 輪挑片
@@ -1348,12 +1431,6 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                 >
                   <p className="text-sm font-medium">{submitError}</p>
                 </div>
-              )}
-
-              {selectionState.status === 'loading' && (
-                <p role="status" className="mb-4 text-sm text-stone-600">
-                  正在載入完整選片狀態…
-                </p>
               )}
 
               {selectionState.status === 'error' &&
@@ -1406,6 +1483,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                   )}
                 </GuestFavoriteIds>
                 <div className="flex flex-wrap items-center gap-2">
+                  <GuestFeedbackReadRetry />
                   <GallerySortSelect
                     value={gallerySort}
                     onChange={setGallerySort}
@@ -1448,14 +1526,16 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
               </div>
 
               {galleryPageError && (
-                <p role="alert" className="mb-4 text-sm text-red-800">
-                  還有照片沒載入完 ({galleryPageError})
+                <p role="status" className="mb-4 text-sm text-stone-600">
                   <button
                     type="button"
-                    className="ml-2 underline"
-                    onClick={() => setGalleryPageError(null)}
+                    className="underline"
+                    onClick={() => {
+                      setGalleryPageError(null);
+                      setReadAttempt((n) => n + 1);
+                    }}
                   >
-                    重試
+                    繼續讀取其餘照片
                   </button>
                 </p>
               )}
@@ -1477,14 +1557,16 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                     onCancel: cancelDownloadSelection,
                   }}
                 />
-                <div className="guest-album-utilities">
-                  <GuestDownloadsPanel
-                    albumId={albumId}
-                    compact
-                    onViewAccessLost={onAnnotationsUnauthorized}
-                  />
-                  <GuestDeliveryPanel albumId={albumId} />
-                </div>
+                {visitedPanels.download && (
+                  <div className="guest-album-utilities">
+                    <GuestDownloadsPanel
+                      albumId={albumId}
+                      compact
+                      onViewAccessLost={onAnnotationsUnauthorized}
+                    />
+                    <GuestDeliveryPanel albumId={albumId} />
+                  </div>
+                )}
               </div>
               <div
                 className="guest-panel"
@@ -1493,7 +1575,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                 hidden={openPanel !== 'more'}
               >
                 <div className="guest-panel-actions">
-                  <GuestHistoryLink albumId={albumId} />
+                  {visitedPanels.more && <GuestHistoryLink albumId={albumId} />}
                   {canSelect && (
                     <Button
                       type="button"
@@ -1543,17 +1625,19 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                     {loggingOut ? '登出中…' : '登出'}
                   </Button>
                 </div>
-                <div className="guest-album-utilities">
-                  <GuestBatchCommentComposer
-                    albumId={albumId}
-                    photos={photos}
-                    onUnauthorized={onAnnotationsUnauthorized}
-                  />
-                  <GuestBatchTagControls
-                    photos={photos}
-                    selectedPhotoIds={[...selectedMap.keys()]}
-                  />
-                </div>
+                {visitedPanels.more && (
+                  <div className="guest-album-utilities">
+                    <GuestBatchCommentComposer
+                      albumId={albumId}
+                      photos={photos}
+                      onUnauthorized={onAnnotationsUnauthorized}
+                    />
+                    <GuestBatchTagControls
+                      photos={photos}
+                      selectedPhotoIds={[...selectedMap.keys()]}
+                    />
+                  </div>
+                )}
               </div>
 
               {photos.length === 0 ? (
@@ -1578,7 +1662,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                         }
                         aria-label="相簿照片列表"
                       >
-                        {photos.map((photo) => {
+                        {photos.map((photo, photoIndex) => {
                           const isSelected = selectedMap.has(photo.id);
                           const isDownloadSelected =
                             downloadSelectedPhotoIds.has(photo.id);
@@ -1635,7 +1719,11 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                                         : photo.thumbnailUrl
                                     }
                                     alt={photo.filename}
-                                    loading="lazy"
+                                    loading={photoIndex < 4 ? 'eager' : 'lazy'}
+                                    fetchPriority={
+                                      photoIndex === 0 ? 'high' : 'auto'
+                                    }
+                                    decoding="async"
                                     className={
                                       galleryView === 'large'
                                         ? 'guest-photo-image h-full w-full object-contain'
@@ -1661,11 +1749,14 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                                     置頂
                                   </span>
                                 )}
-                                {galleryView === 'masonry' && (
-                                  <GuestRatingBadge photo={photo} />
+                                {(photo.versionNo ?? 1) > 1 && (
+                                  <span>V{photo.versionNo}</span>
                                 )}
                                 {photo.photographerRecommended && (
                                   <span>攝影師推薦</span>
+                                )}
+                                {galleryView === 'masonry' && (
+                                  <GuestRatingBadge photo={photo} />
                                 )}
                               </span>
                               {canSelect && !downloadSelectionMode && (
@@ -1917,6 +2008,8 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                       <button
                         type="button"
                         className="kino-lightbox-info"
+                        ref={infoEntryRef}
+                        aria-keyshortcuts="I"
                         aria-label="資訊"
                         title="資訊"
                         aria-pressed={lightboxPanel === 'info'}
@@ -2060,6 +2153,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                       <aside
                         id={photoToolsId}
                         hidden={!photoToolsOpen}
+                        inert={!photoToolsOpen}
                         className="kino-photo-detail-tools guest-photo-tools"
                       >
                         <div className="kino-lightbox-panel-header">

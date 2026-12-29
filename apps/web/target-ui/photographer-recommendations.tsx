@@ -373,10 +373,298 @@ export function PhotographerRecommendationPolicy({
 type GalleryPatch =
   | { field: 'rating'; value: number | null }
   | { field: 'label'; value: PhotographerLabelColor | null };
-export type GalleryMarkChange = {
+export type PhotoMetadataPatch = Partial<
+  Pick<SetPhotographerPhotoMetadata, 'rating' | 'label' | 'decision'>
+>;
+export type PhotoMetadata = z.infer<
+  typeof photographerPhotoRecommendationSchema
+>;
+
+export function applyMetadataPatch(
+  photo: PhotoMetadata,
+  patch: PhotoMetadataPatch,
+): PhotoMetadata {
+  const rating = patch.rating;
+  const label = patch.label;
+  return {
+    ...photo,
+    rating: {
+      ...photo.rating,
+      ...(rating && {
+        manual:
+          rating.state === 'set'
+            ? rating
+            : { state: rating.state, value: null },
+        effective:
+          rating.state === 'set'
+            ? rating.value
+            : rating.state === 'clear'
+              ? null
+              : photo.rating.imported.state === 'imported' &&
+                  photo.rating.imported.field.status === 'value'
+                ? photo.rating.imported.field.value
+                : null,
+      }),
+    },
+    label: {
+      ...photo.label,
+      ...(label && {
+        manual:
+          label.state === 'set' ? label : { state: label.state, value: null },
+        effective:
+          label.state === 'set'
+            ? label.value
+            : label.state === 'clear'
+              ? null
+              : photo.label.imported.state === 'imported' &&
+                  photo.label.imported.field.status === 'value'
+                ? photo.label.imported.field.value
+                : null,
+      }),
+    },
+    decision: {
+      ...photo.decision,
+      ...(patch.decision && {
+        manual: patch.decision,
+        recommended:
+          patch.decision === 'recommend'
+            ? true
+            : patch.decision === 'exclude'
+              ? false
+              : photo.decision.recommended,
+      }),
+    },
+  };
+}
+
+type MetadataJob = {
   photoId: string;
   versionId: string;
-} & GalleryPatch;
+  queued: PhotoMetadataPatch;
+  active: PhotoMetadataPatch;
+  confirmed?: PhotoMetadata;
+  identity?: z.infer<typeof identitySchema>;
+  intent?: Intent;
+  running: boolean;
+  uncertain?: boolean;
+  error?: string;
+};
+const metadataKey = (photoId: string, versionId: string) =>
+  photoId + ':' + versionId;
+
+/** Lives at album level: photo navigation never unmounts a save. One writer per photo/version. */
+export function usePhotoMetadataQueue(onSaved: (photo: PhotoMetadata) => void) {
+  const jobs = useRef(new Map<string, MetadataJob>());
+  const [patches, setPatches] = useState<
+    ReadonlyMap<string, PhotoMetadataPatch>
+  >(() => new Map());
+  const [confirmed, setConfirmed] = useState<
+    ReadonlyMap<string, PhotoMetadata>
+  >(() => new Map());
+  const [errors, setErrors] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  const publish = () => {
+    setPatches(
+      new Map(
+        Array.from(jobs.current, ([key, job]) => [
+          key,
+          { ...job.active, ...job.queued },
+        ]),
+      ),
+    );
+  };
+  const clearError = (key: string) =>
+    setErrors((old) => {
+      const next = new Map(old);
+      next.delete(key);
+      return next;
+    });
+  const drain = async (key: string, job: MetadataJob) => {
+    if (job.running) return;
+    job.running = true;
+    delete job.error;
+    clearError(key);
+    try {
+      const endpoint =
+        '/api/v1/photos/' +
+        encodeURIComponent(job.photoId) +
+        '/photographer-metadata';
+      const readEndpoint =
+        endpoint + '?versionId=' + encodeURIComponent(job.versionId);
+      if (!job.confirmed || !job.identity) {
+        const [who, value] = await Promise.all([
+          readJson('/api/v1/me'),
+          readJson(readEndpoint),
+        ]);
+        job.identity = identitySchema.parse(who);
+        job.confirmed = photographerPhotoRecommendationSchema.parse(value);
+      }
+      while (job.intent || Object.keys(job.queued).length) {
+        if (!job.intent) {
+          const photo: PhotoMetadata = job.confirmed;
+          if (
+            !photo.isCurrentHead ||
+            photo.photoId !== job.photoId ||
+            photo.versionId !== job.versionId
+          )
+            throw new RequestFailure(409, 'PHOTO_SCOPE_CHANGED');
+          job.active = job.queued;
+          job.queued = {};
+          const body: SetPhotographerPhotoMetadata = {
+            requestId: crypto.randomUUID(),
+            versionId: job.versionId,
+            expectedRevision: photo.revision,
+            expectedHeadRevision: photo.headRevision,
+            rating:
+              photo.rating.manual.state === 'set'
+                ? photo.rating.manual
+                : { state: photo.rating.manual.state },
+            label:
+              photo.label.manual.state === 'set'
+                ? photo.label.manual
+                : { state: photo.label.manual.state },
+            decision: photo.decision.manual,
+            ...job.active,
+          };
+          job.intent = {
+            url: endpoint,
+            method: 'PUT',
+            body: JSON.stringify(body),
+            actor: job.identity.actor.id,
+            session: job.identity.sessionId,
+          };
+        }
+        const intent: Intent = job.intent;
+        const replay = job.uncertain;
+        let response: PhotoMetadata =
+          setPhotographerPhotoMetadataResultSchema.parse(
+            await readJson(intent.url, {
+              method: intent.method,
+              headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'X-Kino-Expected-Actor': intent.actor,
+                'X-Kino-Expected-Session': intent.session,
+              },
+              body: intent.body,
+            }),
+          ).photo;
+        if (
+          response.photoId !== job.photoId ||
+          response.versionId !== job.versionId
+        )
+          throw new Error('PHOTO_SCOPE_CHANGED');
+        // A replay acknowledges the original command, not necessarily the latest
+        // state: another tab may have edited the photo since it was committed.
+        if (replay) {
+          const fresh = photographerPhotoRecommendationSchema.parse(
+            await readJson(readEndpoint),
+          );
+          if (
+            fresh.photoId !== job.photoId ||
+            fresh.versionId !== job.versionId
+          )
+            throw new Error('PHOTO_SCOPE_CHANGED');
+          response = fresh;
+        }
+        job.confirmed = response;
+        job.uncertain = false;
+        setConfirmed((old) => new Map(old).set(key, response));
+        onSaved(response);
+        delete job.intent;
+        job.active = {};
+        publish();
+      }
+      jobs.current.delete(key);
+    } catch (e) {
+      if (
+        !job.intent ||
+        (!job.uncertain &&
+          e instanceof RequestFailure &&
+          [400, 401, 403, 404, 409, 422].includes(e.status))
+      ) {
+        // A rejected command cannot be silently rebased over another editor.
+        // Roll back any remaining clicks explicitly and refresh authoritative state.
+        if (e instanceof RequestFailure && e.status === 409) {
+          try {
+            const fresh = photographerPhotoRecommendationSchema.parse(
+              await readJson(
+                '/api/v1/photos/' +
+                  encodeURIComponent(job.photoId) +
+                  '/photographer-metadata?versionId=' +
+                  encodeURIComponent(job.versionId),
+              ),
+            );
+            if (
+              fresh.photoId === job.photoId &&
+              fresh.versionId === job.versionId
+            ) {
+              setConfirmed((old) => new Map(old).set(key, fresh));
+              onSaved(fresh);
+            }
+          } catch {
+            // The alert makes clear that the rejected edits were not saved.
+          }
+          window.dispatchEvent(
+            new CustomEvent('kino-pick:photographer-changed', {
+              detail: 'photo',
+            }),
+          );
+        }
+        jobs.current.delete(key);
+        setErrors((old) =>
+          new Map(old).set(
+            key,
+            '照片標記未儲存（含尚未送出的變更），請重新確認後再操作。',
+          ),
+        );
+      } else {
+        // A later authentication failure does not prove the first PUT failed.
+        job.uncertain = true;
+        job.error = '照片標記儲存結果尚未確認，請重試原操作。';
+        setErrors((old) => new Map(old).set(key, job.error!));
+      }
+    } finally {
+      job.running = false;
+      publish();
+    }
+  };
+  function enqueue(
+    photoId: string,
+    versionId: string,
+    patch: PhotoMetadataPatch,
+  ) {
+    const key = metadataKey(photoId, versionId);
+    const job = jobs.current.get(key) ?? {
+      photoId,
+      versionId,
+      queued: {},
+      active: {},
+      running: false,
+    };
+    job.queued = { ...job.queued, ...patch };
+    jobs.current.set(key, job);
+    publish();
+    if (!job.error) void drain(key, job);
+  }
+  function retry(key: string) {
+    const job = jobs.current.get(key);
+    if (job) void drain(key, job);
+    else clearError(key);
+  }
+  useEffect(() => {
+    const stop = (event: BeforeUnloadEvent) => {
+      if (jobs.current.size) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', stop);
+    return () => window.removeEventListener('beforeunload', stop);
+  }, []);
+  return { patches, confirmed, errors, enqueue, retry };
+}
 
 export function GalleryMarkControls({
   rating,
@@ -434,102 +722,16 @@ export function GalleryMarkControls({
   );
 }
 
-/** Only the clicked row fetches a current revision; idle rows never fetch an editor. */
-export function GalleryMarkSave({
-  change,
-  onSaved,
-  onFailure,
-}: {
-  change: GalleryMarkChange;
-  onSaved: (
-    photo: z.infer<typeof photographerPhotoRecommendationSchema>,
-  ) => void;
-  onFailure: (reason: string) => void;
-}) {
-  const { photoId, versionId } = change;
-  const endpoint = `/api/v1/photos/${encodeURIComponent(photoId)}/photographer-metadata`;
-  const resource = usePhotographerResource(
-    `${endpoint}?versionId=${encodeURIComponent(versionId)}`,
-    photographerPhotoRecommendationSchema,
-  );
-  const sent = useRef(false);
-  const confirmation = useRef<z.infer<
-    typeof photographerPhotoRecommendationSchema
-  > | null>(null);
-  const parse = (json: unknown) => {
-    const { photo } = setPhotographerPhotoMetadataResultSchema.parse(json);
-    if (photo.photoId !== photoId || photo.versionId !== versionId)
-      throw new Error('PHOTO_SCOPE_CHANGED');
-    confirmation.current = photo;
-    return photo;
-  };
-  useEffect(() => {
-    if (confirmation.current) {
-      onSaved(confirmation.current);
-      return;
-    }
-    if (resource.enabled === false) {
-      onFailure('攝影師標記尚未開放，未變更。');
-      return;
-    }
-    if (resource.error && !resource.uncertain && !resource.busy) {
-      onFailure(resource.error);
-      return;
-    }
-    const p = resource.state;
-    if (!p || sent.current) return;
-    if (
-      p.photoId !== photoId ||
-      p.versionId !== versionId ||
-      !p.isCurrentHead
-    ) {
-      onFailure('照片版本已變更，請重新整理。');
-      return;
-    }
-    sent.current = true;
-    resource.mutate(
-      endpoint,
-      {
-        versionId,
-        expectedRevision: p.revision,
-        expectedHeadRevision: p.headRevision,
-        decision: p.decision.manual,
-        rating:
-          p.rating.manual.state === 'set'
-            ? p.rating.manual
-            : { state: p.rating.manual.state },
-        label:
-          p.label.manual.state === 'set'
-            ? p.label.manual
-            : { state: p.label.manual.state },
-        [change.field]:
-          change.value === null
-            ? { state: 'clear' }
-            : { state: 'set', value: change.value },
-      },
-      parse,
-    );
-  });
-  return resource.uncertain ? (
-    <p role="alert">
-      {resource.error}{' '}
-      <button
-        type="button"
-        disabled={resource.busy}
-        onClick={() => resource.retry(parse)}
-      >
-        重試同一操作
-      </button>
-    </p>
-  ) : null;
-}
-
 export function PhotographerPhotoEditor({
   photoId,
   versionId,
   onPendingChange,
   onSaved,
   toolbarTarget,
+  savedPhoto,
+  pendingPatch,
+  initialMarks,
+  onChange,
 }: {
   photoId: string;
   versionId: string;
@@ -538,6 +740,16 @@ export function PhotographerPhotoEditor({
     photo: z.infer<typeof photographerPhotoRecommendationSchema>,
   ) => void;
   toolbarTarget?: HTMLElement | null;
+  savedPhoto?: PhotoMetadata | undefined;
+  pendingPatch?: PhotoMetadataPatch | undefined;
+  initialMarks?:
+    | {
+        rating: number | null;
+        label: PhotographerLabelColor | null;
+        recommended: boolean;
+      }
+    | undefined;
+  onChange: (patch: PhotoMetadataPatch) => void;
 }) {
   const endpoint = `/api/v1/photos/${encodeURIComponent(photoId)}/photographer-metadata`;
   const resource = usePhotographerResource(
@@ -546,7 +758,15 @@ export function PhotographerPhotoEditor({
     onPendingChange,
     onSaved,
   );
-  const photo = resource.preview ?? resource.state;
+  const basePhoto =
+    savedPhoto &&
+    (!resource.state || savedPhoto.revision > resource.state.revision)
+      ? savedPhoto
+      : resource.state;
+  const photo =
+    basePhoto && pendingPatch
+      ? applyMetadataPatch(basePhoto, pendingPatch)
+      : (resource.preview ?? basePhoto);
   const parse = (json: unknown) => {
     const result = setPhotographerPhotoMetadataResultSchema.parse(json);
     if (
@@ -556,66 +776,19 @@ export function PhotographerPhotoEditor({
       throw new Error('PHOTO_SCOPE_CHANGED');
     return result.photo;
   };
-  const update = (
-    patch: Partial<
-      Pick<SetPhotographerPhotoMetadata, 'rating' | 'label' | 'decision'>
-    >,
-  ) => {
-    const saved = resource.state;
-    if (!saved) return;
-    const rating =
-      saved.rating.manual.state === 'set'
-        ? { state: 'set', value: saved.rating.manual.value }
-        : { state: saved.rating.manual.state };
-    const label =
-      saved.label.manual.state === 'set'
-        ? { state: 'set', value: saved.label.manual.value }
-        : { state: saved.label.manual.state };
-    const optimistic = {
-      ...saved,
-      rating: {
-        ...saved.rating,
-        effective:
-          patch.rating?.state === 'set'
-            ? patch.rating.value
-            : patch.rating?.state === 'clear'
-              ? null
-              : saved.rating.effective,
-      },
-      label: {
-        ...saved.label,
-        effective:
-          patch.label?.state === 'set'
-            ? patch.label.value
-            : patch.label?.state === 'clear'
-              ? null
-              : saved.label.effective,
-      },
-      decision: {
-        ...saved.decision,
-        recommended:
-          patch.decision === 'recommend'
-            ? true
-            : patch.decision === 'exclude'
-              ? false
-              : saved.decision.recommended,
-      },
-    };
-    resource.mutate(
-      endpoint,
-      {
-        versionId,
-        expectedRevision: saved.revision,
-        expectedHeadRevision: saved.headRevision,
-        rating,
-        label,
-        decision: saved.decision.manual,
-        ...patch,
-      },
-      parse,
-      'PUT',
-      optimistic,
-    );
+  const toolbarPhoto =
+    photo ??
+    (initialMarks
+      ? {
+          isCurrentHead: true,
+          rating: { effective: initialMarks.rating },
+          label: { effective: initialMarks.label },
+          decision: { recommended: initialMarks.recommended },
+        }
+      : null);
+  const update = (patch: PhotoMetadataPatch) => {
+    if (toolbarPhoto?.isCurrentHead && !resource.busy && !resource.uncertain)
+      onChange(patch);
   };
   if (resource.enabled === false) return null;
   if (photo && (photo.photoId !== photoId || photo.versionId !== versionId))
@@ -629,13 +802,15 @@ export function PhotographerPhotoEditor({
       {toolbarTarget &&
         createPortal(
           <>
-            {photo && (
+            {toolbarPhoto && (
               <fieldset
                 className="kino-photographer-actions"
                 aria-label="攝影師評等與推薦"
-                aria-busy={resource.busy}
+                aria-busy={resource.busy || Boolean(pendingPatch)}
                 disabled={
-                  resource.busy || resource.uncertain || !photo.isCurrentHead
+                  resource.busy ||
+                  resource.uncertain ||
+                  !toolbarPhoto.isCurrentHead
                 }
               >
                 <div className="photographer-stars" aria-label="攝影師評等">
@@ -644,12 +819,12 @@ export function PhotographerPhotoEditor({
                       type="button"
                       key={value}
                       aria-label={`攝影師 ${value} 星`}
-                      aria-pressed={photo.rating.effective === value}
+                      aria-pressed={toolbarPhoto.rating.effective === value}
                       title={`${value} 星`}
                       onClick={() =>
                         update({
                           rating:
-                            photo.rating.effective === value
+                            toolbarPhoto.rating.effective === value
                               ? { state: 'clear' }
                               : { state: 'set', value },
                         })
@@ -659,7 +834,7 @@ export function PhotographerPhotoEditor({
                         viewBox="0 0 24 24"
                         aria-hidden="true"
                         className={
-                          value <= (photo.rating.effective ?? 0)
+                          value <= (toolbarPhoto.rating.effective ?? 0)
                             ? 'is-lit'
                             : undefined
                         }
@@ -676,7 +851,9 @@ export function PhotographerPhotoEditor({
                       key={color.value}
                       aria-label={color.label}
                       title={color.label}
-                      aria-pressed={photo.label.effective === color.value}
+                      aria-pressed={
+                        toolbarPhoto.label.effective === color.value
+                      }
                       onClick={() =>
                         update({ label: { state: 'set', value: color.value } })
                       }
@@ -688,10 +865,10 @@ export function PhotographerPhotoEditor({
                 <button
                   type="button"
                   className="kino-lightbox-recommend"
-                  aria-pressed={photo.decision.recommended}
+                  aria-pressed={toolbarPhoto.decision.recommended}
                   onClick={() =>
                     update({
-                      decision: photo.decision.recommended
+                      decision: toolbarPhoto.decision.recommended
                         ? 'exclude'
                         : 'recommend',
                     })
@@ -703,11 +880,11 @@ export function PhotographerPhotoEditor({
                     height={18}
                     aria-hidden="true"
                   />
-                  {photo.decision.recommended ? '已推薦' : '推薦'}
+                  {toolbarPhoto.decision.recommended ? '已推薦' : '推薦'}
                 </button>
               </fieldset>
             )}
-            {(resource.busy || resource.error) && (
+            {resource.error && (
               <div
                 className="kino-photographer-save-status"
                 role={resource.error ? 'alert' : 'status'}
@@ -865,6 +1042,7 @@ export function PhotographerPhotoEditor({
               </p>
               <button
                 type="button"
+                disabled={Boolean(pendingPatch)}
                 onClick={() =>
                   resource.mutate(
                     endpoint + '/import',

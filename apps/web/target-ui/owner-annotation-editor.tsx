@@ -1,4 +1,5 @@
 'use client';
+import { hasPotentialOwnerAnnotationRecovery } from './owner-annotation-journal';
 
 import {
   useCallback,
@@ -825,7 +826,10 @@ export function OwnerAnnotationEditor({
     current.status !== 'unauthorized' &&
     current.status !== 'denied';
   const pending =
-    canReportPending && (!journalScopeReady || hasIntent || hasDraft);
+    canReportPending &&
+    ((!journalScopeReady && hasPotentialOwnerAnnotationRecovery(albumId)) ||
+      hasIntent ||
+      hasDraft);
   useEffect(() => {
     const reported = pending ? true : false;
     if (lastPendingReportRef.current !== reported) {

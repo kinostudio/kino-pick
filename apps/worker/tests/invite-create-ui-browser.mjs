@@ -284,6 +284,7 @@ export async function runInviteCreateUiChecks({
   const recoveryIds = [];
   let dropInviteResponse = false;
   let failNextInviteRetry = false;
+  let capabilities;
   try {
     if (verifyDraftActivation)
       await verifyDraftShare({
@@ -339,6 +340,13 @@ export async function runInviteCreateUiChecks({
       const response = await worker.fetch(
         new Request(incoming.url(), await requestInit(incoming)),
       );
+      if (
+        method === 'GET' &&
+        url.pathname === '/api/v1/invites/capabilities' &&
+        response.ok
+      ) {
+        capabilities = await response.clone().json();
+      }
       if (isCreate) {
         if (dropInviteResponse) {
           dropInviteResponse = false;
@@ -468,6 +476,15 @@ export async function runInviteCreateUiChecks({
     await inviteDialog.getByText('客戶可以做什麼', { exact: true }).click();
     await expect(page.getByTestId('invite-basic-permissions')).toBeVisible();
     await expect(page.getByTestId('invite-permission-can_rate')).toBeHidden();
+    ensure(capabilities, 'The invite capabilities must be loaded.');
+    const defaultOn = [
+      ['can_favorite', capabilities.feedbackEnabled],
+      ['can_annotate', capabilities.annotationsEnabled],
+      ['can_comment', capabilities.commentsEnabled],
+      ['can_compare_versions', capabilities.versionComparisonEnabled],
+    ]
+      .filter(([, available]) => available)
+      .map(([permission]) => permission);
     const permissionState = await page
       .locator('[data-testid^="invite-permission-"]')
       .evaluateAll((nodes) =>
@@ -495,9 +512,16 @@ export async function runInviteCreateUiChecks({
       ].sort(),
       'The invite form must expose every independent optional permission.',
     );
-    ensure(
-      permissionState.every((permission) => !permission.checked),
-      'The invite form must default to view only.',
+    assert.deepEqual(
+      permissionState
+        .filter((permission) => permission.checked)
+        .map((permission) => permission.name)
+        .sort(),
+      [...defaultOn].sort(),
+      'The invite form must default only to available favorites, annotations, comments and version comparison.',
+    );
+    await expect(advancedPermissions.locator('summary')).toContainText(
+      `已開啟 ${defaultOn.length} 項`,
     );
     await advancedPermissions.locator('summary').click();
     for (const permission of [
@@ -513,7 +537,39 @@ export async function runInviteCreateUiChecks({
         page.getByTestId('invite-permission-' + permission),
       ).toBeVisible();
     }
-    await page.getByTestId('invite-permission-can_rate').check();
+    const ratePermission = page.getByTestId('invite-permission-can_rate');
+    const permissionTag = ratePermission.locator('..');
+    const tagGeometry = await permissionTag.evaluate((node) => {
+      const input = node.querySelector('input');
+      const chip = node.getBoundingClientRect();
+      const control = input.getBoundingClientRect();
+      return {
+        chipHeight: chip.height,
+        controlWidth: control.width,
+        chipWidth: chip.width,
+        opacity: getComputedStyle(input).opacity,
+        background: getComputedStyle(node).backgroundColor,
+      };
+    });
+    ensure(
+      tagGeometry.chipHeight >= 44 &&
+        tagGeometry.controlWidth >= tagGeometry.chipWidth - 2 &&
+        tagGeometry.opacity === '0',
+      'The checkbox must visually disappear and its full tag must remain tappable.',
+    );
+    await permissionTag.click({ position: { x: 8, y: 10 } });
+    await expect(ratePermission).toBeChecked();
+    ensure(
+      (await permissionTag.evaluate(
+        (node) => getComputedStyle(node).backgroundColor,
+      )) !== tagGeometry.background,
+      'Selected permissions must change the entire tag appearance.',
+    );
+    await ratePermission.focus();
+    await ratePermission.press('Space');
+    await expect(ratePermission).not.toBeChecked();
+    await ratePermission.press('Space');
+    await expect(ratePermission).toBeChecked();
     await expect(
       page.getByText('下載預覽（尚未可用）', { exact: true }),
     ).toBeVisible();
@@ -554,7 +610,14 @@ export async function runInviteCreateUiChecks({
       !(await selectPermission.isChecked()),
       'Submitting permission must not implicitly enable selection permission.',
     );
-    await page.getByTestId('invite-permission-can_download_preview').check();
+    const previewPermission = page.getByTestId(
+      'invite-permission-can_download_preview',
+    );
+    await previewPermission.locator('..').click({ position: { x: 8, y: 10 } });
+    await expect(previewPermission).toBeChecked();
+    await expect(
+      page.getByTestId('invite-permission-can_download_original'),
+    ).not.toBeChecked();
     await expect(page.getByTestId(`invite-album-${albumId}`)).toBeChecked();
     await expect(create).toBeEnabled();
     await expect(
@@ -579,12 +642,16 @@ export async function runInviteCreateUiChecks({
         !linkOnlyBody.permissions.can_select &&
         linkOnlyBody.permissions.can_download_preview &&
         linkOnlyBody.permissions.can_rate &&
-        !linkOnlyBody.permissions.can_favorite &&
+        linkOnlyBody.permissions.can_favorite ===
+          defaultOn.includes('can_favorite') &&
         !linkOnlyBody.permissions.can_tag &&
-        !linkOnlyBody.permissions.can_annotate &&
-        !linkOnlyBody.permissions.can_comment &&
+        linkOnlyBody.permissions.can_annotate ===
+          defaultOn.includes('can_annotate') &&
+        linkOnlyBody.permissions.can_comment ===
+          defaultOn.includes('can_comment') &&
         !linkOnlyBody.permissions.can_view_own_history &&
-        !linkOnlyBody.permissions.can_compare_versions,
+        linkOnlyBody.permissions.can_compare_versions ===
+          defaultOn.includes('can_compare_versions'),
       'Independent basic and advanced permission choices were not preserved in the request.',
     );
     const linkOnlyId = attempts.at(-1).requestId;
@@ -600,8 +667,13 @@ export async function runInviteCreateUiChecks({
       )
       .bind(linkOnlyId)
       .first();
+    const defaultMask =
+      (defaultOn.includes('can_favorite') ? 32 : 0) +
+      (defaultOn.includes('can_annotate') ? 128 : 0) +
+      (defaultOn.includes('can_comment') ? 256 : 0) +
+      (defaultOn.includes('can_compare_versions') ? 2048 : 0);
     ensure(
-      linkOnlyRow?.permissionsMask === 531 &&
+      linkOnlyRow?.permissionsMask === 531 + defaultMask &&
         linkOnlyRow.accessMode === 'link_only' &&
         linkOnlyRow.maxUses === null,
       'The link-only invite did not preserve independent permissions and unlimited uses.',
@@ -665,6 +737,11 @@ export async function runInviteCreateUiChecks({
         !(await page.getByTestId('invite-permission-can_rate').isChecked()),
       'A new invite must reset advanced permissions and collapse their section.',
     );
+    for (const permission of defaultOn) {
+      await expect(
+        page.getByTestId(`invite-permission-${permission}`),
+      ).toBeChecked();
+    }
     await page.getByTestId(`invite-album-${albumId}`).check();
     await page.getByTestId('invite-mode-generated_password').click();
     await create.click();
@@ -692,9 +769,8 @@ export async function runInviteCreateUiChecks({
       /^[0-9]{5}$/.test(generatedPassword),
       'Generated-password mode must display its one-time generated password.',
     );
-    const generatedShareHref = await page
-      .getByTestId('invite-share-link-0')
-      .getAttribute('href');
+    const generatedLink = page.getByTestId('invite-share-link-0');
+    const generatedShareHref = await generatedLink.getAttribute('href');
     ensure(
       !!generatedShareHref,
       'Generated-password mode must show a share URL.',
@@ -702,7 +778,12 @@ export async function runInviteCreateUiChecks({
     const generatedUrl = new URL(generatedShareHref);
     assert.equal(generatedUrl.pathname, expectedPath);
     assert.equal(generatedUrl.search, '');
-    const generatedToken = generatedUrl.hash.slice(1);
+    assert.equal(
+      new URLSearchParams(generatedUrl.hash.slice(1)).get('password'),
+      generatedPassword,
+      'A new password-protected share should include its password by default.',
+    );
+    const generatedToken = generatedUrl.hash.slice(1).split('&', 1)[0];
     assert.match(generatedToken, /^[A-Za-z0-9_-]{43}$/);
     const generatedBearer = Buffer.from(generatedToken, 'base64url').toString(
       'hex',
@@ -712,25 +793,121 @@ export async function runInviteCreateUiChecks({
       generatedToken,
     );
     await checkToken(generatedRequestId, generatedBearer);
-    const passwordLinkToggle = page.getByRole('switch', {
-      name: '將密碼加入分享連結',
+    const passwordLinkToggle = page.getByRole('checkbox', {
+      name: '密碼加入連結',
     });
-    await expect(passwordLinkToggle).not.toBeChecked();
-    await passwordLinkToggle.check();
-    const includedPasswordUrl = new URL(
-      await page.getByTestId('invite-share-link-0').getAttribute('href'),
+    await expect(passwordLinkToggle).toBeChecked();
+    const copyLink = page.getByRole('button', {
+      name: '複製分享連結',
+      exact: true,
+    });
+    const qr = page.getByRole('img', { name: /分享 QR Code/ });
+    await expect(copyLink).toBeVisible();
+    await expect(qr).toBeVisible();
+    ensure(
+      await qr.evaluate((node) => !node.closest('details, button')),
+      'The QR code must be directly visible, not an expandable button.',
     );
-    assert.equal(includedPasswordUrl.search, '');
+    const qrWithPassword = await qr.innerHTML();
+    for (const [layout, viewport] of [
+      ['mobile', { width: 375, height: 812 }],
+      ['desktop', { width: 1440, height: 900 }],
+    ]) {
+      await page.setViewportSize(viewport);
+      await inviteDialog.evaluate((node) => (node.scrollTop = 0));
+      const successGeometry = await page
+        .getByTestId('invite-secret-result')
+        .evaluate((node) => {
+          const bounds = (selector) =>
+            node.querySelector(selector).getBoundingClientRect();
+          const dialog = node.closest('dialog');
+          const qrBounds = bounds('.share-invite-qr svg');
+          const resultBounds = node.getBoundingClientRect();
+          return {
+            dialogWidth: dialog.getBoundingClientRect().width,
+            album: bounds('.share-invite-result-album-name').top,
+            link: bounds('.share-invite-link-box').top,
+            linkHeight: bounds('.share-invite-link-box').height,
+            copyWidth: bounds('.share-invite-copy-icon > button').width,
+            copyHeight: bounds('.share-invite-copy-icon > button').height,
+            qrTop: qrBounds.top,
+            qrBottom: qrBounds.bottom,
+            qrWidth: qrBounds.width,
+            qrCenterOffset: Math.abs(
+              qrBounds.left +
+                qrBounds.width / 2 -
+                (resultBounds.left + resultBounds.width / 2),
+            ),
+            tagTop: bounds('.share-invite-password-options label').top,
+            tagBottom: bounds('.share-invite-password-options label').bottom,
+            passwordTop: bounds('.share-invite-login-password').top,
+            noOverflow: dialog.scrollWidth <= dialog.clientWidth,
+          };
+        });
+      ensure(
+        successGeometry.album < successGeometry.link &&
+          successGeometry.link < successGeometry.qrTop &&
+          successGeometry.qrBottom < successGeometry.tagTop &&
+          successGeometry.tagBottom < successGeometry.passwordTop &&
+          successGeometry.linkHeight >= 44 &&
+          successGeometry.copyWidth >= 44 &&
+          successGeometry.copyHeight >= 44 &&
+          successGeometry.qrWidth >= 100 &&
+          successGeometry.qrWidth <= 144 &&
+          successGeometry.qrCenterOffset <= 1 &&
+          successGeometry.noOverflow,
+        `The ${layout} success layout must follow the approved order and sizes: ${JSON.stringify(successGeometry)}`,
+      );
+      if (process.env.KINO_INVITE_LAYOUT_PROOF === '1') {
+        await inviteDialog.screenshot({
+          path: `.local/invite-success-${layout}.png`,
+          animations: 'disabled',
+        });
+        console.log('Invite success layout', layout, successGeometry);
+      }
+    }
+    await page.setViewportSize({ width: 375, height: 812 });
+    await passwordLinkToggle.uncheck();
+    const tokenOnly = await generatedLink.getAttribute('href');
     assert.equal(
-      new URLSearchParams(includedPasswordUrl.hash.slice(1)).get('password'),
+      new URL(tokenOnly).hash,
+      `#${generatedToken}`,
+      'Turning the tag off must restore the token-only link.',
+    );
+    ensure(
+      (await qr.innerHTML()) !== qrWithPassword,
+      'The directly visible QR code must update with the password tag.',
+    );
+    await passwordLinkToggle.check();
+    assert.equal(await generatedLink.getAttribute('href'), generatedShareHref);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (text) => {
+            window.syntheticClipboardText = text;
+          },
+        },
+      });
+    });
+    await copyLink.click();
+    await expect(page.getByText('已複製', { exact: true })).toBeVisible();
+    assert.equal(
+      await page.evaluate(() => window.syntheticClipboardText),
+      generatedShareHref,
+      'The copy icon must use the same password-included URL as the link and QR.',
+    );
+    await page
+      .getByRole('button', { name: '複製系統密碼', exact: true })
+      .click();
+    assert.equal(
+      await page.evaluate(() => window.syntheticClipboardText),
       generatedPassword,
     );
-    await passwordLinkToggle.uncheck();
-    assert.equal(
-      await page.getByTestId('invite-share-link-0').getAttribute('href'),
-      generatedShareHref,
-      'Turning the switch off must restore the original token-only link.',
-    );
+    await page.evaluate(() => {
+      delete window.syntheticClipboardText;
+      delete navigator.clipboard;
+    });
     await assertNoBrowserSecretStorage(page, [
       generatedToken,
       generatedBearer,

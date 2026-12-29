@@ -1,4 +1,5 @@
 'use client';
+import { hasPotentialOwnerCommentRecovery } from './owner-comment-journal';
 
 import {
   useCallback,
@@ -853,8 +854,8 @@ export function OwnerCommentsPanel({
   useEffect(() => {
     const pending =
       feature === 'enabled' &&
-      (!owner ||
-        journalScopeLoaded !== owner.actor.id + ':' + albumId ||
+      (((!owner || journalScopeLoaded !== owner.actor.id + ':' + albumId) &&
+        hasPotentialOwnerCommentRecovery(albumId)) ||
         journal.kind === 'pending' ||
         journal.kind === 'blocked');
     onPendingChangeRef.current?.(pending);

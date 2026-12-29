@@ -153,7 +153,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  max-width: calc(100% - 16px);
+  right: 44px;
   pointer-events: none;
 }
 .guest-photo-marks > * {
@@ -168,8 +168,8 @@
   line-height: 1.5;
 }
 .guest-photo-marks svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
 }
 /* 浮動的送出列 */
 .guest-studio.guest-gallery-page .guest-selection-bar {

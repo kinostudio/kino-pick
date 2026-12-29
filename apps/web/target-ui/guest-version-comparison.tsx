@@ -871,10 +871,16 @@ export function GuestVersionComparison({
                       panY={ready.panY}
                       opacity={ready.opacity}
                       manualOverlayMode={ready.manualOverlayMode}
+                      onManualOverlayModeChange={(mode) =>
+                        updateReadyView((current) => ({
+                          ...current,
+                          manualOverlayMode: mode,
+                        }))
+                      }
                       onImageError={handleImageError}
                     />
                   )}
-                  {ready.mode === 'side' && (
+                  {hasLoadedPair && (
                     <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3">
                       <div className="min-w-0 space-y-1">
                         <label htmlFor={zoomId} className="block text-xs">
@@ -885,8 +891,8 @@ export function GuestVersionComparison({
                           data-testid="compare-zoom"
                           type="range"
                           min={1}
-                          max={3}
-                          step={0.1}
+                          max={4}
+                          step={0.5}
                           value={ready.zoom}
                           onChange={(event) =>
                             updateZoom(event.currentTarget.valueAsNumber)

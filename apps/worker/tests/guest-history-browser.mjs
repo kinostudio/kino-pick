@@ -504,7 +504,11 @@ async function checkHistoryEntryLink({
       disabledState.page.locator('.guest-hero-top h1'),
     ).toBeVisible();
     // 次要功能收在「更多功能」裡。
+    assert.equal(disabledState.observations.capabilityReads.length, 0);
     await openGuestMenu(disabledState.page);
+    await expect
+      .poll(() => disabledState.observations.capabilityReads.length)
+      .toBeGreaterThan(0);
     await expect(
       disabledState.page.getByRole('link', {
         name: '查看自己的活動紀錄',

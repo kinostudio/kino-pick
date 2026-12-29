@@ -249,12 +249,14 @@ async function openOwnerLightbox(page, fixture) {
   return dialog;
 }
 
-async function openGuestLightbox(page, fixture) {
-  const document = await page.goto(
-    base + '/guest/albums/' + encodeURIComponent(fixture.albumId),
-    { waitUntil: 'domcontentloaded' },
-  );
-  assert.equal(document?.status(), 200);
+async function openGuestLightbox(page, fixture, navigate = true) {
+  if (navigate) {
+    const document = await page.goto(
+      base + '/guest/albums/' + encodeURIComponent(fixture.albumId),
+      { waitUntil: 'domcontentloaded' },
+    );
+    assert.equal(document?.status(), 200);
+  }
   await page
     .getByRole('button', {
       name: '檢視大圖 ' + fixture.sourceFilename,
@@ -448,11 +450,23 @@ try {
         } else await route.continue();
       });
     }
-    const guestDialog = await openGuestLightbox(guestPage, fixture);
-    // ZIP selection and per-photo downloads each read once; the injected503 adds one retry.
+    const guestDocument = await guestPage.goto(
+      base + '/guest/albums/' + encodeURIComponent(fixture.albumId),
+      { waitUntil: 'domcontentloaded' },
+    );
+    assert.equal(guestDocument?.status(), 200);
+    // No feedback rights: no capability read. The lightweight ZIP metadata
+    // retries immediately; the full download and delivery panels load on demand.
     await expect
       .poll(() => [...initialReadAttempts.values()])
-      .toEqual([2, 3, 2]);
+      .toEqual([0, 2, 0]);
+    const downloadToggle = guestPage.locator(
+      'button.guest-hero-button[aria-label="下載"]',
+    );
+    await downloadToggle.click();
+    await expect
+      .poll(() => [...initialReadAttempts.values()])
+      .toEqual([0, 3, 2]);
     await expect(
       guestPage.getByTestId('guest-download-photo').first(),
     ).toBeAttached();
@@ -463,6 +477,8 @@ try {
       guestPage.getByText('訪客回饋暫時無法載入。', { exact: true }),
     ).toHaveCount(0);
     for (const path of initialReadPaths) await guestPage.unroute(base + path);
+    await downloadToggle.click();
+    const guestDialog = await openGuestLightbox(guestPage, fixture, false);
     process.stdout.write(
       'passed: Guest metadata reads recover once from transient503 without manual reload\n',
     );
@@ -692,6 +708,7 @@ try {
     await expect(guestDeliveryPanel).toContainText(fixture.sourceFilename);
     await expect(guestDeliveryPanel).toContainText('固定版本 1');
     await expectRecentNotification(guestPage, '有新的成品已發布');
+    await openGuestDownloads(guestPage);
 
     const nonrecipientSession = await browserContext(
       browser,
@@ -714,6 +731,10 @@ try {
       { waitUntil: 'networkidle' },
     );
     assert.equal(nonrecipientDocument?.status(), 200);
+    await expect(
+      nonrecipientPage.getByTestId('approved-delivery-guest'),
+    ).toHaveCount(0);
+    await openGuestDownloads(nonrecipientPage);
     const nonrecipientDeliveryPanel = nonrecipientPage.getByTestId(
       'approved-delivery-guest',
     );
@@ -1012,10 +1033,19 @@ try {
       const url = new URL(response.url());
       return url.pathname === '/api/guest/version-approvals/capabilities';
     });
-    await openGuestLightbox(guestPage, offFixture);
+    const offGuestDocument = await guestPage.goto(
+      base + '/guest/albums/' + encodeURIComponent(offFixture.albumId),
+      { waitUntil: 'networkidle' },
+    );
+    assert.equal(offGuestDocument?.status(), 200);
+    await expect(guestPage.getByTestId('approved-delivery-guest')).toHaveCount(
+      0,
+    );
+    await openGuestDownloads(guestPage);
     assert.deepEqual(await (await deliveryCapability).json(), {
       enabled: false,
     });
+    await openGuestLightbox(guestPage, offFixture, false);
     const guestCapabilityResponse = await guestCapability;
     assert.deepEqual(await guestCapabilityResponse.json(), { enabled: false });
     await expect(guestPage.getByTestId('version-approvals-guest')).toHaveCount(

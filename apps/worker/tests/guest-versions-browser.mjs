@@ -346,7 +346,7 @@ async function readSliderStageState(page) {
         .trim(),
       dividerCenterPercent: centerPercent(divider),
       handleCenterPercent: centerPercent(handle),
-      afterClipExpression: images[1]?.style.clipPath ?? '',
+      afterClipExpression: images[1]?.parentElement?.style.clipPath ?? '',
       dividerExpression: divider?.parentElement?.style.left ?? '',
       touchAction: style.touchAction,
       animationName: style.animationName,
@@ -628,6 +628,12 @@ async function checkViewOnlyEntry({
       .getByRole('group', { name: '照片操作' })
       .getByRole('button', { name: '版本', exact: true })
       .click();
+    assert.ok(
+      state.observations.galleryReads
+        .flatMap((read) => read.body?.photos ?? [])
+        .every((photo) => photo.versionNo === undefined),
+      'View-only galleries do not disclose the version number',
+    );
     await expect(state.page.getByTestId('guest-compare-open')).toHaveCount(0);
     const denied = await pageFetch(state.page, versionPath(albumId, photoId));
     assert.equal(denied.status, 401);
@@ -735,6 +741,15 @@ export async function runGuestVersionBrowserChecks({
         albumId,
         filename,
       );
+      const info = dialog.locator('.kino-lightbox-info');
+      const wasOpen = await info.getAttribute('aria-pressed');
+      await state.page.keyboard.press('Shift+i');
+      await expect(info).toHaveAttribute(
+        'aria-pressed',
+        wasOpen === 'true' ? 'false' : 'true',
+      );
+      await state.page.keyboard.press('i');
+      await expect(info).toHaveAttribute('aria-pressed', wasOpen);
       const compareButton = state.page.getByTestId('guest-compare-open');
       await expect
         .poll(() => state.observations.capabilityReads.length)
@@ -775,8 +790,10 @@ export async function runGuestVersionBrowserChecks({
       );
 
       const beforeSnapshot = await guestMutationSnapshot(db, albumId);
-      await compareButton.click();
+      await state.page.keyboard.press('Backslash');
       const comparison = state.page.getByTestId('guest-version-comparison');
+      await expect(comparison).toBeVisible();
+      await state.page.keyboard.press('Backslash');
       await expect(comparison).toBeVisible();
       await expect
         .poll(() => state.observations.versionReads.length)
@@ -800,6 +817,10 @@ export async function runGuestVersionBrowserChecks({
       assert.equal(firstPage.albumId, albumId);
       assert.equal(firstPage.head.versionId, currentVersionId);
       assert.equal(firstPage.currentVersion.versionId, currentVersionId);
+      assert.equal(
+        targetPhotos.find((photo) => photo.id === photoId)?.versionNo,
+        firstPage.currentVersion.versionNo,
+      );
       assert.equal(firstPage.currentVersion.isCurrent, true);
       assert.ok(
         !firstPage.versions.some(
@@ -1044,7 +1065,7 @@ export async function runGuestVersionBrowserChecks({
       await state.page.getByTestId('compare-mode-side').click();
       const zoom = state.page.getByTestId('compare-zoom');
       await zoom.press('Home');
-      for (let step = 0; step < 10; step += 1) {
+      for (let step = 0; step < 2; step += 1) {
         await zoom.press('ArrowRight');
       }
       await expect(zoom).toHaveValue('2');
@@ -1075,6 +1096,12 @@ export async function runGuestVersionBrowserChecks({
       await assertNoMobileOverflow(state.page);
 
       await state.page.getByTestId('compare-mode-overlay').click();
+      await expect(zoom).toHaveValue('2');
+      const overlayTransform = await state.page
+        .getByTestId('compare-canvas')
+        .locator('img')
+        .evaluateAll((images) => images.map((image) => image.style.transform));
+      assert.deepEqual(overlayTransform, synchronizedTransforms);
       const opacity = state.page.getByTestId('compare-opacity');
       await opacity.press('End');
       await expect(opacity).toHaveValue('100');
@@ -1088,7 +1115,8 @@ export async function runGuestVersionBrowserChecks({
         ),
         ['1', '1'],
       );
-      await blink.click();
+      const imageToggle = state.page.getByTestId('compare-overlay-toggle');
+      await imageToggle.click();
       await expect(blink).toHaveAttribute('aria-pressed', 'true');
       assert.deepEqual(
         await overlayImages.evaluateAll((images) =>
@@ -1096,7 +1124,7 @@ export async function runGuestVersionBrowserChecks({
         ),
         ['0', '1'],
       );
-      await blink.click();
+      await imageToggle.press('Space');
       await expect(blink).toHaveAttribute('aria-pressed', 'true');
       assert.deepEqual(
         await overlayImages.evaluateAll((images) =>

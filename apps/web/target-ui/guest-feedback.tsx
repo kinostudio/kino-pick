@@ -244,40 +244,57 @@ type LoadedFeedback = {
   favorites: ReadonlyMap<string, GuestFavoriteState>;
 };
 
+function unavailableFeedback(guestId: string | null): LoadedFeedback {
+  return {
+    status: 'ready',
+    guestId,
+    enabled: false,
+    canRate: false,
+    canFavorite: false,
+    ratingStatus: 'ready',
+    favoriteStatus: 'ready',
+    ratings: new Map(),
+    favorites: new Map(),
+  };
+}
+
 async function loadFeedback(
   albumId: string,
   photoIds: string[],
   previous?: Promise<LoadedFeedback>,
 ) {
+  if (photoIds.length === 0) return unavailableFeedback(null);
+
+  // Check this invitation before the global capability. Browse-only guests
+  // must not trigger feedback requests or errors for features they cannot use.
+  const access = await requestJson(
+    '/api/guest/albums/' + encodeURIComponent(albumId) + '/access',
+    z.object({ access: guestAlbumAccessSchema }).strict(),
+  ).then(
+    (result) => result.access,
+    (error: unknown) => {
+      if (
+        error instanceof FeedbackApiFailure &&
+        (error.statusCode === 401 || error.statusCode === 403)
+      )
+        return null;
+      throw error;
+    },
+  );
+  if (!access) return unavailableFeedback(null);
+  if (access.albumId !== albumId) {
+    throw new Error('Guest album access scope mismatch');
+  }
+  const canRate = access.permissions.can_view && access.permissions.can_rate;
+  const canFavorite =
+    access.permissions.can_view && access.permissions.can_favorite;
+  if (!canRate && !canFavorite) return unavailableFeedback(access.guestId);
+
   const capabilities = await requestJson(
     '/api/guest/feedback/capabilities',
     guestFeedbackCapabilitiesSchema,
   );
-  if (!capabilities.enabled) {
-    return {
-      status: 'ready',
-      guestId: null,
-      enabled: false,
-      canRate: false,
-      canFavorite: false,
-      ratingStatus: 'ready',
-      favoriteStatus: 'ready',
-      ratings: new Map<string, GuestRatingState>(),
-      favorites: new Map<string, GuestFavoriteState>(),
-    } satisfies LoadedFeedback;
-  }
-
-  const { access } = await requestJson(
-    '/api/guest/albums/' + encodeURIComponent(albumId) + '/access',
-    z.object({ access: guestAlbumAccessSchema }).strict(),
-  );
-  if (access.albumId !== albumId) {
-    throw new Error('Guest album access scope mismatch');
-  }
-
-  const canRate = access.permissions.can_view && access.permissions.can_rate;
-  const canFavorite =
-    access.permissions.can_view && access.permissions.can_favorite;
+  if (!capabilities.enabled) return unavailableFeedback(access.guestId);
 
   const prior = await previous?.catch(() => null);
   const priorRating =
@@ -370,6 +387,8 @@ type FeedbackContextValue = {
   setFavorite: (photo: GalleryPhoto, favored: boolean) => void;
   retryMutation: (photo: GalleryPhoto, kind: FeedbackKind) => void;
   refreshState: (photo: GalleryPhoto, kind: FeedbackKind) => void;
+  retryHydration: () => void;
+  hydrationRetrying: boolean;
 };
 
 const GuestFeedbackContext = createContext<FeedbackContextValue | null>(null);
@@ -390,6 +409,15 @@ export function GuestFeedbackProvider({
   const [snapshot, setSnapshot] = useState<FeedbackSnapshot>(() =>
     emptySnapshot(generationKey, 0, 'loading'),
   );
+  const [hydrationRetry, setHydrationRetry] = useState(0);
+  const [hydrationRetrying, setHydrationRetrying] = useState(false);
+  const hydrationRetryingRef = useRef(false);
+  function retryHydration() {
+    if (hydrationRetryingRef.current) return;
+    hydrationRetryingRef.current = true;
+    setHydrationRetrying(true);
+    setHydrationRetry((count) => count + 1);
+  }
   const [operations, setOperations] = useState<
     ReadonlyMap<string, OperationState>
   >(() => new Map());
@@ -515,6 +543,8 @@ export function GuestFeedbackProvider({
             favoriteStatus = 'ready';
           }
         }
+        hydrationRetryingRef.current = false;
+        setHydrationRetrying(false);
         setSnapshot({
           ...loaded,
           key: generationKey,
@@ -532,6 +562,8 @@ export function GuestFeedbackProvider({
         ) {
           return;
         }
+        hydrationRetryingRef.current = false;
+        setHydrationRetrying(false);
         setSnapshot(emptySnapshot(generationKey, generation, 'error'));
       },
     );
@@ -545,7 +577,7 @@ export function GuestFeedbackProvider({
         activeKeyRef.current = null;
       }
     };
-  }, [albumId, generationKey]);
+  }, [albumId, generationKey, hydrationRetry]);
 
   useEffect(() => {
     const guardBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -922,6 +954,8 @@ export function GuestFeedbackProvider({
     setFavorite,
     retryMutation,
     refreshState,
+    retryHydration,
+    hydrationRetrying,
   };
 
   return (
@@ -1238,14 +1272,7 @@ export function GuestFeedbackControls({
   if (!context) return null;
 
   const snapshot = context.snapshot;
-  if (snapshot.status === 'loading') return null;
-  if (snapshot.status === 'error') {
-    return (
-      <p role="status" className="text-xs text-stone-600">
-        訪客回饋暫時無法載入。
-      </p>
-    );
-  }
+  if (snapshot.status !== 'ready') return null;
   if (
     !snapshot.enabled ||
     ((!snapshot.canRate || favoriteOnly) && !snapshot.canFavorite)
@@ -1259,6 +1286,14 @@ export function GuestFeedbackControls({
   const favoriteOperation = context.operations.get(
     operationKey(photo.id, 'favorite'),
   );
+  const showRating =
+    !favoriteOnly &&
+    snapshot.canRate &&
+    (snapshot.ratingStatus !== 'error' || Boolean(ratingOperation));
+  const showFavorite =
+    snapshot.canFavorite &&
+    (snapshot.favoriteStatus !== 'error' || Boolean(favoriteOperation));
+  if (!showRating && !showFavorite) return null;
 
   return (
     <div
@@ -1277,7 +1312,7 @@ export function GuestFeedbackControls({
         (compact ? 'text-xs' : 'text-sm')
       }
     >
-      {!favoriteOnly && snapshot.canRate && (
+      {showRating && (
         <RatingControls
           photo={photo}
           compact={compact}
@@ -1288,7 +1323,7 @@ export function GuestFeedbackControls({
           groupId={radioName}
         />
       )}
-      {snapshot.canFavorite && (
+      {showFavorite && (
         <FavoriteControls
           photo={photo}
           compact={compact}
@@ -1299,6 +1334,36 @@ export function GuestFeedbackControls({
         />
       )}
     </div>
+  );
+}
+
+// A failed album-level read is surfaced once, not in every tile. It remains
+// distinguishable from confirmed empty feedback and from unavailable rights.
+export function GuestFeedbackReadRetry() {
+  const context = useContext(GuestFeedbackContext);
+  if (!context) return null;
+  const { snapshot, hydrationRetrying, retryHydration } = context;
+  const ratingFailed = snapshot.canRate && snapshot.ratingStatus === 'error';
+  const favoriteFailed =
+    snapshot.canFavorite && snapshot.favoriteStatus === 'error';
+  const capabilityFailed = snapshot.status === 'error';
+  if (!capabilityFailed && !ratingFailed && !favoriteFailed) return null;
+
+  const label =
+    ratingFailed && !favoriteFailed
+      ? '重新載入評等'
+      : favoriteFailed && !ratingFailed
+        ? '重新載入收藏'
+        : '重新載入回饋功能';
+  return (
+    <button
+      type="button"
+      disabled={hydrationRetrying}
+      onClick={retryHydration}
+      className="rounded px-2 py-1 text-xs text-stone-600 underline underline-offset-2 disabled:opacity-50"
+    >
+      {hydrationRetrying ? '重新載入中…' : label}
+    </button>
   );
 }
 

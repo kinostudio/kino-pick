@@ -148,3 +148,103 @@
   border-radius: 10px;
   font-size: 14px;
 }
+
+/* A lightbox adapts its text independently of the global color scheme.
+   Keep foreground and surface paired instead of mixing light utility surfaces
+   with the dark drawer's inherited text. */
+.kino-version-upload {
+  --vu-surface: #fafaf9;
+  --vu-ink: #1a1b1b;
+  --vu-muted: #555854;
+  --vu-line: #d9d9d6;
+  --vu-brand: #24498a;
+  --vu-on-brand: white;
+  --vu-warning: #593a00;
+  --vu-warning-bg: #fff3d2;
+  --vu-danger: #8d221b;
+  --vu-danger-bg: #fff1f0;
+  color: var(--vu-ink);
+  background: var(--vu-surface);
+  border-radius: 16px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.kino-photo-detail-overlay .kino-photo-detail-tools .kino-version-upload {
+  --vu-surface: #202222;
+  --vu-ink: #f1f1f0;
+  --vu-muted: #bec1bf;
+  --vu-line: #535655;
+  --vu-brand: #9dbcf0;
+  --vu-on-brand: #0e1a33;
+  --vu-warning: #f5cf84;
+  --vu-warning-bg: #372d1c;
+  --vu-danger: #ffb6af;
+  --vu-danger-bg: #382526;
+  color-scheme: dark;
+  color: var(--vu-ink);
+  background: var(--vu-surface);
+}
+.kino-version-upload .kino-upload-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.kino-version-upload input:is([type='radio'], [type='checkbox']) {
+  accent-color: var(--vu-brand);
+}
+.kino-version-upload :is(input[type='file'], textarea) {
+  font-size: 16px;
+  border-radius: 10px;
+}
+.kino-version-upload input[type='file']::file-selector-button {
+  border: 0;
+  border-inline-end: 1px solid var(--vu-line);
+  margin-inline-end: 8px;
+  padding: 4px 8px;
+  color: inherit;
+  background: transparent;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kino-version-upload .kino-upload-hint,
+.kino-photo-detail-tools .kino-version-upload .kino-upload-hint {
+  margin-block-start: 4px;
+  color: var(--vu-muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+.kino-version-upload .kino-upload-status,
+.kino-photo-detail-tools .kino-version-upload .kino-upload-status {
+  color: var(--vu-ink);
+  background: var(--vu-surface);
+}
+.kino-version-upload .kino-upload-warning,
+.kino-photo-detail-tools .kino-version-upload .kino-upload-warning {
+  background: var(--vu-warning-bg);
+  color: var(--vu-warning);
+}
+.kino-version-upload .kino-upload-danger {
+  background: var(--vu-danger-bg);
+  color: var(--vu-danger);
+}
+.kino-version-upload .kino-upload-primary,
+.kino-photo-detail-overlay
+  .kino-photo-detail-tools
+  .kino-version-upload
+  button.kino-upload-primary {
+  border: 0;
+  border-radius: 10px;
+  background: var(--vu-brand);
+  color: var(--vu-on-brand);
+}
+.kino-version-upload .kino-upload-primary:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+.kino-photo-detail-tools
+  .kino-version-upload
+  :is(button, input, textarea):focus-visible {
+  outline: 2px solid var(--vu-brand);
+  outline-offset: 2px;
+}

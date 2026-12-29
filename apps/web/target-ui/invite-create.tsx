@@ -48,7 +48,7 @@ const albumPageSchema = z
   })
   .strict();
 
-const permissionsDefault = {
+const permissionsDefault: z.infer<typeof guestPermissionsSchema> = {
   can_view: true,
   can_download_preview: false,
   can_download_original: false,
@@ -61,7 +61,24 @@ const permissionsDefault = {
   can_submit: false,
   can_view_own_history: false,
   can_compare_versions: false,
-} satisfies z.infer<typeof guestPermissionsSchema>;
+};
+
+function initialInvitePermissions(
+  capability: z.infer<typeof inviteCapabilitiesSchema> | null,
+) {
+  const permissions = { ...permissionsDefault };
+  for (const permission of [
+    'can_favorite',
+    'can_annotate',
+    'can_comment',
+    'can_compare_versions',
+  ] as const) {
+    permissions[permission] =
+      scopedInvitePermissionAvailable(capability, permission) &&
+      supplementalInvitePermissionAvailable(capability, permission);
+  }
+  return permissions;
+}
 
 const permissionLabels: Record<GuestPermission, string> = {
   can_view: '查看相簿',
@@ -239,7 +256,15 @@ async function loadAlbumPage(
   };
 }
 
-function CopySecret({ value, label }: { value: string; label: string }) {
+function CopySecret({
+  value,
+  label,
+  iconOnly = false,
+}: {
+  value: string;
+  label: string;
+  iconOnly?: boolean;
+}) {
   const generatedId = useId().replaceAll(':', '');
   const inputRef = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState(false);
@@ -263,17 +288,27 @@ function CopySecret({ value, label }: { value: string; label: string }) {
   }
 
   return (
-    <div className="mt-2 min-w-0">
-      <Button type="button" variant="outline" onClick={() => void copy()}>
-        <StudioIcon name="copy" width={16} height={16} /> 複製{label}
+    <div className={iconOnly ? 'share-invite-copy-icon' : 'mt-2 min-w-0'}>
+      <Button
+        type="button"
+        variant="outline"
+        aria-label={`複製${label}`}
+        title={`複製${label}`}
+        onClick={() => void copy()}
+      >
+        <StudioIcon name="copy" width={20} height={20} aria-hidden="true" />
+        {!iconOnly && `複製${label}`}
       </Button>
       {copied && (
-        <span className="ml-2 text-sm text-green-800" role="status">
+        <span
+          className="share-invite-copy-status text-sm text-green-800"
+          role="status"
+        >
           已複製
         </span>
       )}
       {manual && (
-        <div className="mt-2 min-w-0">
+        <div className="share-invite-copy-fallback mt-2 min-w-0">
           <label
             className="block text-sm"
             htmlFor={`manual-copy-${generatedId}`}
@@ -419,6 +454,7 @@ function InviteCreateForm({
         const parsed = inviteCapabilitiesSchema.parse(body);
         if (active) {
           setCapability(parsed);
+          setPermissions(initialInvitePermissions(parsed));
           if (parsed.validationScope && !parsed.validationScope.passwordModes)
             setMode('link_only');
           setCapabilityError('');
@@ -759,7 +795,7 @@ function InviteCreateForm({
         : null,
     };
     setPending(null);
-    setIncludePasswordInLink(false);
+    setIncludePasswordInLink(resolvedValue.sharePassword !== null);
     setResolvedInvite(resolvedValue);
     setCustomPassword('');
     setError('');
@@ -1006,7 +1042,7 @@ function InviteCreateForm({
     );
     setPickMinimum('0');
     setPickMaximum('0');
-    setPermissions({ ...permissionsDefault });
+    setPermissions(initialInvitePermissions(capability));
     if (advancedPermissionsRef.current)
       advancedPermissionsRef.current.open = false;
     setCustomPassword('');
@@ -1134,12 +1170,13 @@ function InviteCreateForm({
       !capability.selectionEnabled;
     return (
       <li key={permission} className="min-w-0">
-        <label className="flex min-w-0 items-start gap-2 rounded border border-stone-200 p-3 text-sm">
+        <label className="share-invite-permission-tag">
           <input
             type="checkbox"
             data-testid={`invite-permission-${permission}`}
             checked={effectivePermissions[permission]}
             disabled={
+              capabilityLoading ||
               (singleAlbum &&
                 (permission === 'can_select' || permission === 'can_submit')) ||
               (!!validationScope && !validationPermission(permission))
@@ -1156,6 +1193,13 @@ function InviteCreateForm({
               ? '（尚未可用）'
               : ''}
           </span>
+          <StudioIcon
+            name="check"
+            aria-hidden="true"
+            className="share-invite-permission-check"
+            width={18}
+            height={18}
+          />
         </label>
       </li>
     );
@@ -1606,7 +1650,7 @@ function InviteCreateForm({
             <summary className="font-medium">客戶可以做什麼</summary>
             <p className="mt-1 text-sm text-stone-600">
               {singleAlbum
-                ? '這條連結是否開放挑片與送出，由上方張數決定。'
+                ? '挑片與提交挑片由上方張數一起控制：0／0 為關閉，設定有效張數即可開放。'
                 : '挑片與提交挑片分開設定。'}
             </p>
             <fieldset
@@ -1625,10 +1669,16 @@ function InviteCreateForm({
               data-testid="invite-advanced-permissions"
             >
               <summary className="cursor-pointer break-words font-medium">
-                進階權限（評等、收藏、標籤、註記、留言、歷史與版本比較）
+                進階權限（已開啟{' '}
+                {
+                  advancedPermissionNames.filter(
+                    (permission) => effectivePermissions[permission],
+                  ).length
+                }{' '}
+                項）
               </summary>
               <p className="mt-2 text-sm text-stone-600">
-                進階項目預設關閉，展開後可逐項設定。
+                預設開啟可用的收藏、註記、留言、比較版本；其他項目可逐項設定。
               </p>
               <ul className="mt-3 grid min-w-0 gap-2 sm:grid-cols-2">
                 {advancedPermissionNames.map(renderPermission)}
@@ -1764,7 +1814,7 @@ function InviteCreateForm({
 
       {resolved && (
         <section
-          className="share-invite-result mt-4 min-w-0 rounded border border-stone-300 p-4"
+          className="share-invite-result mt-4 min-w-0"
           aria-label="邀請建立結果"
           data-testid={
             resolved.secretAvailable
@@ -1772,7 +1822,107 @@ function InviteCreateForm({
               : 'invite-metadata-result'
           }
         >
-          <details>
+          {resolved.secretAvailable ? (
+            <div className="share-invite-secret share-invite-secret-resolved min-w-0">
+              <ul className="share-invite-result-albums min-w-0">
+                {resolved.albums.map((album, index) => {
+                  const base = resolved.shareUrls[index] ?? '';
+                  const url =
+                    includePasswordInLink && resolved.sharePassword
+                      ? appendGuestLinkPassword(base, resolved.sharePassword)
+                      : base;
+                  return (
+                    <li key={album.id} className="min-w-0">
+                      <p className="share-invite-result-album-name break-words">
+                        {album.name}
+                      </p>
+                      <div className="share-invite-link-row">
+                        <a
+                          className="share-invite-link-box"
+                          href={url}
+                          target="_blank"
+                          rel="noreferrer"
+                          referrerPolicy="no-referrer"
+                          aria-label={`開啟${album.name}分享連結`}
+                          data-testid={`invite-share-link-${index}`}
+                        >
+                          <span>{base.split('#', 1)[0]}#…</span>
+                        </a>
+                        <CopySecret
+                          key={includePasswordInLink ? 'included' : 'excluded'}
+                          value={url}
+                          label="分享連結"
+                          iconOnly
+                        />
+                      </div>
+                      <ShareQrCode value={url} label={album.name} />
+                    </li>
+                  );
+                })}
+              </ul>
+              {resolved.sharePassword && (
+                <div className="share-invite-password-options">
+                  <label className="share-invite-permission-tag">
+                    <input
+                      type="checkbox"
+                      checked={includePasswordInLink}
+                      onChange={(event) =>
+                        setIncludePasswordInLink(event.target.checked)
+                      }
+                      aria-describedby="share-password-in-link-note"
+                    />
+                    <span>密碼加入連結</span>
+                    <StudioIcon
+                      name="check"
+                      aria-hidden="true"
+                      className="share-invite-permission-check"
+                      width={18}
+                      height={18}
+                    />
+                  </label>
+                  <p
+                    id="share-password-in-link-note"
+                    className="share-invite-muted-note"
+                  >
+                    開啟後，持有完整連結的人不必另外輸入密碼。
+                  </p>
+                </div>
+              )}
+              {resolved.accessMode === 'generated_password' &&
+                resolved.generatedPassword && (
+                  <div className="share-invite-login-password min-w-0">
+                    <p className="share-invite-result-album-name">登入密碼</p>
+                    <div className="share-invite-password-row">
+                      <code data-testid="invite-generated-password">
+                        {resolved.generatedPassword}
+                      </code>
+                      <CopySecret
+                        value={resolved.generatedPassword}
+                        label="系統密碼"
+                      />
+                    </div>
+                  </div>
+                )}
+              <p className="share-invite-muted-note">
+                一次性分享資料只會在這裡顯示。請立即複製並安全傳送；離開此頁或重新載入後無法再次取回。
+              </p>
+            </div>
+          ) : (
+            <div className="share-invite-secret mt-4 rounded bg-amber-50 p-3">
+              <p className="mb-2 break-words text-sm">
+                相簿：
+                {resolved.albums.map((album) => album.name).join('、') || '無'}
+              </p>
+              <p className="break-words text-sm font-medium">
+                邀請已建立，但一次性分享資料已無法取回。
+              </p>
+              <p className="mt-2 break-words text-sm">
+                此處只顯示邀請中繼資料，沒有分享連結或密碼。若需要新的憑證，請先從邀請清單撤銷這筆邀請，再明確建立另一筆。
+              </p>
+            </div>
+          )}
+
+          <details className="share-invite-result-metadata">
             <summary>連結詳細資料</summary>
             <dl className="mt-2 grid min-w-0 gap-2 text-sm sm:grid-cols-2">
               <div className="min-w-0">
@@ -1797,111 +1947,11 @@ function InviteCreateForm({
               </div>
             </dl>
           </details>
-          <p className="mt-3 break-words text-sm">
-            相簿：
-            {resolved.albums.map((album) => album.name).join('、') || '無'}
-          </p>
-
-          {resolved.secretAvailable ? (
-            <div className="share-invite-secret mt-4 min-w-0 rounded bg-amber-50 p-3">
-              <p className="break-words text-sm font-medium">
-                一次性分享資料只會在這裡顯示。請立即複製並安全傳送；離開此頁或重新載入後無法再次取回。
-              </p>
-              {resolved.sharePassword && (
-                <label className="share-password-toggle">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={includePasswordInLink}
-                    onChange={(event) =>
-                      setIncludePasswordInLink(event.target.checked)
-                    }
-                  />{' '}
-                  將密碼加入分享連結
-                  <span>開啟後，持有完整連結的人即可取得密碼。</span>
-                </label>
-              )}
-              <ul className="mt-3 min-w-0 space-y-4">
-                {resolved.albums.map((album, index) => (
-                  <li key={album.id} className="min-w-0">
-                    <p className="break-words text-sm font-medium">
-                      {album.name}
-                    </p>
-                    <a
-                      className="mt-1 block break-all text-sm underline"
-                      href={
-                        includePasswordInLink && resolved.sharePassword
-                          ? appendGuestLinkPassword(
-                              resolved.shareUrls[index] ?? '',
-                              resolved.sharePassword,
-                            )
-                          : resolved.shareUrls[index]
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                      referrerPolicy="no-referrer"
-                      data-testid={`invite-share-link-${index}`}
-                    >
-                      開啟此相簿訪客入口
-                    </a>
-                    <CopySecret
-                      value={
-                        includePasswordInLink && resolved.sharePassword
-                          ? appendGuestLinkPassword(
-                              resolved.shareUrls[index] ?? '',
-                              resolved.sharePassword,
-                            )
-                          : (resolved.shareUrls[index] ?? '')
-                      }
-                      label="分享連結"
-                    />
-                    <ShareQrCode
-                      value={
-                        includePasswordInLink && resolved.sharePassword
-                          ? appendGuestLinkPassword(
-                              resolved.shareUrls[index] ?? '',
-                              resolved.sharePassword,
-                            )
-                          : (resolved.shareUrls[index] ?? '')
-                      }
-                      label={album.name}
-                    />
-                  </li>
-                ))}
-              </ul>
-              {resolved.accessMode === 'generated_password' &&
-                resolved.generatedPassword && (
-                  <div className="mt-4 min-w-0">
-                    <p className="break-words text-sm font-medium">
-                      系統產生的登入密碼
-                    </p>
-                    <code
-                      className="mt-1 block break-all rounded bg-white p-2 text-sm"
-                      data-testid="invite-generated-password"
-                    >
-                      {resolved.generatedPassword}
-                    </code>
-                    <CopySecret
-                      value={resolved.generatedPassword}
-                      label="系統密碼"
-                    />
-                  </div>
-                )}
-            </div>
-          ) : (
-            <div className="share-invite-secret mt-4 rounded bg-amber-50 p-3">
-              <p className="break-words text-sm font-medium">
-                邀請已建立，但一次性分享資料已無法取回。
-              </p>
-              <p className="mt-2 break-words text-sm">
-                此處只顯示邀請中繼資料，沒有分享連結或密碼。若需要新的憑證，請先從邀請清單撤銷這筆邀請，再明確建立另一筆。
-              </p>
-            </div>
-          )}
 
           <div className="share-invite-result-actions mt-4 flex flex-wrap gap-2">
             {resolved.secretAvailable && (
               <CopySecret
+                key={includePasswordInLink ? 'included' : 'excluded'}
                 label="全部"
                 value={[
                   ...resolved.albums.map(

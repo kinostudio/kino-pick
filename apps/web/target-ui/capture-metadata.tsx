@@ -4,6 +4,15 @@ import {
   type CaptureMetadata,
 } from '../../../packages/contracts/src/capture-metadata';
 
+export function formatShutterSpeed(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined) return '—';
+  if (seconds >= 1) return `${seconds} 秒`;
+  const reciprocal = 1 / seconds;
+  if (!Number.isFinite(reciprocal)) return `${seconds} 秒`;
+  // Preserve non-integer reciprocal speeds without floating-point noise.
+  return `1/${Number(reciprocal.toPrecision(4))} 秒`;
+}
+
 export function CaptureMetadataDetails({ url }: { url: string }) {
   const [revision, setRevision] = useState(0);
   const requestKey = `${url}:${revision}`;
@@ -76,10 +85,7 @@ export function CaptureMetadataDetails({ url }: { url: string }) {
       <div>
         <dt>快門</dt>
         <dd aria-live="polite">
-          {metadata?.exposureSeconds === null ||
-          metadata?.exposureSeconds === undefined
-            ? '—'
-            : `${metadata.exposureSeconds} 秒`}
+          {formatShutterSpeed(metadata?.exposureSeconds)}
         </dd>
       </div>
       <div>

@@ -1190,11 +1190,7 @@ export async function runGuestAnnotationsBrowserChecks({
     // This fixture denies selection, rating and favorites. Wait for the real
     // permission reads (and the initial UI hydration) before measuring layout.
     const albumPath = `/api/guest/albums/${fixture.albumId}`;
-    for (const pathname of [
-      `${albumPath}/selection`,
-      '/api/guest/feedback/capabilities',
-      `${albumPath}/access`,
-    ]) {
+    for (const pathname of [`${albumPath}/selection`, `${albumPath}/access`]) {
       await expect.poll(() => finishedReads.has(pathname)).toBe(true);
     }
     await page.evaluate(async () => {
@@ -1220,6 +1216,20 @@ export async function runGuestAnnotationsBrowserChecks({
     await expect
       .poll(async () => (await inspectRail()).thumbnailsFit)
       .toBe(true);
+    // Responsive drawer tracks intentionally animate after the viewport changes.
+    // Wait for those transitions before testing that pointer motion does not
+    // change the settled filmstrip geometry.
+    const waitForDrawerMotion = () =>
+      dialog.evaluate(async (element) => {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        await Promise.allSettled(
+          element
+            .getAnimations({ subtree: true })
+            .filter((animation) => animation instanceof CSSTransition)
+            .map((animation) => animation.finished),
+        );
+      });
+    await waitForDrawerMotion();
     const desktopRail = await inspectRail();
     assertRailLayout(desktopRail, 'desktop default filmstrip');
     assert.equal(desktopRail.rail.height, 66);
@@ -1234,6 +1244,7 @@ export async function runGuestAnnotationsBrowserChecks({
     assert.equal(afterHover.stage.height, desktopRail.stage.height);
     await railToggle.click();
     await expect(thumbnailRail).toBeHidden();
+    await waitForDrawerMotion();
     const collapsedStage = await dialog
       .locator('.kino-photo-detail-stage')
       .boundingBox();
@@ -1246,6 +1257,7 @@ export async function runGuestAnnotationsBrowserChecks({
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(railToggle).toHaveAttribute('aria-expanded', 'false');
     await expect(thumbnailRail).toBeHidden();
+    await waitForDrawerMotion();
     const mobileCollapsedStage = await dialog
       .locator('.kino-photo-detail-stage')
       .boundingBox();

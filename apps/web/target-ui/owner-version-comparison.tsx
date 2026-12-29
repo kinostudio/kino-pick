@@ -177,6 +177,7 @@ export type OwnerVersionComparisonPanelProps = {
   filename: string;
   expectedCurrentVersionId: string;
   canvasTarget?: HTMLElement | null;
+  openRequest?: number;
   onUnauthorized?: (status: 401 | 403) => void;
   onHeadChanged?: () => void;
   onGateHidden?: () => void;
@@ -188,6 +189,7 @@ export function OwnerVersionComparisonPanel({
   filename,
   expectedCurrentVersionId,
   canvasTarget,
+  openRequest = 0,
   onUnauthorized,
   onHeadChanged,
   onGateHidden,
@@ -539,6 +541,23 @@ export function OwnerVersionComparisonPanel({
     scopeKey,
   ]);
 
+  const handledOpenRequest = useRef(0);
+  useEffect(() => {
+    if (
+      !openRequest ||
+      handledOpenRequest.current === openRequest ||
+      !activeRead
+    )
+      return;
+    handledOpenRequest.current = openRequest;
+    if (!currentVersionIsReady) return;
+    if (canCompare) setExpanded(true);
+    else if (activeRead.page.nextCursor) {
+      setExpanded(true);
+      void loadMore();
+    }
+  }, [openRequest, activeRead, canCompare, currentVersionIsReady, loadMore]);
+
   const onSelectVersion = (versionId: string) => {
     setSelectedVersionId(versionId);
     setMode('slider');
@@ -835,6 +854,7 @@ export function OwnerVersionComparisonPanel({
                     panY={panY}
                     opacity={opacity}
                     manualOverlayMode={manualOverlayMode}
+                    onManualOverlayModeChange={setManualOverlayMode}
                     onImageError={handleImageError}
                     testIdPrefix="owner-compare"
                     ariaLabel="Owner 照片版本比較畫布"
@@ -843,19 +863,24 @@ export function OwnerVersionComparisonPanel({
                   canvasTarget,
                 )}
 
-              {mode === 'side' && (
+              {expanded && (
                 <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
                   <label className="min-w-0 space-y-1 text-xs">
                     <span className="block">縮放 · {zoom.toFixed(2)}×</span>
                     <input
                       type="range"
                       min={1}
-                      max={3}
-                      step={0.05}
+                      max={4}
+                      step={0.5}
                       value={zoom}
-                      onChange={(event) =>
-                        setZoom(event.currentTarget.valueAsNumber)
-                      }
+                      onChange={(event) => {
+                        const value = event.currentTarget.valueAsNumber;
+                        setZoom(value);
+                        if (value <= 1) {
+                          setPanX(0);
+                          setPanY(0);
+                        }
+                      }}
                       aria-label="比較畫面縮放"
                       className="min-h-11 w-full accent-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                     />
@@ -868,6 +893,7 @@ export function OwnerVersionComparisonPanel({
                       max={50}
                       step={1}
                       value={panX}
+                      disabled={zoom <= 1}
                       onChange={(event) =>
                         setPanX(event.currentTarget.valueAsNumber)
                       }
@@ -883,6 +909,7 @@ export function OwnerVersionComparisonPanel({
                       max={50}
                       step={1}
                       value={panY}
+                      disabled={zoom <= 1}
                       onChange={(event) =>
                         setPanY(event.currentTarget.valueAsNumber)
                       }

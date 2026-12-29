@@ -38,6 +38,7 @@ const bindings = {
   OWNER_ANNOTATION_AUTHORING_ENABLED: 'true',
   FREEHAND_ANNOTATIONS_ENABLED: 'true',
   PHOTO_VERSIONS_ENABLED: 'true',
+  PHOTOGRAPHER_RECOMMENDATIONS_ENABLED: 'true',
   OWNER_COMMENTS_ENABLED: 'true',
   R2_ACCOUNT_ID: 'a'.repeat(32),
   R2_ACCESS_KEY_ID: 'synthetic-test-access-key',

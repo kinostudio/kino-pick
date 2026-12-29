@@ -550,7 +550,13 @@ async function openGuestPhoto(page, base, fixture, photo) {
     new URL('/guest/albums/' + encodeURIComponent(fixture.albumId), base).href,
     { waitUntil: 'domcontentloaded' },
   );
-  assert.equal(response?.status(), 200);
+  assert.equal(
+    response?.status(),
+    200,
+    response?.status() === 200
+      ? undefined
+      : (await response?.text())?.slice(0, 1000),
+  );
   await expect(page.locator('.guest-hero-top h1')).toBeVisible();
   await page
     .getByRole('list', { name: '相簿照片列表' })
@@ -645,6 +651,324 @@ export async function runAlbumOwnerFeedbackBrowserChecks({
       'The Owner lightbox URL matches the first photo in gallery order',
     );
 
+    const details = dialog.getByRole('group', { name: '照片詳細分類' });
+    if (await details.isVisible())
+      await dialog
+        .getByRole('button', { name: '收起詳細', exact: true })
+        .click();
+    await expect(details).toBeHidden();
+    const closeControl = dialog.getByRole('button', {
+      name: '關閉',
+      exact: true,
+    });
+    const pressLightboxShortcut = async (key) => {
+      await expect(closeControl).toHaveAttribute('aria-disabled', 'false');
+      await closeControl.focus();
+      await ownerState.page.keyboard.press(key);
+    };
+    await pressLightboxShortcut('i');
+    await expect(
+      details.getByRole('button', { name: '資訊', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await pressLightboxShortcut('i');
+    await expect(details).toBeHidden();
+    await pressLightboxShortcut('i');
+    await expect(
+      details.getByRole('button', { name: '資訊', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // The native fixture advanced photoId to version 2 and retains a
+    // processed V1. Exercise the real comparison path before metadata writes.
+    const changePhotoForCompare = currentPhoto.id !== fixture.photoId;
+    if (changePhotoForCompare) {
+      await pressLightboxShortcut('i');
+      await expect(details).toBeHidden();
+      await dialog.getByRole('button', { name: '下一張', exact: true }).click();
+      await expect(dialog.locator('h2.kino-photo-detail-title')).toHaveText(
+        photoDisplayName(fixture.filename),
+      );
+    }
+    await pressLightboxShortcut('Backslash');
+    const compareCanvas = dialog.getByTestId('owner-compare-canvas');
+    await expect(compareCanvas).toBeVisible();
+    await pressLightboxShortcut('Backslash');
+    await expect(compareCanvas).toBeVisible();
+    const divider = compareCanvas.getByTestId('owner-compare-slider-stage');
+    const slider = dialog.getByTestId('owner-compare-slider');
+    const dividerBox = await divider.boundingBox();
+    assert.ok(dividerBox);
+    await ownerState.page.mouse.move(
+      dividerBox.x + dividerBox.width * 0.5,
+      dividerBox.y + dividerBox.height / 2,
+    );
+    await ownerState.page.mouse.down();
+    await ownerState.page.mouse.move(
+      dividerBox.x + dividerBox.width * 0.72,
+      dividerBox.y + dividerBox.height / 2,
+    );
+    await ownerState.page.mouse.up();
+    await expect
+      .poll(async () => Number(await slider.inputValue()))
+      .toBeGreaterThan(60);
+    const compareZoom = dialog.getByRole('slider', { name: '比較畫面縮放' });
+    await compareZoom.press('Home');
+    await compareZoom.press('ArrowRight');
+    await expect(compareZoom).toHaveValue('1.5');
+    for (const mode of ['side', 'overlay', 'slider']) {
+      await dialog.getByTestId('owner-version-comparison-mode-' + mode).click();
+      await expect(compareCanvas).toBeVisible();
+      const transformed = () =>
+        compareCanvas
+          .locator('img')
+          .evaluateAll((images) =>
+            images.map((image) => image.style.transform),
+          );
+      await expect
+        .poll(transformed)
+        .toEqual([
+          'translate(0%, 0%) scale(1.5)',
+          'translate(0%, 0%) scale(1.5)',
+        ]);
+      if (mode === 'overlay') {
+        const clickSwitch = compareCanvas.getByTestId(
+          'owner-compare-overlay-toggle',
+        );
+        const opacity = () =>
+          compareCanvas
+            .locator('img')
+            .evaluateAll((images) =>
+              images.map((image) => image.style.opacity),
+            );
+        await clickSwitch.click();
+        await expect.poll(opacity).toEqual(['0', '1']);
+        await clickSwitch.press('Space');
+        await expect.poll(opacity).toEqual(['1', '0']);
+        await clickSwitch.click();
+        await expect.poll(opacity).toEqual(['1', '0.5']);
+      }
+    }
+    await dialog.getByTestId('owner-version-comparison-mode-off').click();
+    await expect(compareCanvas).toHaveCount(0);
+    await dialog.getByRole('button', { name: '收起詳細', exact: true }).click();
+    await expect(details).toBeHidden();
+    if (changePhotoForCompare) {
+      await dialog.getByRole('button', { name: '上一張', exact: true }).click();
+      await expect(dialog.locator('h2.kino-photo-detail-title')).toHaveText(
+        photoDisplayName(currentPhoto.filename),
+      );
+    }
+    await pressLightboxShortcut('i');
+    await expect(
+      details.getByRole('button', { name: '資訊', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    await dialog.getByRole('button', { name: '收起詳細', exact: true }).click();
+    await expect(details).toBeHidden();
+
+    // Hold the actual first writes before they reach D1. Later clicks and
+    // navigation must work immediately and same-photo writes must stay ordered.
+    const metadataPath =
+      '/api/v1/photos/' + currentPhoto.id + '/photographer-metadata';
+    const pinPath = '/api/v1/photos/' + currentPhoto.id + '/pin';
+    let releaseWrites;
+    const writeGate = new Promise((resolve) => {
+      releaseWrites = resolve;
+    });
+    const held = new Set();
+    const holdFirst = async (route) => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (route.request().method() === 'PUT' && !held.has(pathname)) {
+        held.add(pathname);
+        await writeGate;
+      }
+      await route.fallback();
+    };
+    await ownerState.page.route('**' + metadataPath, holdFirst);
+    await ownerState.page.route('**' + pinPath, holdFirst);
+    try {
+      const toolbar = dialog.locator('.kino-photographer-actions');
+      const star = (value) =>
+        toolbar.getByRole('button', {
+          name: '攝影師 ' + value + ' 星',
+          exact: true,
+        });
+      const recommend = toolbar.locator('.kino-lightbox-recommend');
+      const pin = dialog.locator('.gallery-photo-pin-button-detail');
+      await expect(star(1)).toBeEnabled();
+      await expect(pin).toBeEnabled();
+      const initiallyPinned =
+        (await pin.getAttribute('aria-pressed')) === 'true';
+      const initiallyRecommended =
+        (await recommend.getAttribute('aria-pressed')) === 'true';
+      await star(1).click();
+      await expect(star(1)).toHaveAttribute('aria-pressed', 'true');
+      await expect.poll(() => held.has(metadataPath)).toBe(true);
+      await star(4).click();
+      await expect(star(4)).toHaveAttribute('aria-pressed', 'true');
+      await recommend.click();
+      await expect(recommend).toHaveAttribute(
+        'aria-pressed',
+        String(!initiallyRecommended),
+      );
+      await pin.click();
+      await expect(pin).toHaveAttribute(
+        'aria-pressed',
+        String(!initiallyPinned),
+      );
+      await expect.poll(() => held.has(pinPath)).toBe(true);
+      await pin.click();
+      await expect(pin).toHaveAttribute(
+        'aria-pressed',
+        String(initiallyPinned),
+      );
+      const collapse = dialog.getByRole('button', { name: '收起詳細' });
+      if (await collapse.isVisible()) await collapse.click();
+      const nextButton = dialog.getByRole('button', {
+        name: '下一張',
+        exact: true,
+      });
+      await expect(nextButton).toBeEnabled();
+      await nextButton.click();
+      await expect(dialog.locator('h2.kino-photo-detail-title')).toHaveText(
+        photoDisplayName(nextPhoto.filename),
+      );
+      await star(3).click();
+      await expect(star(3)).toHaveAttribute('aria-pressed', 'true');
+      await expect
+        .poll(
+          () =>
+            ownerState.observations.requests.filter(
+              (r) =>
+                r.pathname ===
+                  '/api/v1/photos/' + nextPhoto.id + '/photographer-metadata' &&
+                r.method === 'PUT' &&
+                r.status === 200,
+            ).length,
+        )
+        .toBe(1);
+      releaseWrites();
+      const writes = (path) =>
+        ownerState.observations.requests.filter(
+          (r) => r.pathname === path && r.method === 'PUT' && r.status === 200,
+        );
+      await expect.poll(() => writes(metadataPath).length).toBe(2);
+      await expect.poll(() => writes(pinPath).length).toBe(2);
+      assert.equal(writes(metadataPath).at(-1).requestBody.rating.value, 4);
+      assert.equal(
+        writes(metadataPath).at(-1).requestBody.decision,
+        initiallyRecommended ? 'exclude' : 'recommend',
+      );
+      assert.equal(
+        writes(pinPath).at(-1).requestBody.isPinned,
+        initiallyPinned,
+      );
+      await dialog.getByRole('button', { name: '上一張', exact: true }).click();
+      await expect(star(4)).toHaveAttribute('aria-pressed', 'true');
+      await expect(recommend).toHaveAttribute(
+        'aria-pressed',
+        String(!initiallyRecommended),
+      );
+      await expect(pin).toHaveAttribute(
+        'aria-pressed',
+        String(initiallyPinned),
+      );
+    } finally {
+      releaseWrites();
+      await ownerState.page.unroute('**' + metadataPath, holdFirst);
+      await ownerState.page.unroute('**' + pinPath, holdFirst);
+    }
+
+    // A lost response must not erase a newer desired mark or create a new
+    // command ID when the user retries the uncertain write.
+    const stars = (value) =>
+      dialog
+        .locator('.kino-photographer-actions')
+        .getByRole('button', { name: '攝影師 ' + value + ' 星', exact: true });
+    let failedCommand;
+    let authRejected = false;
+    const dropOne = async (route) => {
+      const request = route.request();
+      if (request.method() === 'PUT' && !failedCommand) {
+        failedCommand = request.postDataJSON();
+        const headers = await request.allHeaders();
+        headers['cf-connecting-ip'] = '198.51.100.137';
+        const committed = await worker.fetch(
+          new Request(request.url(), {
+            method: 'PUT',
+            headers,
+            body: request.postDataBuffer(),
+          }),
+        );
+        assert.equal(committed.status, 200);
+        await committed.arrayBuffer();
+        await route.abort('failed');
+      } else if (request.method() === 'PUT' && !authRejected) {
+        assert.equal(request.postDataJSON().requestId, failedCommand.requestId);
+        authRejected = true;
+        await route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: { code: 'AUTH_REQUIRED' } }),
+        });
+      } else await route.fallback();
+    };
+    await ownerState.page.route('**' + metadataPath, dropOne);
+    try {
+      await stars(2).click();
+      const uncertain = dialog
+        .getByRole('alert')
+        .filter({ hasText: '照片標記儲存結果尚未確認' });
+      await expect(uncertain).toBeVisible();
+      await stars(5).click();
+      await expect(stars(5)).toHaveAttribute('aria-pressed', 'true');
+      await uncertain.getByRole('button', { name: '重試原操作' }).click();
+      await expect.poll(() => authRejected).toBe(true);
+      await expect(uncertain).toBeVisible();
+      await expect(stars(5)).toHaveAttribute('aria-pressed', 'true');
+      await uncertain.getByRole('button', { name: '重試原操作' }).click();
+      const writes = () =>
+        ownerState.observations.requests.filter(
+          (r) =>
+            r.pathname === metadataPath &&
+            r.method === 'PUT' &&
+            r.status === 200,
+        );
+      await expect.poll(() => writes().length).toBe(4);
+      assert.equal(
+        writes().at(-2).requestBody.requestId,
+        failedCommand.requestId,
+      );
+      assert.equal(writes().at(-1).requestBody.rating.value, 5);
+      await expect(uncertain).toHaveCount(0);
+      await expect(stars(5)).toHaveAttribute('aria-pressed', 'true');
+    } finally {
+      await ownerState.page.unroute('**' + metadataPath, dropOne);
+    }
+    const reject = async (route) => {
+      if (route.request().method() === 'PUT')
+        await route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: { code: 'REVISION_CONFLICT' } }),
+        });
+      else await route.fallback();
+    };
+    await ownerState.page.route('**' + metadataPath, reject);
+    try {
+      await stars(2).click();
+      await expect(
+        dialog.getByRole('alert').filter({ hasText: '照片標記未儲存' }),
+      ).toBeVisible();
+      await expect(stars(5)).toHaveAttribute('aria-pressed', 'true');
+      await dialog
+        .getByRole('alert')
+        .filter({ hasText: '照片標記未儲存' })
+        .getByRole('button', { name: '知道了' })
+        .click();
+    } finally {
+      await ownerState.page.unroute('**' + metadataPath, reject);
+    }
+
     const download = dialog.getByRole('button', { name: '下載這張照片' });
     const quality = dialog.getByRole('group', { name: '下載畫質' });
     await expect(download).toBeVisible();
@@ -660,6 +984,43 @@ export async function runAlbumOwnerFeedbackBrowserChecks({
     );
     await download.click();
     const photoImage = dialog.locator('.kino-photo-zoom-image img');
+    const zoomScroll = dialog.locator('.kino-photo-zoom-scroll');
+    await dialog.getByRole('button', { name: '放大照片' }).click();
+    await expect(zoomScroll).toHaveAttribute('data-zoomed', 'true');
+    const zoomMetrics = () =>
+      zoomScroll.evaluate((element) => ({
+        width: element.clientWidth,
+        height: element.clientHeight,
+        offsetWidth: element.offsetWidth,
+        offsetHeight: element.offsetHeight,
+        scrollWidth: element.scrollWidth,
+        scrollHeight: element.scrollHeight,
+        left: element.scrollLeft,
+        top: element.scrollTop,
+        scrollbarWidth: getComputedStyle(element).scrollbarWidth,
+      }));
+    const zoomed = await zoomMetrics();
+    assert.equal(zoomed.scrollbarWidth, 'none');
+    assert.equal(zoomed.width, zoomed.offsetWidth);
+    assert.equal(zoomed.height, zoomed.offsetHeight);
+    assert.ok(zoomed.scrollWidth > zoomed.width);
+    assert.ok(zoomed.scrollHeight > zoomed.height);
+    const zoomBounds = await zoomScroll.boundingBox();
+    assert.ok(zoomBounds);
+    const dragX = zoomBounds.x + zoomBounds.width / 2;
+    const dragY = zoomBounds.y + zoomBounds.height / 2;
+    await ownerState.page.mouse.move(dragX, dragY);
+    await ownerState.page.mouse.down();
+    await ownerState.page.mouse.move(dragX - 60, dragY - 40, { steps: 5 });
+    await ownerState.page.mouse.up();
+    await expect
+      .poll(async () => (await zoomMetrics()).left)
+      .toBeGreaterThan(zoomed.left);
+    await expect
+      .poll(async () => (await zoomMetrics()).top)
+      .toBeGreaterThan(zoomed.top);
+    await ownerState.page.mouse.wheel(0, 100);
+    await expect(zoomScroll).toHaveAttribute('data-zoomed', 'false');
     await photoImage.dispatchEvent('pointerdown', {
       pointerType: 'touch',
       isPrimary: true,

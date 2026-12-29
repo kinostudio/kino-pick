@@ -658,6 +658,19 @@ export async function runPhotoVersionHeadsBrowserChecks({
       await expect
         .poll(async () => (await inspectRail()).thumbnailsFit)
         .toBe(true);
+      // Responsive drawer tracks animate after viewport changes. Measure the
+      // settled geometry before asserting that pointer motion cannot resize it.
+      const waitForDrawerMotion = () =>
+        dialog.evaluate(async (element) => {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          await Promise.allSettled(
+            element
+              .getAnimations({ subtree: true })
+              .filter((animation) => animation instanceof CSSTransition)
+              .map((animation) => animation.finished),
+          );
+        });
+      await waitForDrawerMotion();
       const desktopRail = await inspectRail();
       assertRailLayout(desktopRail, 'desktop default filmstrip');
       assert.equal(desktopRail.rail.height, 66);
@@ -683,6 +696,7 @@ export async function runPhotoVersionHeadsBrowserChecks({
       await expect(firstFocusable).toBeFocused();
       await page.keyboard.press('Shift+Tab');
       await expect(lastFocusable).toBeFocused();
+      await waitForDrawerMotion();
       const collapsedStage = await dialog
         .locator('.kino-photo-detail-stage')
         .boundingBox();
@@ -695,6 +709,7 @@ export async function runPhotoVersionHeadsBrowserChecks({
       await page.setViewportSize({ width: 375, height: 812 });
       await expect(railToggle).toHaveAttribute('aria-expanded', 'false');
       await expect(thumbnailRail).toBeHidden();
+      await waitForDrawerMotion();
       const mobileCollapsedStage = await dialog
         .locator('.kino-photo-detail-stage')
         .boundingBox();
@@ -710,6 +725,7 @@ export async function runPhotoVersionHeadsBrowserChecks({
           );
         })
         .toBe(true);
+      await waitForDrawerMotion();
       const expandedNarrowRail = await inspectRail();
       assertRailLayout(expandedNarrowRail, 'mobile expanded filmstrip');
       assert.ok(
