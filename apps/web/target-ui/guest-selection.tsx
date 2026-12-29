@@ -574,11 +574,25 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
           activePhoto.versionId,
         ])
       : '';
-  const [availableApprovalScope, setAvailableApprovalScope] = useState('');
+  // Approval presence is a scoped observation, not a capability. Reset
+  // on render when the route, photo, head, or identity changes so a stale
+  // callback (including close/reopen of the same photo) cannot grant a tab.
+  const [approvalAvailability, setApprovalAvailability] = useState({
+    scope: approvalVisibilityScope,
+    available: false,
+  });
+  if (approvalAvailability.scope !== approvalVisibilityScope) {
+    setApprovalAvailability({
+      scope: approvalVisibilityScope,
+      available: false,
+    });
+  }
   const onApprovalAvailabilityChange = useCallback(
     (scope: string, available: boolean) => {
-      setAvailableApprovalScope((current) =>
-        available ? scope : current === scope ? '' : current,
+      setApprovalAvailability((current) =>
+        current.scope === scope && current.available !== available
+          ? { scope, available }
+          : current,
       );
     },
     [],
@@ -587,20 +601,14 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     canCompareVersions ||
     Boolean(
       approvalVisibilityScope &&
-      availableApprovalScope === approvalVisibilityScope,
+      approvalAvailability.scope === approvalVisibilityScope &&
+      approvalAvailability.available,
     );
-  useEffect(() => {
-    if (!canCompareVersions) setComparisonOpen(false);
-    if (lightboxPanel === 'versions' && !showGuestVersions) {
-      setLightboxPanel(null);
-      setVersionPreview(null);
-    }
-  }, [canCompareVersions, lightboxPanel, showGuestVersions]);
-  // Clear this hint when leaving the photo, not only when it is replaced with
-  // a new positive result (including close/reopen of the same photo).
-  useEffect(() => {
-    setAvailableApprovalScope('');
-  }, [approvalVisibilityScope]);
+  if (!canCompareVersions && comparisonOpen) setComparisonOpen(false);
+  if (lightboxPanel === 'versions' && !showGuestVersions) {
+    setLightboxPanel(null);
+    setVersionPreview(null);
+  }
   function lightboxPanelAvailable(panel: 'info' | 'comments' | 'versions') {
     return (
       panel === 'info' ||
