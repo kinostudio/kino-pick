@@ -68,7 +68,10 @@ import {
 } from './guest-downloads';
 import type { ZipQuality } from './zip-download';
 import { GuestDeliveryPanel } from './approved-deliveries';
-import { GuestVersionApprovalsPanel } from './version-approvals';
+import {
+  GuestVersionApprovalsPanel,
+  guestApprovalAccessScope,
+} from './version-approvals';
 import { LightboxPhotoFacts } from './capture-metadata';
 import { usePhotoFilmstripWindow } from './photo-filmstrip';
 import {
@@ -556,10 +559,48 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
       (albumAccess.permissions.can_comment ||
         albumAccess.permissions.can_annotate)),
   );
-  const showGuestVersions = Boolean(
+  const canCompareVersions = Boolean(
     albumAccess?.permissions.can_view &&
     albumAccess.permissions.can_compare_versions,
   );
+  const approvalAccessScope = albumAccess?.permissions.can_view
+    ? guestApprovalAccessScope(albumAccess)
+    : '';
+  const approvalVisibilityScope =
+    approvalAccessScope && activePhoto
+      ? JSON.stringify([
+          approvalAccessScope,
+          activePhoto.id,
+          activePhoto.versionId,
+        ])
+      : '';
+  const [availableApprovalScope, setAvailableApprovalScope] = useState('');
+  const onApprovalAvailabilityChange = useCallback(
+    (scope: string, available: boolean) => {
+      setAvailableApprovalScope((current) =>
+        available ? scope : current === scope ? '' : current,
+      );
+    },
+    [],
+  );
+  const showGuestVersions =
+    canCompareVersions ||
+    Boolean(
+      approvalVisibilityScope &&
+      availableApprovalScope === approvalVisibilityScope,
+    );
+  useEffect(() => {
+    if (!canCompareVersions) setComparisonOpen(false);
+    if (lightboxPanel === 'versions' && !showGuestVersions) {
+      setLightboxPanel(null);
+      setVersionPreview(null);
+    }
+  }, [canCompareVersions, lightboxPanel, showGuestVersions]);
+  // Clear this hint when leaving the photo, not only when it is replaced with
+  // a new positive result (including close/reopen of the same photo).
+  useEffect(() => {
+    setAvailableApprovalScope('');
+  }, [approvalVisibilityScope]);
   function lightboxPanelAvailable(panel: 'info' | 'comments' | 'versions') {
     return (
       panel === 'info' ||
@@ -2452,7 +2493,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                         data-lightbox-panel="versions"
                         className="kino-info-section"
                       >
-                        {comparisonOpen && (
+                        {canCompareVersions && comparisonOpen && (
                           <GuestVersionComparison
                             key={`${albumId}:${activePhoto.id}`}
                             albumId={albumId}
@@ -2469,26 +2510,28 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                             }}
                           />
                         )}
-                        {!annotationPending && !comparisonOpen && (
-                          <GuestVersionComparisonButton
-                            key={`${albumId}:${activePhoto.id}`}
-                            albumId={albumId}
-                            photoId={activePhoto.id}
-                            opened={comparisonOpen}
-                            buttonRef={comparisonButtonRef}
-                            onOpen={(mode) => {
-                              if (!annotationPendingRef.current) {
-                                setLightboxPanel('versions');
-                                setComparisonStartMode(mode);
-                                setComparisonOpen(true);
-                              }
-                            }}
-                            onClose={() => {
-                              closeComparison();
-                            }}
-                          />
-                        )}
-                        {lightboxPanel === 'versions' && (
+                        {canCompareVersions &&
+                          !annotationPending &&
+                          !comparisonOpen && (
+                            <GuestVersionComparisonButton
+                              key={`${albumId}:${activePhoto.id}`}
+                              albumId={albumId}
+                              photoId={activePhoto.id}
+                              opened={comparisonOpen}
+                              buttonRef={comparisonButtonRef}
+                              onOpen={(mode) => {
+                                if (!annotationPendingRef.current) {
+                                  setLightboxPanel('versions');
+                                  setComparisonStartMode(mode);
+                                  setComparisonOpen(true);
+                                }
+                              }}
+                              onClose={() => {
+                                closeComparison();
+                              }}
+                            />
+                          )}
+                        {canCompareVersions && lightboxPanel === 'versions' && (
                           <GuestVersionCards
                             key={`${albumId}:${activePhoto.id}:${activePhoto.versionId}`}
                             albumId={albumId}
@@ -2505,19 +2548,17 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                             }}
                           />
                         )}
-                        <GuestVersionApprovalsPanel
-                          key={
-                            'version-approvals:' +
-                            albumId +
-                            ':' +
-                            activePhoto.id +
-                            ':' +
-                            activePhoto.versionId
-                          }
-                          albumId={albumId}
-                          photoId={activePhoto.id}
-                          filename={activePhoto.filename}
-                        />
+                        {approvalVisibilityScope && (
+                          <GuestVersionApprovalsPanel
+                            key={approvalVisibilityScope}
+                            albumId={albumId}
+                            photoId={activePhoto.id}
+                            filename={activePhoto.filename}
+                            accessScope={approvalAccessScope}
+                            visibilityScope={approvalVisibilityScope}
+                            onAvailabilityChange={onApprovalAvailabilityChange}
+                          />
+                        )}
                       </section>
                     </aside>
                   </div>

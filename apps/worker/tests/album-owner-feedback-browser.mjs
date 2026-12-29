@@ -1,3 +1,4 @@
+import { openAnnotationDrawer } from './annotation-drawer-browser.mjs';
 import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -43,6 +44,12 @@ function parseGuestCookie(base, guest) {
 }
 
 async function ensureDisclosureOpen(dialog, label) {
+  if (label === '圈選或手繪') {
+    // Album-wide owner annotation editing may use the standalone disclosure
+    // when no private-comment composer is available. Authoring is checked below.
+    await openAnnotationDrawer(dialog);
+    return;
+  }
   const summary = dialog.locator('summary').filter({ hasText: label });
   await expect(summary).toHaveCount(1);
   const details = summary.locator('xpath=..');
@@ -568,8 +575,16 @@ async function openGuestPhoto(page, base, fixture, photo) {
   const dialog = page.locator('[role="dialog"][aria-modal="true"]');
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveAccessibleName(photo.filename);
-  await ensureDisclosureOpen(dialog, '留言與註記');
+  // This fixture has can_view only. Album-wide photographer feedback stays
+  // available as read-only photo information, not a private comment thread.
+  const info = dialog
+    .locator('.kino-photo-detail-header')
+    .getByRole('button', { name: '資訊', exact: true });
+  if ((await info.getAttribute('aria-pressed')) !== 'true') await info.click();
   await ensureDisclosureOpen(dialog, '攝影師意見');
+  await expect(
+    dialog.getByRole('button', { name: '留言', exact: true }),
+  ).toHaveCount(0);
   return {
     dialog,
     panel: dialog.getByRole('region', { name: '攝影師意見', exact: true }),
@@ -710,10 +725,11 @@ export async function runAlbumOwnerFeedbackBrowserChecks({
     await expect
       .poll(async () => Number(await slider.inputValue()))
       .toBeGreaterThan(60);
-    const compareZoom = dialog.getByRole('slider', { name: '比較畫面縮放' });
-    await compareZoom.press('Home');
-    await compareZoom.press('ArrowRight');
-    await expect(compareZoom).toHaveValue('1.5');
+    const compareZoom = dialog.getByRole('button', { name: '重設照片縮放' });
+    await compareZoom.press('Enter');
+    await expect(compareZoom).toHaveText('100%');
+    await dialog.getByRole('button', { name: '放大照片' }).press('Enter');
+    await expect(compareZoom).toHaveText('150%');
     for (const mode of ['side', 'overlay', 'slider']) {
       await dialog.getByTestId('owner-version-comparison-mode-' + mode).click();
       await expect(compareCanvas).toBeVisible();

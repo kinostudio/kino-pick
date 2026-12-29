@@ -259,7 +259,7 @@ async function waitForOptions(
   assert.fail(description + ' was not found after loading available pages');
 }
 
-async function openGuestPhoto(page, base, fixture) {
+async function openGuestPhoto(page, base, fixture, options) {
   const response = await page.goto(
     new URL('/guest/albums/' + encodeURIComponent(fixture.albumId), base).href,
     { waitUntil: 'domcontentloaded' },
@@ -276,7 +276,7 @@ async function openGuestPhoto(page, base, fixture) {
   const dialog = page.locator('[role="dialog"][aria-modal="true"]');
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveAccessibleName(fixture.filename);
-  await openAnnotationTools(dialog);
+  await openAnnotationTools(dialog, options);
 }
 
 async function openLightboxPanel(dialog, name) {
@@ -1073,7 +1073,7 @@ export async function runGuestAnnotationsBrowserChecks({
       if (request.method() === 'GET')
         finishedReads.add(new URL(request.url()).pathname);
     });
-    await openGuestPhoto(page, base, fixture);
+    await openGuestPhoto(page, base, fixture, { requireTool: true });
     const dialog = page.getByRole('dialog');
     const thumbnailRail = dialog.getByRole('navigation', {
       name: '相簿照片縮圖列',
@@ -1303,6 +1303,8 @@ export async function runGuestAnnotationsBrowserChecks({
       'button[aria-current="true"]',
     );
     await selectedThumbnail.click();
+    // The modal's focus repair must not steal a normal pointer focus transfer.
+    await expect(selectedThumbnail).toBeFocused();
     await dialog.locator('.kino-photo-detail-header').hover();
     await expect(thumbnailRail).toBeVisible();
     const clickThenLeave = await inspectRail();

@@ -1172,6 +1172,12 @@ function sameGuestAccess(
     JSON.stringify(left.permissions) === JSON.stringify(right.permissions)
   );
 }
+export function guestApprovalAccessScope(
+  access: z.infer<typeof guestAlbumAccessSchema>,
+) {
+  return JSON.stringify([guestIdentityKey(access), access.permissions]);
+}
+
 function guestIdentityKey(access: Awaited<ReturnType<typeof readGuestAccess>>) {
   return JSON.stringify([
     access.guestId,
@@ -1250,7 +1256,18 @@ export type GuestVersionApprovalsPanelProps = {
   albumId: string;
   photoId: string;
   filename: string;
+  accessScope: string;
+  visibilityScope: string;
+  onAvailabilityChange: (scope: string, available: boolean) => void;
 };
+
+function shouldHideGuestApproval(error: unknown) {
+  return (
+    shouldHide(error) ||
+    (error instanceof RequestFailure &&
+      ['RESPONSE_SCOPE_MISMATCH', 'RESULT_SCOPE_MISMATCH'].includes(error.code))
+  );
+}
 
 function guestFailureMessage(error: unknown) {
   if (
@@ -1266,6 +1283,9 @@ export function GuestVersionApprovalsPanel({
   albumId,
   photoId,
   filename,
+  accessScope,
+  visibilityScope,
+  onAvailabilityChange,
 }: GuestVersionApprovalsPanelProps) {
   const validAlbumId = uuid.parse(albumId);
   const validPhotoId = uuid.parse(photoId);
@@ -1295,6 +1315,9 @@ export function GuestVersionApprovalsPanel({
   const headingId = useId();
   useEffect(() => {
     activeScopeRef.current = scopeKey;
+    return () => {
+      activeScopeRef.current = '';
+    };
   }, [scopeKey]);
 
   useEffect(() => {
@@ -1308,7 +1331,11 @@ export function GuestVersionApprovalsPanel({
           activeScopeRef.current !== scopeKey
         )
           return;
-        if (!result.enabled) {
+        if (
+          !result.enabled ||
+          guestApprovalAccessScope(result.access) !== accessScope
+        ) {
+          onAvailabilityChange(visibilityScope, false);
           setViewedIds(new Set());
           setAcknowledgedIds(new Set());
           setPanel({ status: 'disabled', scopeKey, pageKey });
@@ -1322,6 +1349,9 @@ export function GuestVersionApprovalsPanel({
           setNotice('訪客身分或權限已變更，請重新檢查固定版本。');
         }
         lastIdentityRef.current = key;
+        // This is the same scoped request that renders the panel. Only a
+        // non-empty, server-authorized result may expose its tab.
+        onAvailabilityChange(visibilityScope, result.page.requests.length > 0);
         setPanel({
           status: 'ready',
           scopeKey,
@@ -1338,6 +1368,11 @@ export function GuestVersionApprovalsPanel({
           activeScopeRef.current !== scopeKey
         )
           return;
+        // A transient read failure cannot grant a new tab; if this exact
+        // photo/scope was already confirmed, preserve only its retry entry.
+        // A denied or mismatched response clears the hint immediately.
+        if (shouldHideGuestApproval(error))
+          onAvailabilityChange(visibilityScope, false);
         setViewedIds(new Set());
         setAcknowledgedIds(new Set());
         setPanel({
@@ -1351,7 +1386,16 @@ export function GuestVersionApprovalsPanel({
       controller.abort();
       generationRef.current += 1;
     };
-  }, [validAlbumId, validPhotoId, cursor, pageKey, scopeKey]);
+  }, [
+    validAlbumId,
+    validPhotoId,
+    cursor,
+    pageKey,
+    scopeKey,
+    accessScope,
+    visibilityScope,
+    onAvailabilityChange,
+  ]);
 
   const current =
     panel.scopeKey === scopeKey && panel.pageKey === pageKey ? panel : null;
@@ -1388,6 +1432,7 @@ export function GuestVersionApprovalsPanel({
       const after = await readGuestAccess(validAlbumId);
       if (
         guestIdentityKey(after) !== identityKey ||
+        !sameGuestAccess(ready.access, after) ||
         result.requestId !== journal.value.body.requestId ||
         result.approvalRequestId !== request.id ||
         result.guestId !== ready.access.guestId ||
@@ -1414,7 +1459,9 @@ export function GuestVersionApprovalsPanel({
       setRefreshNo((value) => value + 1);
     } catch (error) {
       setNotice(guestFailureMessage(error));
-      if (shouldHide(error)) {
+      if (shouldHideGuestApproval(error)) {
+        if (activeScopeRef.current === scopeKey)
+          onAvailabilityChange(visibilityScope, false);
         setViewedIds(new Set());
         setAcknowledgedIds(new Set());
         setPanel({
@@ -1512,7 +1559,9 @@ export function GuestVersionApprovalsPanel({
       await postGuestJournal(request, journal);
     } catch (error) {
       setNotice(guestFailureMessage(error));
-      if (shouldHide(error)) {
+      if (shouldHideGuestApproval(error)) {
+        if (activeScopeRef.current === scopeKey)
+          onAvailabilityChange(visibilityScope, false);
         setViewedIds(new Set());
         setAcknowledgedIds(new Set());
         setPanel({

@@ -104,7 +104,14 @@ export function guardLightboxFocus(
     if (!disposed && dialog.isConnected && !anotherModalOwnsFocus())
       restoreLostLightboxFocus(dialog, getClose());
   };
-  const onFocusOut = () => queueMicrotask(restore);
+  const onFocusOut = (event: FocusEvent) => {
+    // During a real focus transfer, Chromium briefly reports <body> as
+    // active between focusout and focusin (including a click on a thumbnail).
+    // A repair microtask would steal that intended target. Let focusin enforce
+    // the modal boundary; repair only a lost focus with no destination.
+    if (event.relatedTarget !== null) return;
+    queueMicrotask(restore);
+  };
   const onTab = (event: KeyboardEvent) => {
     if (event.key !== 'Tab' || !dialog.isConnected || anotherModalOwnsFocus())
       return;
