@@ -1,3 +1,4 @@
+import { openAnnotationDrawer } from './annotation-drawer-browser.mjs';
 import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -105,12 +106,7 @@ async function openOwnerPhoto({
     .locator('summary')
     .filter({ hasText: '留言與註記' });
   await expect(feedbackSummary.locator('..')).toHaveAttribute('open', '');
-  const annotationsSummary = dialog
-    .locator('summary')
-    .filter({ hasText: '圈選或手繪' });
-  await expect(annotationsSummary).toHaveCount(1);
-  if ((await annotationsSummary.locator('..').getAttribute('open')) === null)
-    await annotationsSummary.click();
+  await openAnnotationDrawer(dialog);
   const clientSummary = dialog
     .locator('summary')
     .filter({ hasText: '客戶註記' });

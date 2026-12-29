@@ -149,7 +149,7 @@ export async function runCommentProcessingBrowserChecks({
 
     let guestItem = itemRow(panel, '訪客留言', parentBody);
     await expect(guestItem.article).toBeVisible();
-    const processing = guestItem.row.getByRole('combobox', {
+    let processing = guestItem.row.getByRole('combobox', {
       name: '處理狀態',
     });
     await expect(processing).toHaveValue('open');
@@ -388,6 +388,7 @@ export async function runCommentProcessingBrowserChecks({
       )
       .toBe(true);
     guestItem = itemRow(panel, '訪客留言', editedBody);
+    processing = guestItem.row.getByRole('combobox', { name: '處理狀態' });
     await expect(guestItem.article).toBeVisible();
     await expect(processing.locator('option:checked')).toHaveText(
       '處理中 · 請再確認',

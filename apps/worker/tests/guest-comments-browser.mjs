@@ -1240,6 +1240,29 @@ async function checkCommentPaginationWatermark({
     await expect
       .poll(() => thread.evaluate((el) => el.clientWidth))
       .toBeGreaterThan(350);
+    // Measure a settled drawer. Its opening animation and asynchronously
+    // mounted annotation toolbar are not changes caused by pagination.
+    const dialog = state.page.getByRole('dialog');
+    await expect
+      .poll(() =>
+        dialog.evaluate((element) => {
+          const pane = element.querySelector('.kino-photo-detail-tools');
+          const input = pane?.querySelector('.kino-thread-composer');
+          if (!input || !pane) return false;
+          const drawerEnd = pane.getBoundingClientRect().bottom;
+          const composerEnd = input.getBoundingClientRect().bottom;
+          return (
+            !element
+              .getAnimations({ subtree: true })
+              .some(
+                (animation) =>
+                  animation instanceof CSSTransition &&
+                  animation.playState === 'running',
+              ) && Math.abs(drawerEnd - composerEnd) < 2
+          );
+        }),
+      )
+      .toBe(true);
     const initialComposerTop = (await composer.boundingBox()).y;
     await expect
       .poll(() => thread.evaluate((el) => el.scrollHeight > el.clientHeight))
@@ -1250,10 +1273,16 @@ async function checkCommentPaginationWatermark({
       .locator('.kino-thread-edge:visible')
       .scrollIntoViewIfNeeded();
     await expect(comments).toHaveCount(expectedTotal);
+    const finalComposer = await composer.boundingBox();
     assert.ok(
-      Math.abs((await composer.boundingBox()).y - initialComposerTop) < 2,
+      Math.abs(finalComposer.y - initialComposerTop) < 2,
       'scrolling/pagination must not push the composer offscreen',
     );
+    assert.ok(
+      finalComposer.y + finalComposer.height <=
+        (await state.page.evaluate(() => window.innerHeight)) + 1,
+    );
+    assert.equal(await dialog.evaluate((element) => element.scrollTop), 0);
     await expect(state.page.locator('.kino-thread-edge:visible')).toHaveCount(
       0,
     );

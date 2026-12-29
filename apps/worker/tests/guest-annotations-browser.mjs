@@ -1,3 +1,4 @@
+import { openAnnotationDrawer } from './annotation-drawer-browser.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -287,13 +288,11 @@ async function openLightboxPanel(dialog, name) {
   if ((await tab.getAttribute('aria-pressed')) !== 'true') await tab.click();
 }
 
-async function openAnnotationTools(dialog) {
+async function openAnnotationTools(dialog, options) {
   await openLightboxPanel(dialog, '留言');
   const feedback = dialog.locator('summary').filter({ hasText: '留言與註記' });
   await expect(feedback.locator('..')).toHaveAttribute('open', '');
-  const drawing = dialog.locator('summary').filter({ hasText: '圈選或手繪' });
-  if ((await drawing.locator('..').getAttribute('open')) === null)
-    await drawing.click();
+  await openAnnotationDrawer(dialog, options);
 }
 
 function activeCanvasFor(panel) {
@@ -1342,7 +1341,7 @@ export async function runGuestAnnotationsBrowserChecks({
       .getByRole('button', { name: originalLabel, exact: true })
       .click({ position: { x: 20, y: 2 } });
     await expect(activeCanvasFor(currentPanel)).toHaveCount(0);
-    await openAnnotationTools(dialog);
+    await openAnnotationTools(dialog, { requireTool: true });
     await expect(activeCanvasFor(currentPanel)).toBeVisible();
     const currentPageRead = await waitForSharedRead(
       authorState,

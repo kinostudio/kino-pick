@@ -15,6 +15,7 @@ import {
 } from './gallery-sort';
 
 import { LightboxFeedback } from './lightbox-feedback';
+import { containLightboxTab, restoreLostLightboxFocus } from './lightbox-focus';
 import { useMasonryGrid } from './masonry-grid';
 import { readGalleryView, type GalleryView } from './gallery-view';
 import { readGuestWithRecovery, waitUntilActive } from './guest-read-recovery';
@@ -86,6 +87,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useId,
   useMemo,
   useRef,
@@ -1151,8 +1153,14 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     return () => window.removeEventListener('popstate', onHistoryChange);
   }, [activePhoto, photosState]);
 
+  const activeLightboxPhotoId = activePhoto?.id;
+  useLayoutEffect(() => {
+    if (activeLightboxPhotoId)
+      restoreLostLightboxFocus(lightboxRef.current, lightboxCloseRef.current);
+  }, [activeLightboxPhotoId]);
+
   // Keyboard navigation for Lightbox
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!activePhoto || photosState.status !== 'ready') return;
     const photos = sortGalleryPhotos(
       photosState.value.flatMap((page) => page.photos),
@@ -1163,28 +1171,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (e.key === 'Tab') {
-        const focusable = Array.from(
-          lightboxRef.current?.querySelectorAll<HTMLElement>(
-            'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex="0"]',
-          ) ?? [],
-        ).filter((element) => element.getClientRects().length > 0);
-        const first = focusable[0];
-        const last = focusable.at(-1);
-        if (
-          e.shiftKey &&
-          (document.activeElement === first ||
-            !lightboxRef.current?.contains(document.activeElement))
-        ) {
-          e.preventDefault();
-          last?.focus();
-        } else if (
-          !e.shiftKey &&
-          (document.activeElement === last ||
-            !lightboxRef.current?.contains(document.activeElement))
-        ) {
-          e.preventDefault();
-          first?.focus();
-        }
+        if (lightboxRef.current) containLightboxTab(e, lightboxRef.current);
         return;
       }
       if (

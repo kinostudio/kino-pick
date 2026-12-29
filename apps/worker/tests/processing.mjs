@@ -864,6 +864,21 @@ export async function processingChecks({
           ),
           true,
         );
+        // Continue across both ends of the lightbox tab sequence. The
+        // collapsed mobile tools drawer is inert even when its layout boxes
+        // still exist during an animation.
+        for (const key of ['Tab', 'Shift+Tab']) {
+          for (let index = 0; index < 24; index++) {
+            await page.keyboard.press(key);
+            assert.equal(
+              await dialog.evaluate((element) =>
+                element.contains(document.activeElement),
+              ),
+              true,
+              `Lightbox focus escaped on ${key} (${index})`,
+            );
+          }
+        }
         await mkdir('.local', { recursive: true });
         await page.screenshot({ path: '.local/gallery-lightbox-mobile.png' });
         await page.keyboard.press('Escape');

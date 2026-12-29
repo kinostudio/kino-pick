@@ -9,6 +9,7 @@ import {
 } from './content-links';
 import { useLightboxFilmstrip } from './lightbox-filmstrip';
 import { LightboxFeedback } from './lightbox-feedback';
+import { containLightboxTab, restoreLostLightboxFocus } from './lightbox-focus';
 import type { AlbumReviewSummary } from './album-review-summary';
 import { useMasonryGrid } from './masonry-grid';
 import {
@@ -407,20 +408,6 @@ function PhotoStatusTile({
         </>
       )}
     </div>
-  );
-}
-
-function focusableElements(container: HTMLElement) {
-  return Array.from(
-    container.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    ),
-  ).filter(
-    (element) =>
-      element.getClientRects().length > 0 &&
-      !element.hasAttribute('hidden') &&
-      element.getAttribute('aria-hidden') !== 'true' &&
-      getComputedStyle(element).visibility !== 'hidden',
   );
 }
 
@@ -1794,14 +1781,12 @@ export function AlbumGallery({
     [advancePhotoSelectionGeneration, albumId, commitGallery],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!lightboxOpen) return;
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const focusFrame = window.requestAnimationFrame(() => {
-      closeButtonRef.current?.focus();
-    });
+    restoreLostLightboxFocus(dialogRef.current, closeButtonRef.current);
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
@@ -1825,7 +1810,9 @@ export function AlbumGallery({
       if (
         (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
         event.target instanceof Element &&
-        event.target.closest('[data-photo-version-panel]')
+        event.target.closest(
+          '[data-photo-version-panel], input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+        )
       )
         return;
       if (event.key === 'Escape') {
@@ -1843,33 +1830,11 @@ export function AlbumGallery({
         moveLightboxRef.current(1);
         return;
       }
-      if (event.key !== 'Tab' || !dialogRef.current) return;
-
-      const focusable = focusableElements(dialogRef.current);
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const current = document.activeElement;
-      if (!first || !last) {
-        event.preventDefault();
-        dialogRef.current.focus();
-      } else if (
-        event.shiftKey &&
-        (current === first || current === dialogRef.current)
-      ) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && current === last) {
-        event.preventDefault();
-        first.focus();
-      } else if (!dialogRef.current.contains(current)) {
-        event.preventDefault();
-        first.focus();
-      }
+      if (dialogRef.current) containLightboxTab(event, dialogRef.current);
     }
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      window.cancelAnimationFrame(focusFrame);
       window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = previousOverflow;
       const returnTarget = returnFocusRef.current;
@@ -1877,6 +1842,12 @@ export function AlbumGallery({
       returnFocusRef.current = null;
     };
   }, [closeLightbox, lightboxOpen]);
+
+  const activeLightboxPhotoId = activePhoto?.id;
+  useLayoutEffect(() => {
+    if (activeLightboxPhotoId)
+      restoreLostLightboxFocus(dialogRef.current, closeButtonRef.current);
+  }, [activeLightboxPhotoId]);
 
   const formattedDate = useCallback((value: string) => {
     return new Intl.DateTimeFormat('zh-TW', {

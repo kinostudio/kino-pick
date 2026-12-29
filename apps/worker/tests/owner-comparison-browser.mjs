@@ -497,6 +497,22 @@ export async function runOwnerComparisonBrowserChecks({
       const initialSliderValue = Number(await slider.inputValue());
       const stageBounds = await stage.boundingBox();
       assert.ok(stageBounds && stageBounds.width > 0 && stageBounds.height > 0);
+      await stage.evaluate((element) => {
+        element.addEventListener('gotpointercapture', (event) => {
+          element.dataset.capture = String(
+            event.target === element &&
+              element.hasPointerCapture(event.pointerId),
+          );
+          element.dataset.pointerId = String(event.pointerId);
+        });
+        element.addEventListener('pointermove', (event) => {
+          if (!event.buttons) return;
+          element.dataset.capturedMove = String(
+            element.hasPointerCapture(event.pointerId) &&
+              event.clientY > element.getBoundingClientRect().bottom,
+          );
+        });
+      });
       await page.mouse.move(
         stageBounds.x + stageBounds.width * 0.25,
         stageBounds.y + stageBounds.height * 0.5,
@@ -504,10 +520,22 @@ export async function runOwnerComparisonBrowserChecks({
       await page.mouse.down();
       await page.mouse.move(
         stageBounds.x + stageBounds.width * 0.72,
-        stageBounds.y + stageBounds.height * 0.5,
+        stageBounds.y + stageBounds.height + 2,
         { steps: 6 },
       );
+      await expect(stage).toHaveAttribute('data-capture', 'true');
+      await expect(stage).toHaveAttribute('data-captured-move', 'true');
       await page.mouse.up();
+      await expect
+        .poll(() =>
+          stage.evaluate((element) =>
+            element.hasPointerCapture(Number(element.dataset.pointerId)),
+          ),
+        )
+        .toBe(false);
+      await expect(
+        dialog.getByRole('button', { name: '重設照片縮放' }),
+      ).toHaveText('100%');
       await expect
         .poll(async () => Number(await slider.inputValue()))
         .not.toBe(initialSliderValue);

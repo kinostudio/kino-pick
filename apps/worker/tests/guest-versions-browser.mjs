@@ -925,7 +925,10 @@ export async function runGuestVersionBrowserChecks({
         element.addEventListener(
           'gotpointercapture',
           (event) => {
-            element.dataset.pointerCaptureSeen = 'true';
+            element.dataset.pointerCaptureSeen = String(
+              event.target === element &&
+                element.hasPointerCapture(event.pointerId),
+            );
             element.dataset.pointerCaptureId = String(event.pointerId);
           },
           true,
@@ -963,12 +966,14 @@ export async function runGuestVersionBrowserChecks({
       await state.page.mouse.down();
       await expect(sliderStage).toHaveAttribute('data-hint-active', 'false');
       await expect(sliderHandle).toHaveAttribute('data-hint-active', 'false');
-      await expect
-        .poll(() => sliderStage.getAttribute('data-pointer-capture-seen'))
-        .toBe('true');
+      // Browsers dispatch gotpointercapture before the next pointer event,
+      // not necessarily during pointerdown. Move first, then verify capture.
       await state.page.mouse.move(outsideX, outsideY, {
         steps: 5,
       });
+      await expect
+        .poll(() => sliderStage.getAttribute('data-pointer-capture-seen'))
+        .toBe('true');
       await expect
         .poll(() => sliderStage.getAttribute('data-pointer-move-captured'))
         .toBe('true');
@@ -981,6 +986,16 @@ export async function runGuestVersionBrowserChecks({
         'Captured pointer movement continues outside the stage bounds',
       );
       await state.page.mouse.up();
+      await expect
+        .poll(() =>
+          sliderStage.evaluate((element) =>
+            element.hasPointerCapture(Number(element.dataset.pointerCaptureId)),
+          ),
+        )
+        .toBe(false);
+      await expect(
+        dialog.getByRole('button', { name: '重設照片縮放' }),
+      ).toHaveText('100%');
       const pointerRangeValue = Number(await sliderRange.inputValue());
       assert.ok(
         pointerRangeValue >= 95,

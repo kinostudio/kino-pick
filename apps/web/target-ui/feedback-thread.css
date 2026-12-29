@@ -324,7 +324,9 @@
   order: -1;
 }
 .kino-photo-detail-tools
-  .kino-feedback-root:has(.kino-thread-composer .kino-ink-controls)
+  .kino-feedback-root:has(
+    .kino-thread-composer .kino-ink-controls button:not(:disabled)
+  )
   > .kino-feedback-drawing:not([open])
   > summary {
   display: none;
@@ -334,4 +336,15 @@
   .kino-thread-scroll
   .kino-feedback-selectors {
   padding-inline: 0;
+}
+
+/* The image and drawer move together on narrow screens. Programmatic scrolling
+   (e.g. keyboard focus or bringing the next-page sentinel into view mid-motion)
+   must not scroll the modal itself offscreen. The thread and tools are the
+   intentionally scrollable areas. */
+.kino-photo-detail-overlay
+  .kino-redesign-lightbox[data-lightbox-panel]:not(
+    .guest-photo-detail-dialog--comparison
+  ) {
+  overflow: clip;
 }

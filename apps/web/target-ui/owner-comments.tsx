@@ -1859,122 +1859,121 @@ export function OwnerCommentsPanel({
       aria-label={'照片留言討論串：' + filename}
       className="kino-comment-panel min-w-0"
     >
-      {activeJournal.kind === 'blocked' && (
-        <div
-          className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-red-950"
-          role="alert"
-        >
-          <p className="text-sm font-semibold">
-            本機恢復資料無法驗證，已停止新的留言操作。
-          </p>
-          <p className="mt-1 text-sm">
-            {activeJournal.reason === 'corrupt'
-              ? '恢復資料格式或範圍不符；遠端結果可能仍待確認。'
-              : '瀏覽器工作階段儲存空間目前無法安全讀取。'}
-          </p>
-          <p className="mt-1 text-sm">
-            若要清除此筆恢復資料，請明確完成兩步放棄確認。
-          </p>
-          <button
-            type="button"
-            className="mt-3 min-h-11 rounded-md border border-red-700 px-3 py-2 text-sm font-semibold hover:bg-red-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-800"
-            onClick={discardPending}
+      <div className="kino-thread-scroll" aria-label="留言內容">
+        {activeJournal.kind === 'blocked' && (
+          <div
+            className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-red-950"
+            role="alert"
           >
-            {discardArmed ? '再次確認並放棄恢復資料' : '開始放棄恢復資料'}
-          </button>
-        </div>
-      )}
-
-      {activeJournal.kind === 'pending' && (
-        <div
-          className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950"
-          role="status"
-          aria-live="polite"
-        >
-          <p className="text-sm font-semibold">
-            {activeJournal.sending
-              ? '正在傳送原操作…'
-              : '有一筆攝影師留言操作尚待確認'}
-          </p>
-          <p className="mt-1 text-sm">
-            {activeJournal.metadata.operation === 'reply'
-              ? '目標已固定為原邀請、版本與客戶留言。'
-              : activeJournal.metadata.operation === 'set_processing_state'
-                ? '目標已固定為原邀請、版本與客戶留言，處理狀態也已保存。'
-                : '目標已固定為原邀請、版本與攝影師回覆。'}{' '}
-            請重新選取原邀請與版本後，才能以相同操作編號重試。
-          </p>
-          {activeJournal.command === null &&
-            (activeJournal.metadata.operation === 'reply' ||
-              activeJournal.metadata.operation === 'edit_reply') && (
-              <div className="mt-3">
-                <label
-                  htmlFor={'owner-comment-recovery-' + albumId}
-                  className="block text-sm font-medium"
-                >
-                  重新輸入原留言文字
-                </label>
-                <textarea
-                  id={'owner-comment-recovery-' + albumId}
-                  value={recoveryBody}
-                  onChange={(event) => setRecoveryBody(event.target.value)}
-                  rows={3}
-                  maxLength={8000}
-                  disabled={activeJournal.sending || !visible}
-                  className="mt-1 min-h-24 w-full rounded-md border border-amber-700 bg-white px-3 py-2 text-sm text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 disabled:opacity-60"
-                  placeholder="文字只會暫存在此頁面，送出前會比對原操作摘要。"
-                />
-              </div>
-            )}
-          {recoveryError && (
-            <p className="mt-2 text-sm" role="alert">
-              {recoveryError}
+            <p className="text-sm font-semibold">
+              本機恢復資料無法驗證，已停止新的留言操作。
             </p>
-          )}
-          <div className="mt-3 flex flex-wrap gap-2">
+            <p className="mt-1 text-sm">
+              {activeJournal.reason === 'corrupt'
+                ? '恢復資料格式或範圍不符；遠端結果可能仍待確認。'
+                : '瀏覽器工作階段儲存空間目前無法安全讀取。'}
+            </p>
+            <p className="mt-1 text-sm">
+              若要清除此筆恢復資料，請明確完成兩步放棄確認。
+            </p>
             <button
               type="button"
-              disabled={
-                activeJournal.sending ||
-                !visible ||
-                !retryScopeSelected ||
-                (activeJournal.command === null && recoveryBody.length === 0)
-              }
-              onClick={() => void retryPending()}
-              className="min-h-11 rounded-md border border-amber-800 bg-amber-100 px-3 py-2 text-sm font-semibold hover:bg-amber-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {activeJournal.sending ? '傳送中…' : '以相同操作重試'}
-            </button>
-            <button
-              type="button"
+              className="mt-3 min-h-11 rounded-md border border-red-700 px-3 py-2 text-sm font-semibold hover:bg-red-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-800"
               onClick={discardPending}
-              className="min-h-11 rounded-md border border-amber-800 px-3 py-2 text-sm font-medium hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {discardArmed
-                ? '再次確認放棄（不會撤回遠端操作）'
-                : '開始放棄待確認操作'}
+              {discardArmed ? '再次確認並放棄恢復資料' : '開始放棄恢復資料'}
             </button>
           </div>
-          {discardArmed && (
-            <p className="mt-2 text-sm">
-              遠端操作可能已完成。放棄只會清除本機恢復資料，不會自動建立新操作。
+        )}
+
+        {activeJournal.kind === 'pending' && (
+          <div
+            className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950"
+            role="status"
+            aria-live="polite"
+          >
+            <p className="text-sm font-semibold">
+              {activeJournal.sending
+                ? '正在傳送原操作…'
+                : '有一筆攝影師留言操作尚待確認'}
             </p>
-          )}
-        </div>
-      )}
+            <p className="mt-1 text-sm">
+              {activeJournal.metadata.operation === 'reply'
+                ? '目標已固定為原邀請、版本與客戶留言。'
+                : activeJournal.metadata.operation === 'set_processing_state'
+                  ? '目標已固定為原邀請、版本與客戶留言，處理狀態也已保存。'
+                  : '目標已固定為原邀請、版本與攝影師回覆。'}{' '}
+              請重新選取原邀請與版本後，才能以相同操作編號重試。
+            </p>
+            {activeJournal.command === null &&
+              (activeJournal.metadata.operation === 'reply' ||
+                activeJournal.metadata.operation === 'edit_reply') && (
+                <div className="mt-3">
+                  <label
+                    htmlFor={'owner-comment-recovery-' + albumId}
+                    className="block text-sm font-medium"
+                  >
+                    重新輸入原留言文字
+                  </label>
+                  <textarea
+                    id={'owner-comment-recovery-' + albumId}
+                    value={recoveryBody}
+                    onChange={(event) => setRecoveryBody(event.target.value)}
+                    rows={3}
+                    maxLength={8000}
+                    disabled={activeJournal.sending || !visible}
+                    className="mt-1 min-h-24 w-full rounded-md border border-amber-700 bg-white px-3 py-2 text-sm text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 disabled:opacity-60"
+                    placeholder="文字只會暫存在此頁面，送出前會比對原操作摘要。"
+                  />
+                </div>
+              )}
+            {recoveryError && (
+              <p className="mt-2 text-sm" role="alert">
+                {recoveryError}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={
+                  activeJournal.sending ||
+                  !visible ||
+                  !retryScopeSelected ||
+                  (activeJournal.command === null && recoveryBody.length === 0)
+                }
+                onClick={() => void retryPending()}
+                className="min-h-11 rounded-md border border-amber-800 bg-amber-100 px-3 py-2 text-sm font-semibold hover:bg-amber-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {activeJournal.sending ? '傳送中…' : '以相同操作重試'}
+              </button>
+              <button
+                type="button"
+                onClick={discardPending}
+                className="min-h-11 rounded-md border border-amber-800 px-3 py-2 text-sm font-medium hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {discardArmed
+                  ? '再次確認放棄（不會撤回遠端操作）'
+                  : '開始放棄待確認操作'}
+              </button>
+            </div>
+            {discardArmed && (
+              <p className="mt-2 text-sm">
+                遠端操作可能已完成。放棄只會清除本機恢復資料，不會自動建立新操作。
+              </p>
+            )}
+          </div>
+        )}
 
-      {activeJournal.kind === 'confirmed' && (
-        <div
-          className="mt-3 rounded-lg border border-sky-300 bg-sky-50 p-3 text-sky-950"
-          role="status"
-        >
-          <p className="text-sm">
-            前一筆操作已確認；本機恢復資料清理尚未成功。請先重新載入核對狀態。
-          </p>
-        </div>
-      )}
-
-      <div className="kino-thread-scroll" aria-label="留言內容">
+        {activeJournal.kind === 'confirmed' && (
+          <div
+            className="mt-3 rounded-lg border border-sky-300 bg-sky-50 p-3 text-sky-950"
+            role="status"
+          >
+            <p className="text-sm">
+              前一筆操作已確認；本機恢復資料清理尚未成功。請先重新載入核對狀態。
+            </p>
+          </div>
+        )}
         <div className="kino-feedback-selectors mt-4 grid min-w-0 gap-3 sm:grid-cols-2">
           <div className="min-w-0">
             <label
