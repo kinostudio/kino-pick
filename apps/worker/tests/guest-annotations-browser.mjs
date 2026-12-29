@@ -1216,6 +1216,20 @@ export async function runGuestAnnotationsBrowserChecks({
     await expect
       .poll(async () => (await inspectRail()).thumbnailsFit)
       .toBe(true);
+    // Responsive drawer tracks intentionally animate after the viewport changes.
+    // Wait for those transitions before testing that pointer motion does not
+    // change the settled filmstrip geometry.
+    const waitForDrawerMotion = () =>
+      dialog.evaluate(async (element) => {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        await Promise.allSettled(
+          element
+            .getAnimations({ subtree: true })
+            .filter((animation) => animation instanceof CSSTransition)
+            .map((animation) => animation.finished),
+        );
+      });
+    await waitForDrawerMotion();
     const desktopRail = await inspectRail();
     assertRailLayout(desktopRail, 'desktop default filmstrip');
     assert.equal(desktopRail.rail.height, 66);
@@ -1230,6 +1244,7 @@ export async function runGuestAnnotationsBrowserChecks({
     assert.equal(afterHover.stage.height, desktopRail.stage.height);
     await railToggle.click();
     await expect(thumbnailRail).toBeHidden();
+    await waitForDrawerMotion();
     const collapsedStage = await dialog
       .locator('.kino-photo-detail-stage')
       .boundingBox();
@@ -1242,6 +1257,7 @@ export async function runGuestAnnotationsBrowserChecks({
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(railToggle).toHaveAttribute('aria-expanded', 'false');
     await expect(thumbnailRail).toBeHidden();
+    await waitForDrawerMotion();
     const mobileCollapsedStage = await dialog
       .locator('.kino-photo-detail-stage')
       .boundingBox();
