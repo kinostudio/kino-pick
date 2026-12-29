@@ -61,7 +61,7 @@ export function OwnerClientActivity({ albumId }: { albumId: string }) {
       className="studio-project-settings mt-4"
     >
       <summary>
-        <StudioIcon name="history" /> 瀏覽與下載紀錄
+        <StudioIcon name="history" /> 客戶瀏覽與下載紀錄
       </summary>
       {open && <ActivityPage key={albumId} albumId={albumId} />}
     </details>

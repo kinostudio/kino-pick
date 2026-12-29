@@ -511,6 +511,7 @@ export async function runSelectionPolicyInheritanceBrowserChecks({
     );
     // 次要功能收在「更多功能」裡。
     await openGuestMenu(page);
+    await page.getByText('更多挑片工具', { exact: true }).click();
     await page.getByRole('button', { name: '重新整理挑片狀態與政策' }).click();
     await expect(policy).toContainText(`最多 ${refreshedMaximum} 張`);
     await expect(policy).toContainText('本次挑片：');

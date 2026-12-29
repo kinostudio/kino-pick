@@ -532,6 +532,7 @@ async function runGuestScenario({
     if (batchOnly) {
       // 次要功能收在「更多功能」裡。
       await openGuestMenu(session.page);
+      await session.page.getByText('更多挑片工具', { exact: true }).click();
       await session.page.getByRole('button', { name: '選取全部照片' }).click();
       await expect(
         bottomBar.getByText(/已選\s*2(\s*\/\s*\d+)?\s*張/),

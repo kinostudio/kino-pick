@@ -237,7 +237,13 @@ export async function runGuestSelectionBrowserChecks({
     await expect(page.locator('.guest-hero-top h1')).toBeVisible();
     // 次要功能收在「更多功能」裡。
     await openGuestMenu(page);
-    await expect(page.getByRole('button', { name: '離開相簿' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '登出相簿' })).toBeVisible();
+    const more = page.getByRole('button', { name: '更多功能', exact: true });
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('region', { name: '更多功能選項' })).toBeHidden();
+
 
     const photoList = page.getByRole('list', { name: '相簿照片列表' });
     // 超過 24 張不分頁：整本自動載完。
@@ -303,6 +309,7 @@ export async function runGuestSelectionBrowserChecks({
     ).length;
     // 次要功能收在「更多功能」裡。
     await openGuestMenu(page);
+    await page.getByText('更多挑片工具', { exact: true }).click();
     await page.getByRole('button', { name: '選取全部照片' }).click();
     await expect(
       bottomBar.getByText(
@@ -487,7 +494,7 @@ export async function runGuestSelectionBrowserChecks({
     // A failed logout preserves the current page; retry reuses its request ID.
     // 次要功能收在「更多功能」裡。
     await openGuestMenu(page);
-    const logoutButton = page.getByRole('button', { name: '離開相簿' });
+    const logoutButton = page.getByRole('button', { name: '登出相簿' });
     await logoutButton.click();
     await expect(page.getByRole('alert').getByText(/登出失敗/)).toBeVisible();
     await expect(page.locator('.guest-hero-top h1')).toBeVisible();

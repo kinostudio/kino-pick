@@ -167,6 +167,7 @@ const failureText: Record<string, string> = {
  */
 export function ZipDownloadBar({
   albumName,
+  triggerLabel = '下載',
   loadAll,
   selected,
   qualities,
@@ -174,6 +175,7 @@ export function ZipDownloadBar({
   className,
 }: {
   albumName: string;
+  triggerLabel?: string;
   loadAll: (quality: ZipQuality, signal: AbortSignal) => Promise<ZipSource[]>;
   selected: {
     count: number;
@@ -254,9 +256,12 @@ export function ZipDownloadBar({
         </button>
       ) : (
         <details ref={menuRef} className="relative">
-          <summary className="kino-zip-bar__button list-none" aria-label="下載">
+          <summary
+            className="kino-zip-bar__button list-none"
+            aria-label={triggerLabel}
+          >
             <StudioIcon name="download" width={18} height={18} />
-            下載
+            {triggerLabel}
           </summary>
           <div
             className="absolute left-0 top-full z-30 mt-2 flex min-w-40 flex-col gap-1 rounded-xl border border-stone-200 bg-white p-2 shadow-xl"

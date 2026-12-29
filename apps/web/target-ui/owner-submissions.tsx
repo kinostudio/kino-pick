@@ -24,9 +24,11 @@ function triggerDownload(url: string, filename: string) {
 export function AlbumSubmissions({
   albumId,
   albumName,
+  reopenOnly = false,
 }: {
   albumId: string;
   albumName: string;
+  reopenOnly?: boolean;
 }) {
   const [submissions, setSubmissions] = useState<OwnerSubmissionSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,8 +75,21 @@ export function AlbumSubmissions({
     return () => abort.abort();
   }, [albumId, refreshKey]);
 
+  const sectionRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (reopenOnly) sectionRef.current?.focus();
+  }, [reopenOnly]);
+  const visibleSubmissions = reopenOnly
+    ? submissions.filter(
+        (sub) =>
+          sub.roundStatus === 'submitted' && sub.roundNo === sub.currentRoundNo,
+      )
+    : submissions;
+
   return (
     <section
+      ref={sectionRef}
+      tabIndex={-1}
       className="mt-6 rounded-lg border border-stone-200 bg-stone-50 p-4 sm:p-6"
       aria-labelledby="submissions-heading"
     >
@@ -84,7 +99,7 @@ export function AlbumSubmissions({
             id="submissions-heading"
             className="text-base font-semibold text-stone-900"
           >
-            挑片審查與匯出 · {albumName}
+            {reopenOnly ? '重新開放挑片' : '挑片審查與匯出'} · {albumName}
           </h4>
           <p className="mt-1 text-xs text-stone-600">
             檢視訪客挑片提交快照、匯出選片檔名與授權重開挑片輪次。
@@ -115,18 +130,20 @@ export function AlbumSubmissions({
         <p className="mt-4 text-sm text-stone-500">載入挑片紀錄中…</p>
       )}
 
-      {!loading && !error && submissions.length === 0 && (
+      {!loading && !error && visibleSubmissions.length === 0 && (
         <p
           className="mt-4 text-sm text-stone-600"
           data-testid="empty-submissions"
         >
-          目前尚無訪客提交挑片紀錄。
+          {reopenOnly
+            ? '目前沒有可重新開放的挑片輪次。'
+            : '目前尚無訪客提交挑片紀錄。'}
         </p>
       )}
 
-      {submissions.length > 0 && (
+      {visibleSubmissions.length > 0 && (
         <ul className="mt-4 space-y-4" data-testid="submissions-list">
-          {submissions.map((sub) => (
+          {visibleSubmissions.map((sub) => (
             <SubmissionCard
               key={sub.id}
               albumId={albumId}

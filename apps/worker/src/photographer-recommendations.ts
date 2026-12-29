@@ -1,3 +1,4 @@
+import { guestWallLimit } from '../../../packages/contracts/src/gallery';
 import { schemaReady } from './schema-readiness';
 import { z } from 'zod';
 import {
@@ -1334,7 +1335,7 @@ export async function readPhotographerRecommendationBadges(
 ): Promise<Set<string>> {
   const empty = () => new Set<string>();
   const albumId = uuidSchema.safeParse(albumIdInput);
-  if (!albumId.success || photos.length === 0 || photos.length > 24)
+  if (!albumId.success || photos.length === 0 || photos.length > guestWallLimit)
     return empty();
   const pairs: Array<{ id: string; versionId: string }> = [];
   const seen = new Set<string>();
@@ -1359,8 +1360,10 @@ export async function readPhotographerRecommendationBadges(
       .first<PolicyRow>();
     if (!policyRow || policyRow.visibleValue !== 1) return empty();
     const policy = asPolicy(policyRow, albumId.data.toLowerCase());
-    const predicates = pairs.map(() => '(ph.id=? AND v.id=?)').join(' OR ');
-    const values = pairs.flatMap((pair) => [pair.id, pair.versionId]);
+    // One bounded JSON parameter, not two D1 bindings per photo.
+    const pairsJson = JSON.stringify(
+      pairs.map(({ id, versionId }) => [id, versionId]),
+    );
     const query = [
       'SELECT ph.id AS photoId,ph.workspace_id AS workspaceId,',
       'ph.project_id AS projectId,ph.album_id AS albumId,',
@@ -1379,11 +1382,12 @@ export async function readPhotographerRecommendationBadges(
       'JOIN photo_versions v ON v.id=h.version_id AND v.photo_id=ph.id',
       'AND v.workspace_id=ph.workspace_id',
       'LEFT JOIN photographer_photo_metadata m ON m.photo_id=ph.id AND m.version_id=v.id',
-      'WHERE ph.album_id=? AND (' + predicates + ')',
+      `WHERE ph.album_id=? AND (ph.id,v.id) IN
+        (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?))`,
     ].join(' ');
     const result = await db
       .prepare(query)
-      .bind(albumId.data.toLowerCase(), ...values)
+      .bind(albumId.data.toLowerCase(), pairsJson)
       .all<PhotoRow>();
     const recommended = new Set<string>();
     for (const row of result.results) {

@@ -1,3 +1,4 @@
+import { assertComparisonZoom } from './version-comparison-zoom-browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -342,7 +343,7 @@ async function readSliderStageState(page) {
     return {
       rangeValue: Number(range?.value),
       baselinePosition: element.style
-        .getPropertyValue('--guest-compare-split-position')
+        .getPropertyValue('--compare-split')
         .trim(),
       dividerCenterPercent: centerPercent(divider),
       handleCenterPercent: centerPercent(handle),
@@ -366,14 +367,9 @@ function assertSliderGeometryMatchesRange(state, expectedValue, tolerance) {
   assert.equal(state.rangeValue, expectedValue);
   assert.equal(Number.parseFloat(state.baselinePosition), expectedValue);
   assert.ok(
-    state.afterClipExpression.includes('--guest-compare-split-position') &&
-      state.afterClipExpression.includes('--guest-compare-split-offset'),
-    'After clipping follows the live divider expression',
-  );
-  assert.ok(
-    state.dividerExpression.includes('--guest-compare-split-position') &&
-      state.dividerExpression.includes('--guest-compare-split-offset'),
-    'The divider follows the same live split expression',
+    state.afterClipExpression.includes(expectedValue + '%') ||
+      (expectedValue === 0 && state.afterClipExpression.includes('0')),
+    'After clipping follows the real range',
   );
   assert.ok(
     Math.abs(state.dividerCenterPercent - expectedValue) <= tolerance,
@@ -434,8 +430,11 @@ async function assertSliderShowsPinnedVersions({
   );
   assert.match(imageDetails[0].alt, /Before 版本/u);
   assert.match(imageDetails[1].alt, /After 版本/u);
-  await expect(stage.getByText('BEFORE', { exact: true })).toBeVisible();
-  await expect(stage.getByText('AFTER', { exact: true })).toBeVisible();
+  await expect(stage.locator('.kino-compare-badge')).toHaveCount(2);
+  await expect(stage.locator('.kino-compare-badge.left')).toHaveText(/^V\d+$/u);
+  await expect(stage.locator('.kino-compare-badge.right')).toHaveText(
+    /^V\d+$/u,
+  );
 
   const state = await readSliderStageState(page);
   assertSliderGeometryMatchesRange(state, state.rangeValue, 1.5);
@@ -502,7 +501,9 @@ async function assertCanvasUsesVersions({
   const images = canvas.locator('img');
   const comparison = page.getByTestId('guest-version-comparison');
   await expect(images).toHaveCount(2);
-  await expect(comparison.locator('img')).toHaveCount(2);
+  await expect(
+    page.locator('.guest-photo-stage').getByTestId('compare-canvas'),
+  ).toBeVisible();
   await expect(comparison.locator('a[href]')).toHaveCount(0);
   await expect
     .poll(() =>
@@ -880,6 +881,7 @@ export async function runGuestVersionBrowserChecks({
       ]);
       await assertNoMobileOverflow(state.page);
 
+      await assertComparisonZoom(state.page, 'compare');
       const sliderStage = state.page.getByTestId('compare-slider-stage');
       const sliderHandle = state.page.getByTestId('compare-drag-handle');
       const sliderRange = state.page.getByTestId('compare-slider');
@@ -890,29 +892,14 @@ export async function runGuestVersionBrowserChecks({
         afterVersionId: currentVersionId,
       });
       await state.page.emulateMedia({ reducedMotion: 'no-preference' });
-      await expect(sliderStage).toHaveAttribute('data-hint-active', 'true');
-      await expect(sliderHandle).toHaveAttribute('data-hint-active', 'true');
-      const normalMotionStart = await readSliderStageState(state.page);
-      assert.equal(normalMotionStart.touchAction, 'pan-y');
+      const stationary = await readSliderStageState(state.page);
+      assert.equal(stationary.touchAction, 'none');
       assert.equal(
-        normalMotionStart.animationName,
-        'guest-compare-slider-wiggle',
+        stationary.animationName,
+        'none',
+        'The prototype divider stays on the chosen pixels',
       );
-      await expect
-        .poll(
-          async () => {
-            const current = await readSliderStageState(state.page);
-            return (
-              Math.abs(
-                current.dividerCenterPercent -
-                  normalMotionStart.dividerCenterPercent,
-              ) > 0.5
-            );
-          },
-          { timeout: 4500 },
-        )
-        .toBe(true);
-
+      assertSliderGeometryMatchesRange(stationary, 50, 0.5);
       await state.page.emulateMedia({ reducedMotion: 'reduce' });
       await expect
         .poll(
@@ -964,14 +951,12 @@ export async function runGuestVersionBrowserChecks({
         height: window.innerHeight,
       }));
       assert.ok(stageBox && handleBox);
+      // On edge-to-edge mobile, drag outside the frame vertically, staying near its right edge.
       const outsideX = Math.min(
-        Math.ceil(stageBox.x + stageBox.width + 12),
-        viewport.width - 2,
+        stageBox.x + stageBox.width - 1,
+        viewport.width - 1,
       );
-      assert.ok(
-        outsideX > stageBox.x + stageBox.width,
-        'The 375px viewport has room to drag beyond the comparison stage',
-      );
+      const outsideY = stageBox.y + stageBox.height + 2;
       const handleX = handleBox.x + handleBox.width / 2;
       const handleY = handleBox.y + handleBox.height / 2;
       await state.page.mouse.move(handleX, handleY);
@@ -981,7 +966,7 @@ export async function runGuestVersionBrowserChecks({
       await expect
         .poll(() => sliderStage.getAttribute('data-pointer-capture-seen'))
         .toBe('true');
-      await state.page.mouse.move(outsideX, stageBox.y + stageBox.height / 2, {
+      await state.page.mouse.move(outsideX, outsideY, {
         steps: 5,
       });
       await expect
@@ -992,7 +977,7 @@ export async function runGuestVersionBrowserChecks({
         y: Number(element.dataset.pointerMoveY),
       }));
       assert.ok(
-        capturedMove.x > stageBox.x + stageBox.width,
+        capturedMove.y > stageBox.y + stageBox.height,
         'Captured pointer movement continues outside the stage bounds',
       );
       await state.page.mouse.up();
@@ -1063,6 +1048,7 @@ export async function runGuestVersionBrowserChecks({
       });
 
       await state.page.getByTestId('compare-mode-side').click();
+      await comparison.getByText('檢視工具', { exact: true }).click();
       const zoom = state.page.getByTestId('compare-zoom');
       await zoom.press('Home');
       for (let step = 0; step < 2; step += 1) {
@@ -1210,6 +1196,7 @@ export async function runGuestVersionBrowserChecks({
       const selectedPairAssetOffset = state.observations.assets.length;
       await before.selectOption(secondPageV2.versionId);
       await expect(before).toHaveValue(secondPageV2.versionId);
+      await comparison.getByText('版本資料', { exact: true }).click();
       const versionDetailsText = await comparison.innerText();
       assert.ok(versionDetailsText.includes('攝影師'));
       for (const label of secondPageV2.labels) {
@@ -1357,7 +1344,7 @@ export async function runGuestVersionBrowserChecks({
         secretCompareOnly,
       });
 
-      await comparison.getByTestId('compare-close').focus();
+      await comparison.getByTestId('compare-mode-off').focus();
       for (let step = 0; step < 32; step += 1) {
         await state.page.keyboard.press('Tab');
         const focusStayedInLightbox = await state.page.evaluate(() => {

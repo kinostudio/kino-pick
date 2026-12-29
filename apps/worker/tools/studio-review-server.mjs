@@ -29,7 +29,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'),
 const signature = await makeSignature(token, secret),
   cookie =
     'kino-owner.session_token=' + encodeURIComponent(token + '.' + signature);
-const reviewAlbum = process.env.KINO_REVIEW_ALBUM_SUMMARY === '1';
+const largeWall = process.env.KINO_REVIEW_LARGE_WALL === '1';
+const reviewAlbum = largeWall || process.env.KINO_REVIEW_ALBUM_SUMMARY === '1';
 const prototypeImages = process.env.KINO_REVIEW_PROTOTYPE_IMAGES === '1';
 const flags = Object.fromEntries(
   [
@@ -115,7 +116,7 @@ try {
   const files = (await readdir(join(root, 'migrations')))
     .filter((x) => /^\d{4}_.+\.sql$/.test(x))
     .sort();
-  assert.equal(files.length, 77);
+  assert.equal(files.length, 78);
   for (const file of files) {
     phase = 'migration-' + file.slice(0, 4);
     await applyMigration(
@@ -195,7 +196,7 @@ try {
   const jobs = new D1ImageProcessingRepository(db),
     objects = new R2ProcessingObjectStore(storage),
     processor = new LocalSharpImageProcessor();
-  const photoTotal = reviewAlbum ? 28 : 8;
+  const photoTotal = largeWall ? 320 : reviewAlbum ? 28 : 8;
   for (let i = 0; i < photoTotal; i++) {
     phase = 'photo-' + (i + 1);
     const colors = [
@@ -343,7 +344,7 @@ try {
     ).status,
     'succeeded',
   );
-  let albumSummaryFixture;
+  let albumSummaryFixture, guestCookie;
   if (reviewAlbum) {
     phase = 'album-summary-fixture';
     const { album: emptyAlbum } = await api(
@@ -378,7 +379,6 @@ try {
       expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
       maxUses: null,
     });
-    let guestCookie;
     async function guest(path, body, method = 'POST') {
       const response = await seed.fetch(
         new Request(origin + path, {
@@ -516,7 +516,9 @@ try {
         return;
       }
       const url = new URL(req.url, origin);
-      if (url.pathname === '/__review/login') {
+      const guestEntry =
+        reviewAlbum && guestCookie && url.pathname === '/__review/guest';
+      if (guestEntry || url.pathname === '/__review/login') {
         if (
           req.method !== 'GET' ||
           url.search ||
@@ -529,8 +531,9 @@ try {
         }
         res.writeHead(302, {
           'Set-Cookie':
-            cookie + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400',
-          Location: '/dashboard',
+            (guestEntry ? guestCookie : cookie) +
+            '; Path=/; HttpOnly; SameSite=Lax; Max-Age=3600',
+          Location: guestEntry ? '/guest/albums/' + album.id : '/dashboard',
           'Cache-Control': 'no-store',
         });
         res.end();

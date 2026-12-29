@@ -870,6 +870,7 @@ async function openComparisonAfter(page, fixture, versionId, state) {
   await page.getByTestId('guest-compare-open').click();
   const comparison = page.getByTestId('guest-version-comparison');
   await expect(comparison).toBeVisible();
+  await page.getByRole('button', { name: /查看 V\d+ 的留言與註記/ }).click();
   const after = comparison.getByTestId('compare-after');
   const before = comparison.getByTestId('compare-before');
   const more = comparison.getByRole('button', {
@@ -1758,7 +1759,7 @@ export async function runGuestAnnotationsBrowserChecks({
       ),
     ).toHaveCount(0);
 
-    await page.getByTestId('compare-close').click();
+    await page.getByTestId('compare-mode-off').click();
     await openAnnotationTools(dialog);
     const resizedPanel = page.getByTestId('guest-annotations-panel');
     await expect(resizedPanel).toBeVisible();

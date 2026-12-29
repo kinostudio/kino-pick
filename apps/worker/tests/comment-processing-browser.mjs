@@ -149,20 +149,13 @@ export async function runCommentProcessingBrowserChecks({
 
     let guestItem = itemRow(panel, '訪客留言', parentBody);
     await expect(guestItem.article).toBeVisible();
-    await expect(
-      guestItem.article.getByText('攝影師處理：待處理', { exact: true }),
-    ).toBeVisible();
-    await expect(
-      guestItem.row.getByRole('button', { name: '標記待處理', exact: true }),
-    ).toBeDisabled();
-    const inProgress = guestItem.row.getByRole('button', {
-      name: '標記處理中',
-      exact: true,
+    const processing = guestItem.row.getByRole('combobox', {
+      name: '處理狀態',
     });
-    await expect(inProgress).toBeEnabled();
-
+    await expect(processing).toHaveValue('open');
+    await expect(processing).toBeEnabled();
     ownerState.dropNextSuccessfulOwnerMutationResponse();
-    await inProgress.click();
+    await processing.selectOption('in_progress');
     await expect
       .poll(() =>
         observations.ownerMutations.some(
@@ -396,19 +389,15 @@ export async function runCommentProcessingBrowserChecks({
       .toBe(true);
     guestItem = itemRow(panel, '訪客留言', editedBody);
     await expect(guestItem.article).toBeVisible();
-    await expect(
-      guestItem.article.getByText(/^攝影師處理：處理中/u),
-    ).toBeVisible();
+    await expect(processing.locator('option:checked')).toHaveText(
+      '處理中 · 請再確認',
+    );
     await expect(
       guestItem.article.getByText('留言有新的編輯，請攝影師重新確認', {
         exact: true,
       }),
     ).toBeVisible();
-    const acknowledge = guestItem.row.getByRole('button', {
-      name: '標記處理中',
-      exact: true,
-    });
-    await expect(acknowledge).toBeEnabled();
+    await expect(processing).toBeEnabled();
     assert.deepEqual(
       await db
         .prepare(
@@ -424,7 +413,7 @@ export async function runCommentProcessingBrowserChecks({
       },
     );
 
-    await acknowledge.click();
+    await processing.selectOption('in_progress');
     await expect
       .poll(() =>
         observations.ownerMutations.some(
@@ -473,15 +462,13 @@ export async function runCommentProcessingBrowserChecks({
       acknowledgeRead.responseBody.items[0].processing,
       acknowledgeReceipt.processing,
     );
-    await expect(
-      guestItem.article.getByText('攝影師處理：處理中', { exact: true }),
-    ).toBeVisible();
+    await expect(processing).toHaveValue('in_progress');
     await expect(
       guestItem.article.getByText('留言有新的編輯，請攝影師重新確認', {
         exact: true,
       }),
     ).toHaveCount(0);
-    await expect(acknowledge).toBeDisabled();
+    await expect(processing.locator('option[value=""]')).toHaveCount(0);
 
     const ackFootprint = await processingFootprint(
       db,

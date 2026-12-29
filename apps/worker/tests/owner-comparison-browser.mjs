@@ -1,3 +1,4 @@
+import { assertComparisonZoom } from './version-comparison-zoom-browser.mjs';
 import { currentContentId } from './current-content-id.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -403,6 +404,8 @@ export async function runOwnerComparisonBrowserChecks({
       const entry = page.getByTestId('owner-version-comparison-entry');
       const canvas = page.getByTestId('owner-compare-canvas');
       const pair = page.getByTestId('owner-version-comparison-pair');
+      await expect(canvas).toBeVisible();
+      await assertComparisonZoom(page, 'owner-compare');
       const versionSelect = page.getByTestId('owner-version-comparison-select');
       await expect(canvas).toBeVisible();
       await page.keyboard.press('Backslash');
@@ -516,6 +519,7 @@ export async function runOwnerComparisonBrowserChecks({
         .poll(async () => Number(await slider.inputValue()))
         .toBe(Math.min(100, keyboardValue + 1));
 
+      await dialog.getByText('檢視工具', { exact: true }).click();
       for (const mode of ['side', 'overlay', 'slider']) {
         const button = page.getByTestId(
           'owner-version-comparison-mode-' + mode,

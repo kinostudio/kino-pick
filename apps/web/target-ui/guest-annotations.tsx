@@ -1,4 +1,5 @@
 'use client';
+import { FeedbackInkControls, InkIcon } from './feedback-ink';
 
 import {
   useCallback,
@@ -1937,74 +1938,88 @@ export function GuestAnnotationsPanel({
           <div className="space-y-3">
             {current.canAnnotate && (
               <div className="grid grid-cols-1 gap-2 rounded-lg border border-stone-200 bg-white p-3 sm:grid-cols-2">
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    data-testid="annotation-tool-point"
-                    aria-pressed={activeTool === 'point'}
-                    disabled={!imageAllowed || hasSavedIntent || preparing}
-                    onClick={() => setTool('point')}
-                    className="min-h-10 rounded-md border border-stone-300 px-3 text-xs hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-amber-700 aria-pressed:bg-amber-50"
+                <FeedbackInkControls>
+                  <div
+                    role="group"
+                    aria-label="標註工具"
+                    className="kino-ink-segment"
                   >
-                    點標記
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="annotation-tool-rectangle"
-                    aria-pressed={activeTool === 'rectangle'}
-                    disabled={!imageAllowed || hasSavedIntent || preparing}
-                    onClick={() => setTool('rectangle')}
-                    className="min-h-10 rounded-md border border-stone-300 px-3 text-xs hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-amber-700 aria-pressed:bg-amber-50"
-                  >
-                    矩形標記
-                  </button>
-                  {freehandControlAvailable && (
                     <button
                       type="button"
-                      data-testid="annotation-tool-freehand"
-                      aria-pressed={activeTool === 'freehand'}
-                      disabled={!canDraw || hasSavedIntent || preparing}
-                      onClick={() => setTool('freehand')}
+                      aria-label="點標記"
+                      title="點標記"
+                      data-testid="annotation-tool-point"
+                      aria-pressed={activeTool === 'point'}
+                      disabled={!imageAllowed || hasSavedIntent || preparing}
+                      onClick={() => setTool('point')}
                       className="min-h-10 rounded-md border border-stone-300 px-3 text-xs hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-amber-700 aria-pressed:bg-amber-50"
                     >
-                      自由筆畫
+                      <InkIcon tool="point" />
                     </button>
-                  )}
-                </div>
-
-                <fieldset className="flex flex-wrap items-center gap-3">
-                  <legend className="sr-only">標記顏色</legend>
-                  {(
-                    [
-                      ['amber', '琥珀色'],
-                      ['red', '紅色'],
-                      ['blue', '藍色'],
-                    ] as const
-                  ).map(([value, label]) => (
-                    <label
-                      key={value}
-                      className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-xs"
+                    <button
+                      type="button"
+                      aria-label="矩形標記"
+                      title="矩形標記"
+                      data-testid="annotation-tool-rectangle"
+                      aria-pressed={activeTool === 'rectangle'}
+                      disabled={!imageAllowed || hasSavedIntent || preparing}
+                      onClick={() => setTool('rectangle')}
+                      className="min-h-10 rounded-md border border-stone-300 px-3 text-xs hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-amber-700 aria-pressed:bg-amber-50"
                     >
-                      <input
-                        type="radio"
-                        name={'annotation-color-' + photoId + '-' + versionId}
-                        value={value}
-                        checked={color === value}
-                        disabled={hasSavedIntent || preparing}
-                        onChange={() => {
-                          setColor(value);
-                          setDraft((currentDraft) =>
-                            currentDraft
-                              ? { ...currentDraft, color: value }
-                              : currentDraft,
-                          );
-                        }}
-                        className="h-4 w-4 accent-amber-700"
-                      />
-                      <span>{label}</span>
-                    </label>
-                  ))}
-                </fieldset>
+                      <InkIcon tool="rectangle" />
+                    </button>
+                    {freehandControlAvailable && (
+                      <button
+                        type="button"
+                        aria-label="自由筆畫"
+                        title="自由筆畫"
+                        data-testid="annotation-tool-freehand"
+                        aria-pressed={activeTool === 'freehand'}
+                        disabled={!canDraw || hasSavedIntent || preparing}
+                        onClick={() => setTool('freehand')}
+                        className="min-h-10 rounded-md border border-stone-300 px-3 text-xs hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-amber-700 aria-pressed:bg-amber-50"
+                      >
+                        <InkIcon tool="freehand" />
+                      </button>
+                    )}
+                  </div>
+
+                  <fieldset className="kino-ink-colors">
+                    <legend className="sr-only">標記顏色</legend>
+                    {(
+                      [
+                        ['amber', '琥珀色'],
+                        ['red', '紅色'],
+                        ['blue', '藍色'],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <label
+                        data-color={value}
+                        title={label}
+                        key={value}
+                        className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-xs"
+                      >
+                        <input
+                          type="radio"
+                          name={'annotation-color-' + photoId + '-' + versionId}
+                          value={value}
+                          checked={color === value}
+                          disabled={hasSavedIntent || preparing}
+                          onChange={() => {
+                            setColor(value);
+                            setDraft((currentDraft) =>
+                              currentDraft
+                                ? { ...currentDraft, color: value }
+                                : currentDraft,
+                            );
+                          }}
+                          className="h-4 w-4 accent-amber-700"
+                        />
+                        <span className="sr-only">{label}</span>
+                      </label>
+                    ))}
+                  </fieldset>
+                </FeedbackInkControls>
 
                 {draft && (
                   <div className="flex flex-wrap items-center gap-2 sm:col-span-2">

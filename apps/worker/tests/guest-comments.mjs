@@ -445,6 +445,75 @@ export async function guestCommentChecks({
     },
   );
 
+  await check(
+    'Guest gallery badges count visible comments, isolated by invitation and feature grant',
+    async () => {
+      const target = extraReadyPhotos.at(-1);
+      const member = await createInviteWithGuests(canView | canComment, [
+        'Badge author',
+        'Badge peer',
+      ]);
+      const viewOnly = await createInviteWithGuests(canView, ['Badge viewer']);
+      await createSingle(
+        member.guests[0],
+        randomUUID(),
+        { photoId: target.photoId, versionId: target.versionId },
+        'Gallery badge fixture',
+      );
+      async function tile(targetWorker, guest, compact = true) {
+        const page = await readJson(
+          await send(
+            targetWorker,
+            '/api/guest/albums/' +
+              albumId +
+              '/photos' +
+              (compact ? '?view=wall' : ''),
+            {
+              secret: guest.secret,
+            },
+          ),
+          200,
+        );
+        const found = page.photos.find((photo) => photo.id === target.photoId);
+        assert.ok(
+          found,
+          'Newest ready photo must be in the first gallery page',
+        );
+        return found;
+      }
+      assert.equal(
+        Object.hasOwn(
+          await tile(worker, member.guests[1], false),
+          'visibleCommentCount',
+        ),
+        false,
+        'An already-open legacy client must never see an unknown schema field',
+      );
+      assert.equal(
+        (await tile(worker, member.guests[1])).visibleCommentCount,
+        1,
+      );
+      assert.equal(
+        (await tile(worker, recoveryBrowserAuthor)).visibleCommentCount,
+        0,
+      );
+      assert.equal(
+        Object.hasOwn(
+          await tile(worker, viewOnly.guests[0]),
+          'visibleCommentCount',
+        ),
+        false,
+      );
+      assert.equal(
+        Object.hasOwn(
+          await tile(disabledWorker, member.guests[0]),
+          'visibleCommentCount',
+        ),
+        false,
+      );
+    },
+  );
+
   let primary;
   let browserBatchResult;
 

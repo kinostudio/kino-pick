@@ -9,7 +9,6 @@ import {
   type FormEvent,
 } from 'react';
 import { z } from 'zod';
-import { photoDisplayName } from './photo-filename';
 import type { OwnerMarkerComments } from './lightbox-comment-markers';
 import { guestCommentBodySchema } from '../../../packages/contracts/src/guest-comments';
 import {
@@ -1975,438 +1974,405 @@ export function OwnerCommentsPanel({
         </div>
       )}
 
-      <div className="kino-feedback-selectors mt-4 grid min-w-0 gap-3 sm:grid-cols-2">
-        <div className="min-w-0">
-          <label
-            htmlFor={'owner-comment-invite-' + albumId}
-            className="block text-sm font-medium"
-          >
-            客戶邀請
-          </label>
-          <select
-            id={'owner-comment-invite-' + albumId}
-            value={selectedInviteId}
-            disabled={inviteLoading || inviteOptions.length === 0 || !visible}
-            onChange={(event) => chooseInvite(event.target.value)}
-            className="mt-1 min-h-11 w-full rounded-md border border-stone-500 bg-white px-3 py-2 text-sm text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:opacity-60"
-          >
-            <option value="">請明確選擇客戶邀請</option>
-            {inviteOptions.map(({ invite, label }) => (
-              <option key={invite.id} value={invite.id}>
-                {label}
-              </option>
-            ))}
-          </select>
-          {warningStatuses.length > 0 && (
-            <p
-              className="mt-2 rounded-md bg-amber-100 p-2 text-sm text-amber-950"
-              role="status"
+      <div className="kino-thread-scroll" aria-label="留言內容">
+        <div className="kino-feedback-selectors mt-4 grid min-w-0 gap-3 sm:grid-cols-2">
+          <div className="min-w-0">
+            <label
+              htmlFor={'owner-comment-invite-' + albumId}
+              className="block text-sm font-medium"
             >
-              此邀請{warningStatuses.join('、')}
-              ；訪客目前無法使用，但仍可查閱保留的留言。
-            </p>
-          )}
-          {selectedInvite && !selectedInvite.permissions.can_comment && (
-            <p className="mt-2 text-sm text-stone-700">
-              此邀請未開放訪客留言；攝影師仍可查閱既有留言。
-            </p>
-          )}
-          {inviteError && (
-            <p className="mt-2 text-sm text-red-700" role="alert">
-              {inviteError}
-            </p>
-          )}
-          {inviteCursor && (
-            <button
-              type="button"
-              disabled={inviteLoading || !visible}
-              onClick={() => void loadInvitePage(inviteCursor)}
-              className="mt-2 min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:opacity-50"
+              和哪條連結的客戶對話
+            </label>
+            <select
+              aria-label="和哪條連結的客戶對話"
+              id={'owner-comment-invite-' + albumId}
+              value={selectedInviteId}
+              disabled={inviteLoading || inviteOptions.length === 0 || !visible}
+              onChange={(event) => chooseInvite(event.target.value)}
+              className="mt-1 min-h-11 w-full rounded-md border border-stone-500 bg-white px-3 py-2 text-sm text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:opacity-60"
             >
-              {inviteLoading ? '載入中…' : '載入更多邀請'}
-            </button>
-          )}
-          {invites.length === 0 && !inviteLoading && !inviteError && (
-            <p className="mt-2 text-sm text-stone-600">
-              此專案目前沒有已封存且授權此相簿的邀請。
-            </p>
-          )}
-        </div>
-
-        <div className="min-w-0">
-          <label
-            htmlFor={'owner-comment-version-' + albumId}
-            className="block text-sm font-medium"
-          >
-            照片版本
-          </label>
-          <select
-            id={'owner-comment-version-' + albumId}
-            value={selectedVersionId}
-            disabled={!selectedInviteId || versionLoading || !visible}
-            onChange={(event) => chooseVersion(event.target.value)}
-            className="mt-1 min-h-11 w-full rounded-md border border-stone-500 bg-white px-3 py-2 text-sm text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:opacity-60"
-          >
-            <option value="">選擇要讀取的版本</option>
-            {versionOptions.map((version) => {
-              const label =
-                version.id === currentVersionId
-                  ? currentVersionLabel
-                  : '第 ' +
-                    String(version.versionNo) +
-                    ' 版 · ' +
-                    (version.createdAt
-                      ? formatTime(version.createdAt)
-                      : '建立日期未載入');
-              const status = processingLabel(version.processing);
-              return (
-                <option key={version.id} value={version.id}>
+              <option value="">選擇客戶連結</option>
+              {inviteOptions.map(({ invite, label }) => (
+                <option key={invite.id} value={invite.id}>
                   {label}
-                  {status ? ' · ' + status : ''}
                 </option>
-              );
-            })}
-          </select>
-          {versionError && (
-            <p className="mt-2 text-sm text-red-700" role="alert">
-              {versionError}
-            </p>
-          )}
-          {versionCursor && (
-            <button
-              type="button"
-              disabled={versionLoading || !visible}
-              onClick={() => void loadVersionPage(versionCursor)}
-              className="mt-2 min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:opacity-50"
-            >
-              {versionLoading ? '載入中…' : '載入更多版本'}
-            </button>
-          )}
-          {selectedInviteId &&
-            versions.length === 0 &&
-            !versionLoading &&
-            !versionError && (
-              <p className="mt-2 text-sm text-stone-600">
-                目前沒有可讀取的版本資料。
+              ))}
+            </select>
+            {warningStatuses.length > 0 && (
+              <p
+                className="mt-2 rounded-md bg-amber-100 p-2 text-sm text-amber-950"
+                role="status"
+              >
+                此邀請{warningStatuses.join('、')}
+                ；訪客目前無法使用，但仍可查閱保留的留言。
               </p>
             )}
-        </div>
-      </div>
-
-      {notice && (
-        <p
-          className="mt-3 rounded-md bg-sky-50 p-3 text-sm text-sky-950"
-          role="status"
-        >
-          {notice}
-        </p>
-      )}
-
-      {selectedInviteId && selectedVersionId && (
-        <div className="mt-4 border-t border-stone-300 pt-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold">此邀請與版本的留言</h3>
-              <p className="mt-1 text-sm text-stone-600">
-                {photoDisplayName(filename)} ·{' '}
-                {versionOptions.find(
-                  (version) => version.id === selectedVersionId,
-                )
-                  ? selectedVersionId === currentVersionId
-                    ? currentVersionLabel
-                    : '第 ' +
-                      String(
-                        versionOptions.find(
-                          (version) => version.id === selectedVersionId,
-                        )?.versionNo,
-                      ) +
-                      ' 版'
-                  : '所選版本'}
+            {selectedInvite && !selectedInvite.permissions.can_comment && (
+              <p className="mt-2 text-sm text-stone-700">
+                此邀請未開放訪客留言；攝影師仍可查閱既有留言。
               </p>
-            </div>
-            <button
-              type="button"
-              disabled={threadLoading || !visible}
-              onClick={reloadThread}
-              className="min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:opacity-50"
-            >
-              重新載入留言串
-            </button>
+            )}
+            {inviteError && (
+              <p className="mt-2 text-sm text-red-700" role="alert">
+                {inviteError}
+              </p>
+            )}
+            {inviteCursor && (
+              <button
+                type="button"
+                disabled={inviteLoading || !visible}
+                onClick={() => void loadInvitePage(inviteCursor)}
+                className="mt-2 min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:opacity-50"
+              >
+                {inviteLoading ? '載入中…' : '載入更多邀請'}
+              </button>
+            )}
+            {invites.length === 0 && !inviteLoading && !inviteError && (
+              <p className="mt-2 text-sm text-stone-600">
+                此專案目前沒有已封存且授權此相簿的邀請。
+              </p>
+            )}
           </div>
 
-          {threadError && (
-            <p
-              className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-950"
-              role="alert"
+          <div
+            hidden={
+              !selectedInviteId ||
+              (versionOptions.length <= 1 && !versionCursor && !versionError)
+            }
+            className="min-w-0"
+          >
+            <label
+              htmlFor={'owner-comment-version-' + albumId}
+              className="block text-sm font-medium"
             >
-              {threadError}
-            </p>
-          )}
-          {processingError && (
-            <p
-              className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-950"
-              role="alert"
+              照片版本
+            </label>
+            <select
+              id={'owner-comment-version-' + albumId}
+              value={selectedVersionId}
+              disabled={!selectedInviteId || versionLoading || !visible}
+              onChange={(event) => chooseVersion(event.target.value)}
+              className="mt-1 min-h-11 w-full rounded-md border border-stone-500 bg-white px-3 py-2 text-sm text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:opacity-60"
             >
-              {processingError}
-            </p>
-          )}
-          {threadLoading && (
-            <p className="mt-3 text-sm text-stone-600" role="status">
-              正在載入留言…
-            </p>
-          )}
-          {!visible && (
-            <p
-              className="mt-3 rounded-md bg-stone-200 p-3 text-sm text-stone-800"
-              role="status"
-            >
-              頁面失去焦點時已清除畫面上的留言與文字；重新聚焦後會重新驗證存取。
-            </p>
-          )}
-          {visible &&
-            !threadLoading &&
-            !threadError &&
-            threadItems.length === 0 && (
-              <p className="mt-3 rounded-md bg-white p-3 text-sm text-stone-700">
-                目前沒有可顯示的留言。
+              <option value="">選擇要讀取的版本</option>
+              {versionOptions.map((version) => {
+                const label =
+                  version.id === currentVersionId
+                    ? currentVersionLabel
+                    : '第 ' +
+                      String(version.versionNo) +
+                      ' 版 · ' +
+                      (version.createdAt
+                        ? formatTime(version.createdAt)
+                        : '建立日期未載入');
+                const status = processingLabel(version.processing);
+                return (
+                  <option key={version.id} value={version.id}>
+                    {label}
+                    {status ? ' · ' + status : ''}
+                  </option>
+                );
+              })}
+            </select>
+            {versionError && (
+              <p className="mt-2 text-sm text-red-700" role="alert">
+                {versionError}
               </p>
             )}
+            {versionCursor && (
+              <button
+                type="button"
+                disabled={versionLoading || !visible}
+                onClick={() => void loadVersionPage(versionCursor)}
+                className="mt-2 min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:opacity-50"
+              >
+                {versionLoading ? '載入中…' : '載入更多版本'}
+              </button>
+            )}
+            {selectedInviteId &&
+              versions.length === 0 &&
+              !versionLoading &&
+              !versionError && (
+                <p className="mt-2 text-sm text-stone-600">
+                  目前沒有可讀取的版本資料。
+                </p>
+              )}
+          </div>
+        </div>
 
-          {visible && threadItems.length > 0 && (
-            <ol className="mt-3 grid min-w-0 gap-3">
-              {threadItems.map((item) => {
-                const editActive =
-                  editor?.kind === 'edit_reply' &&
-                  editor.replyId === item.commentId;
-                const replyActive =
-                  editor?.kind === 'reply' &&
-                  editor.parentCommentId === item.commentId;
-                return (
-                  <li
-                    key={item.commentId}
-                    data-testid={'owner-comment-item-' + item.commentId}
-                    tabIndex={-1}
-                    className="kino-comment-item min-w-0"
-                  >
-                    <article
-                      aria-label={ownerItemLabel(item)}
-                      className="min-w-0"
+        {notice && (
+          <p
+            className="mt-3 rounded-md bg-sky-50 p-3 text-sm text-sky-950"
+            role="status"
+          >
+            {notice}
+          </p>
+        )}
+
+        {selectedInviteId && selectedVersionId && (
+          <>
+            {(threadError || threadNeedsReload || processingError) && (
+              <button
+                type="button"
+                disabled={threadLoading || !visible}
+                onClick={reloadThread}
+                className="kino-panel-action"
+              >
+                重新載入留言串
+              </button>
+            )}
+            {threadError && (
+              <p
+                className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-950"
+                role="alert"
+              >
+                {threadError}
+              </p>
+            )}
+            {processingError && (
+              <p
+                className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-950"
+                role="alert"
+              >
+                {processingError}
+              </p>
+            )}
+            {threadLoading && (
+              <p className="mt-3 text-sm text-stone-600" role="status">
+                正在載入留言…
+              </p>
+            )}
+            {!visible && (
+              <p
+                className="mt-3 rounded-md bg-stone-200 p-3 text-sm text-stone-800"
+                role="status"
+              >
+                頁面失去焦點時已清除畫面上的留言與文字；重新聚焦後會重新驗證存取。
+              </p>
+            )}
+            {visible &&
+              !threadLoading &&
+              !threadError &&
+              threadItems.length === 0 && (
+                <p className="kino-thread-empty">還沒有留言。</p>
+              )}
+
+            {visible && threadItems.length > 0 && (
+              <ol className="kino-thread-messages">
+                {threadItems.map((item) => {
+                  return (
+                    <li
+                      key={item.commentId}
+                      data-testid={'owner-comment-item-' + item.commentId}
+                      tabIndex={-1}
+                      className="kino-comment-item min-w-0"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="flex min-w-0 flex-wrap items-center gap-2">
-                          <span className="rounded-full bg-stone-200 px-2.5 py-1 text-xs font-semibold text-stone-800">
-                            {ownerItemLabel(item)}
-                          </span>
-                          <span className="break-words text-sm font-medium">
-                            {item.authorLabel}
-                          </span>
-                        </div>
-                        <span className="text-xs text-stone-600">
-                          第 {item.revision} 次修訂 · {itemStateLabel(item)} ·{' '}
-                          {formatTime(item.updatedAt)}
-                        </span>
-                      </div>
-                      {item.body !== null && (
-                        <p className="kino-comment-body mt-2 whitespace-pre-wrap break-words">
-                          {item.body}
-                        </p>
-                      )}
-                      <p className="mt-2 text-xs text-stone-500">
-                        建立 {formatTime(item.createdAt)}
-                      </p>
-                      {item.authorType === 'guest' && (
-                        <p className="mt-2 text-sm text-stone-700">
-                          攝影師處理：{processingStateLabel(item.processing)}
+                      <article
+                        aria-label={ownerItemLabel(item)}
+                        className="min-w-0"
+                      >
+                        <div className="kino-message-meta">
+                          <span>{item.authorLabel}</span>
+                          <time dateTime={item.createdAt}>
+                            {formatTime(item.createdAt)}
+                          </time>
+                          {item.updatedAt !== item.createdAt && (
+                            <span title={formatTime(item.updatedAt)}>
+                              已更新
+                            </span>
+                          )}
+                          {item.state !== 'open' && (
+                            <span className="kino-message-badge">
+                              {itemStateLabel(item)}
+                            </span>
+                          )}
                           {item.processing?.stale && (
-                            <span className="mt-1 block text-amber-800">
+                            <span className="kino-message-badge">
                               留言有新的編輯，請攝影師重新確認
                             </span>
                           )}
-                        </p>
-                      )}
-                    </article>
+                        </div>
+                        {item.body !== null && (
+                          <p className="kino-comment-body whitespace-pre-wrap break-words">
+                            {item.body}
+                          </p>
+                        )}
+                      </article>
 
-                    {item.authorType === 'guest' &&
-                      item.state !== 'deleted' &&
-                      processingFeature === 'enabled' && (
-                        <div className="mt-3 rounded-md border border-stone-200 bg-stone-50 p-3">
-                          <p className="text-sm font-medium text-stone-800">
-                            更新攝影師處理狀態
+                      <div className="kino-message-actions">
+                        {item.authorType === 'guest' &&
+                          item.state !== 'deleted' &&
+                          processingFeature === 'enabled' && (
+                            <select
+                              aria-label="處理狀態"
+                              disabled={writesLocked || threadLoading}
+                              value={
+                                item.processing?.stale
+                                  ? ''
+                                  : (item.processing?.state ?? 'open')
+                              }
+                              onChange={(event) => {
+                                const state = event.currentTarget.value;
+                                if (
+                                  state === 'open' ||
+                                  state === 'in_progress' ||
+                                  state === 'resolved'
+                                )
+                                  setProcessingState(item, state);
+                              }}
+                            >
+                              {item.processing?.stale && (
+                                <option value="" disabled>
+                                  {processingStateLabel(item.processing)} ·
+                                  請再確認
+                                </option>
+                              )}
+                              <option value="open">待處理</option>
+                              <option value="in_progress">處理中</option>
+                              <option value="resolved">已處理</option>
+                            </select>
+                          )}
+                        {item.authorType === 'guest' &&
+                          item.state !== 'deleted' &&
+                          item.body !== null && (
+                            <button
+                              type="button"
+                              disabled={writesLocked || threadLoading}
+                              onClick={() => startReply(item)}
+                              className="min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              回覆此留言
+                            </button>
+                          )}
+                        {item.authorType === 'owner' &&
+                          item.canEdit &&
+                          item.state === 'open' && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={writesLocked || threadLoading}
+                                onClick={() => startEdit(item)}
+                                className="min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                編輯回覆
+                              </button>
+                              <button
+                                type="button"
+                                disabled={writesLocked || threadLoading}
+                                data-tone="danger"
+                                onClick={() => armDelete(item)}
+                                className="min-h-11 rounded-md border border-red-700 px-3 py-2 text-sm font-medium text-red-800 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                刪除回覆
+                              </button>
+                            </>
+                          )}
+                      </div>
+
+                      {confirmDeleteId === item.commentId && (
+                        <div className="mt-3 rounded-md border border-red-300 bg-red-50 p-3 text-red-950">
+                          <p className="text-sm">
+                            確認刪除此攝影師回覆？留言會保留刪除紀錄，文字將改為空白。
                           </p>
                           <div className="mt-2 flex flex-wrap gap-2">
-                            {(
-                              [
-                                ['open', '標記待處理'],
-                                ['in_progress', '標記處理中'],
-                                ['resolved', '標記已處理'],
-                              ] as const
-                            ).map(([state, label]) => {
-                              const isCurrent =
-                                (item.processing?.state ?? 'open') === state;
-                              return (
-                                <button
-                                  key={state}
-                                  type="button"
-                                  aria-pressed={isCurrent}
-                                  disabled={
-                                    writesLocked ||
-                                    threadLoading ||
-                                    (isCurrent && !item.processing?.stale)
-                                  }
-                                  onClick={() =>
-                                    setProcessingState(item, state)
-                                  }
-                                  className="min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                  {label}
-                                </button>
-                              );
-                            })}
+                            <button
+                              type="button"
+                              disabled={writesLocked}
+                              onClick={() => setConfirmDeleteId('')}
+                              className="min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-white disabled:opacity-50"
+                            >
+                              取消
+                            </button>
+                            <button
+                              type="button"
+                              disabled={writesLocked}
+                              onClick={() => deleteReply(item)}
+                              className="min-h-11 rounded-md border border-red-700 bg-red-100 px-3 py-2 text-sm font-semibold hover:bg-red-200 disabled:opacity-50"
+                            >
+                              確認刪除回覆
+                            </button>
                           </div>
                         </div>
                       )}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
 
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {item.authorType === 'guest' &&
-                        item.state !== 'deleted' &&
-                        item.body !== null && (
-                          <button
-                            type="button"
-                            disabled={writesLocked || threadLoading}
-                            onClick={() => startReply(item)}
-                            className="min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            回覆此留言
-                          </button>
-                        )}
-                      {item.authorType === 'owner' &&
-                        item.canEdit &&
-                        item.state === 'open' && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={writesLocked || threadLoading}
-                              onClick={() => startEdit(item)}
-                              className="min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              編輯回覆
-                            </button>
-                            <button
-                              type="button"
-                              disabled={writesLocked || threadLoading}
-                              onClick={() => armDelete(item)}
-                              className="min-h-11 rounded-md border border-red-700 px-3 py-2 text-sm font-medium text-red-800 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-800 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              刪除回覆
-                            </button>
-                          </>
-                        )}
-                    </div>
-
-                    {confirmDeleteId === item.commentId && (
-                      <div className="mt-3 rounded-md border border-red-300 bg-red-50 p-3 text-red-950">
-                        <p className="text-sm">
-                          確認刪除此攝影師回覆？留言會保留刪除紀錄，文字將改為空白。
-                        </p>
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            disabled={writesLocked}
-                            onClick={() => setConfirmDeleteId('')}
-                            className="min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-white disabled:opacity-50"
-                          >
-                            取消
-                          </button>
-                          <button
-                            type="button"
-                            disabled={writesLocked}
-                            onClick={() => deleteReply(item)}
-                            className="min-h-11 rounded-md border border-red-700 bg-red-100 px-3 py-2 text-sm font-semibold hover:bg-red-200 disabled:opacity-50"
-                          >
-                            確認刪除回覆
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {(replyActive || editActive) && (
-                      <form
-                        onSubmit={submitEditor}
-                        className="mt-3 rounded-md bg-stone-100 p-3"
-                      >
-                        <label
-                          htmlFor={'owner-comment-editor-' + albumId}
-                          className="block text-sm font-medium"
-                        >
-                          {editor?.kind === 'reply'
-                            ? '攝影師回覆'
-                            : '編輯攝影師回覆'}
-                        </label>
-                        <textarea
-                          id={'owner-comment-editor-' + albumId}
-                          value={editorBody}
-                          onChange={(event) =>
-                            setEditorBody(event.target.value)
-                          }
-                          rows={4}
-                          maxLength={8000}
-                          disabled={writesLocked}
-                          className="mt-1 min-h-28 w-full rounded-md border border-stone-500 bg-white px-3 py-2 text-sm text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:opacity-60"
-                        />
-                        {editorError && (
-                          <p className="mt-2 text-sm text-red-700" role="alert">
-                            {editorError}
-                          </p>
-                        )}
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          <button
-                            type="submit"
-                            disabled={writesLocked || !editorBody.trim()}
-                            className="min-h-11 rounded-md border border-stone-800 bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            {editor?.kind === 'reply' ? '送出回覆' : '儲存回覆'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={pendingLocked}
-                            onClick={() => {
-                              setEditor(null);
-                              setEditorBody('');
-                              setEditorError('');
-                            }}
-                            className="min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-white disabled:opacity-50"
-                          >
-                            取消編輯
-                          </button>
-                        </div>
-                      </form>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-
-          {threadNeedsReload && (
-            <p
-              className="mt-3 rounded-md bg-sky-50 p-3 text-sm text-sky-950"
-              role="status"
+            {threadNeedsReload && (
+              <p
+                className="mt-3 rounded-md bg-sky-50 p-3 text-sm text-sky-950"
+                role="status"
+              >
+                操作後已用目前狀態核對回覆。若要繼續瀏覽完整留言串，請重新載入。
+              </p>
+            )}
+            {threadCursor && !threadNeedsReload && (
+              <button
+                type="button"
+                disabled={threadLoading || !visible}
+                onClick={loadMoreThread}
+                className="mt-3 min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:opacity-50"
+              >
+                {threadLoading ? '載入中…' : '載入更多留言'}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {selectedInviteId &&
+        selectedVersionId &&
+        editor &&
+        threadItems.some(
+          (item) =>
+            item.commentId ===
+            (editor.kind === 'reply' ? editor.parentCommentId : editor.replyId),
+        ) && (
+          <form onSubmit={submitEditor} className="kino-thread-composer">
+            <label
+              htmlFor={'owner-comment-editor-' + albumId}
+              className="block text-sm font-medium"
             >
-              操作後已用目前狀態核對回覆。若要繼續瀏覽完整留言串，請重新載入。
-            </p>
-          )}
-          {threadCursor && !threadNeedsReload && (
-            <button
-              type="button"
-              disabled={threadLoading || !visible}
-              onClick={loadMoreThread}
-              className="mt-3 min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:opacity-50"
-            >
-              {threadLoading ? '載入中…' : '載入更多留言'}
-            </button>
-          )}
-        </div>
-      )}
+              {editor?.kind === 'reply' ? '攝影師回覆' : '編輯攝影師回覆'}
+            </label>
+            <textarea
+              id={'owner-comment-editor-' + albumId}
+              value={editorBody}
+              onChange={(event) => setEditorBody(event.target.value)}
+              rows={4}
+              maxLength={8000}
+              disabled={writesLocked}
+              className="mt-1 min-h-28 w-full rounded-md border border-stone-500 bg-white px-3 py-2 text-sm text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:opacity-60"
+            />
+            {editorError && (
+              <p className="mt-2 text-sm text-red-700" role="alert">
+                {editorError}
+              </p>
+            )}
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={writesLocked || !editorBody.trim()}
+                className="min-h-11 rounded-md border border-stone-800 bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {editor?.kind === 'reply' ? '送出回覆' : '儲存回覆'}
+              </button>
+              <button
+                type="button"
+                disabled={pendingLocked}
+                onClick={() => {
+                  setEditor(null);
+                  setEditorBody('');
+                  setEditorError('');
+                }}
+                className="min-h-11 rounded-md border border-stone-500 px-3 py-2 text-sm font-medium hover:bg-white disabled:opacity-50"
+              >
+                取消編輯
+              </button>
+            </div>
+          </form>
+        )}
     </section>
   );
 }

@@ -421,6 +421,7 @@ async function openGuestComparisonAfter(page, fixture, versionId) {
   await page.getByTestId('guest-compare-open').click();
   const comparison = page.getByTestId('guest-version-comparison');
   await expect(comparison).toBeVisible();
+  await page.getByRole('button', { name: /查看 V\d+ 的留言與註記/ }).click();
   const after = comparison.getByTestId('compare-after');
   const before = comparison.getByTestId('compare-before');
   const more = comparison.getByTestId('compare-load-more');

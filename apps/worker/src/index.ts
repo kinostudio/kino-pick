@@ -428,12 +428,19 @@ app.get('/api/guest/albums/:albumId/photos', async (c) => {
       c.req.header('Cookie'),
       config.origin.startsWith('https:'),
     );
-    const query = listQuery(c.req.url, false);
+    const url = new URL(c.req.url);
+    const wall =
+      url.searchParams.get('view') === 'wall' &&
+      url.searchParams.getAll('view').length === 1;
+    if (wall) url.searchParams.delete('view');
+    const query = listQuery(url.href, false);
     const page = await new D1GuestGalleryRepository(c.env.DB).list(
       secret,
       c.req.param('albumId'),
       query.cursor,
       guestVersionComparisonCapability(c.env),
+      wall && guestCommentsCapability(c.env),
+      wall,
     );
     if (photographerRecommendationsCapability(c.env)) {
       const recommended = await readPhotographerRecommendationBadges(

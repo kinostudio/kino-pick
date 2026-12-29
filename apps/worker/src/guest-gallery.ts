@@ -2,7 +2,8 @@ import { galleryContentLinks } from './content-links';
 import { z } from 'zod';
 import { guestPermissionBit } from '../../../packages/contracts/src/guest-access';
 import {
-  galleryPageSchema,
+  guestWallLimit,
+  guestWallPageSchema,
   galleryPhotoSchema,
 } from '../../../packages/contracts/src/gallery';
 import { guestPhotoVersionsPageSchema } from '../../../packages/contracts/src/guest-versions';
@@ -12,6 +13,8 @@ import {
 } from '../../../packages/db/src/workspace-cursor';
 import { GuestAccessDenied, hashGuestSessionSecret } from './guest-access';
 import { WorkspaceFailure } from './workspaces';
+
+import { visibleGuestCommentCountSql } from './guest-gallery-comment-count';
 
 const canViewBit = guestPermissionBit('can_view');
 const canCompareBit = guestPermissionBit('can_compare_versions');
@@ -46,7 +49,7 @@ const guestVersionLabelsSchema = z
   });
 
 const currentGuestScopeSql =
-  'SELECT i.workspace_id,i.project_id,ia.album_id,i.permissions_mask ' +
+  'SELECT i.workspace_id,i.project_id,ia.album_id,i.permissions_mask,i.id AS invite_id,(i.created_by=o.user_id) AS comment_owner_scope ' +
   'FROM guest_sessions s ' +
   'JOIN guest_identities g ON g.id=s.guest_id AND g.invite_id=s.invite_id ' +
   'JOIN guest_invites i ON i.id=s.invite_id ' +
@@ -314,7 +317,10 @@ export class D1GuestGalleryRepository {
     albumId: string,
     cursor?: string,
     showVersionNumber = false,
+    showCommentCount = false,
+    wallContinuation = false,
   ) {
+    const limit = wallContinuation && cursor ? guestWallLimit : 24;
     const album = z.uuid().parse(albumId);
     const after = decodeWorkspaceCursor(cursor);
     const hash = await this.secretHash(secret);
@@ -327,7 +333,9 @@ export class D1GuestGalleryRepository {
           (showVersionNumber
             ? `CASE WHEN (gs.permissions_mask & ${canCompareBit})=${canCompareBit} THEN v.version_no END`
             : 'NULL') +
-          " AS versionNo,p.original_filename AS filename,v.width,v.height,p.created_at AS createdAt,COALESCE(j.status,'unavailable') AS processing " +
+          ' AS versionNo,' +
+          (showCommentCount ? visibleGuestCommentCountSql : 'NULL') +
+          " AS visibleCommentCount,p.original_filename AS filename,v.width,v.height,p.created_at AS createdAt,COALESCE(j.status,'unavailable') AS processing " +
           'FROM guest_scope gs ' +
           'JOIN photos p ON p.workspace_id=gs.workspace_id AND p.project_id=gs.project_id AND p.album_id=gs.album_id ' +
           'JOIN photo_version_heads head ON head.photo_id=p.id AND head.workspace_id=p.workspace_id AND head.project_id=p.project_id AND head.album_id=p.album_id ' +
@@ -335,10 +343,10 @@ export class D1GuestGalleryRepository {
           "JOIN photo_assets original ON original.version_id=v.id AND original.photo_id=p.id AND original.workspace_id=p.workspace_id AND original.asset_kind='original' " +
           'LEFT JOIN image_processing_jobs j ON j.id=original.id ' +
           'WHERE gs.album_id=? AND (? IS NULL OR(p.created_at,p.id)<(?,?)) ' +
-          'ORDER BY p.created_at DESC,p.id DESC LIMIT 25) ' +
-          'SELECT id,versionId,versionNo,filename,width,height,createdAt,processing,0 AS guestScopeMarker FROM page_rows ' +
+          'ORDER BY p.created_at DESC,p.id DESC LIMIT ?) ' +
+          'SELECT id,versionId,versionNo,visibleCommentCount,filename,width,height,createdAt,processing,0 AS guestScopeMarker FROM page_rows ' +
           'UNION ALL ' +
-          "SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,'unavailable',1 FROM guest_scope WHERE album_id=? AND NOT EXISTS(SELECT 1 FROM page_rows)",
+          "SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'unavailable',1 FROM guest_scope WHERE album_id=? AND NOT EXISTS(SELECT 1 FROM page_rows)",
       )
       .bind(
         hash,
@@ -348,6 +356,7 @@ export class D1GuestGalleryRepository {
         after?.createdAt ?? null,
         after?.createdAt ?? null,
         after?.id ?? null,
+        limit + 1,
         album,
       )
       .all<Record<string, unknown>>();
@@ -356,9 +365,9 @@ export class D1GuestGalleryRepository {
     const links = await galleryContentLinks(
       this.db,
       'photo',
-      pageRows.slice(0, 24).map((row) => String(row.id)),
+      pageRows.slice(0, limit).map((row) => String(row.id)),
     );
-    const photos = pageRows.slice(0, 24).map((row) => {
+    const photos = pageRows.slice(0, limit).map((row) => {
       const base =
         '/api/guest/photos/' +
         String(row.id) +
@@ -370,6 +379,9 @@ export class D1GuestGalleryRepository {
         linkId: links.get(String(row.id)),
         versionId: row.versionId,
         ...(row.versionNo != null ? { versionNo: row.versionNo } : {}),
+        ...(row.visibleCommentCount != null
+          ? { visibleCommentCount: row.visibleCommentCount }
+          : {}),
         filename: row.filename,
         width: row.width,
         height: row.height,
@@ -381,10 +393,10 @@ export class D1GuestGalleryRepository {
       });
     });
     const last = photos.at(-1);
-    return galleryPageSchema.parse({
+    return guestWallPageSchema.parse({
       photos,
       nextCursor:
-        pageRows.length > 24 && last
+        pageRows.length > limit && last
           ? encodeWorkspaceCursor({ createdAt: last.createdAt, id: last.id })
           : null,
     });

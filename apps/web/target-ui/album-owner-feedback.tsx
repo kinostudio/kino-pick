@@ -1,4 +1,5 @@
 'use client';
+import { FeedbackInkControls, InkIcon } from './feedback-ink';
 
 import {
   useCallback,
@@ -54,6 +55,7 @@ type Props = {
   versionId: string;
   filename: string;
   previewUrl: string | null;
+  hideEmpty?: boolean | undefined;
   canvasSuppressed?: boolean | undefined;
   canvasContainer?: HTMLElement | null | undefined;
   onCanvasPortalActiveChange?: ((active: boolean) => void) | undefined;
@@ -1029,6 +1031,17 @@ export function AlbumOwnerFeedback(props: AlbumOwnerFeedbackProps) {
   const loading =
     visible && (loadStatus === 'idle' || loadStatus === 'loading');
 
+  if (
+    props.hideEmpty &&
+    role === 'guest' &&
+    loadStatus === 'ready' &&
+    nextCursor === null &&
+    !liveComments.length &&
+    !liveAnnotations.length &&
+    !error
+  )
+    return null;
+
   return (
     <section
       ref={rootRef}
@@ -1129,33 +1142,75 @@ export function AlbumOwnerFeedback(props: AlbumOwnerFeedbackProps) {
 
           {role === 'owner' && kind === 'annotation' && (
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                aria-pressed={!freehandMode && tool === 'rectangle'}
-                disabled={
-                  !ownerReady || requestPending || journal.kind !== 'none'
-                }
-                className="min-h-10 rounded-md border border-stone-300 px-3 text-sm aria-pressed:bg-stone-100 disabled:opacity-50"
-                onClick={() => {
-                  setFreehandMode(false);
-                  setTool('rectangle');
-                }}
-              >
-                圈選
-              </button>
-              {freehandWriteEnabled && (
-                <button
-                  type="button"
-                  aria-pressed={freehandMode}
-                  disabled={
-                    !ownerReady || requestPending || journal.kind !== 'none'
-                  }
-                  className="min-h-10 rounded-md border border-stone-300 px-3 text-sm aria-pressed:bg-stone-100 disabled:opacity-50"
-                  onClick={() => setFreehandMode(true)}
+              <FeedbackInkControls scopeLabel="相簿共用註記">
+                <div
+                  role="group"
+                  aria-label="標註工具"
+                  className="kino-ink-segment"
                 >
-                  手繪
-                </button>
-              )}
+                  {(['point', 'rectangle', 'freehand'] as const)
+                    .filter(
+                      (value) => value !== 'freehand' || freehandWriteEnabled,
+                    )
+                    .map((value) => {
+                      const label =
+                        value === 'point'
+                          ? '點標記'
+                          : value === 'rectangle'
+                            ? '圈選'
+                            : '手繪';
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          title={label}
+                          aria-label={label}
+                          aria-pressed={
+                            value === 'freehand'
+                              ? freehandMode
+                              : !freehandMode && tool === value
+                          }
+                          disabled={
+                            !ownerReady ||
+                            requestPending ||
+                            journal.kind !== 'none'
+                          }
+                          onClick={() => {
+                            setFreehandMode(value === 'freehand');
+                            if (value !== 'freehand') setTool(value);
+                          }}
+                        >
+                          <InkIcon tool={value} />
+                        </button>
+                      );
+                    })}
+                </div>
+                <fieldset className="kino-ink-colors">
+                  <legend className="sr-only">標記顏色</legend>
+                  {(
+                    [
+                      ['amber', '琥珀色'],
+                      ['red', '紅色'],
+                      ['blue', '藍色'],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <label key={value} title={label} data-color={value}>
+                      <input
+                        type="radio"
+                        aria-label={label}
+                        name={`owner-ink-${photoId}-${versionId}`}
+                        checked={draftColor === value}
+                        disabled={
+                          !ownerReady ||
+                          requestPending ||
+                          journal.kind !== 'none'
+                        }
+                        onChange={() => setDraftColor(value)}
+                      />
+                    </label>
+                  ))}
+                </fieldset>
+              </FeedbackInkControls>
               {annotationIntentPending && journal.kind === 'pending' ? (
                 journal.status === 'conflict' ? (
                   <button

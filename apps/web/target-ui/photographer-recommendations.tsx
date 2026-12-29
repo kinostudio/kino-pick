@@ -288,7 +288,7 @@ export function PhotographerRecommendationPolicy({
       className="studio-settings photographer-settings"
       data-testid="photographer-policy"
     >
-      <summary>攝影師推薦設定</summary>
+      <summary>推薦設定</summary>
       {!policy && !resource.error && <p role="status">正在載入設定…</p>}
       {policy && (
         <fieldset disabled={resource.busy || resource.uncertain}>

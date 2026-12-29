@@ -22,6 +22,8 @@ import {
   humanViewResultSchema,
   type HumanViewCapabilities,
 } from '../../../packages/contracts/src/human-views';
+import { readGuestWithRecovery } from './guest-read-recovery';
+import { withGuestImageReadSlot } from './guest-image-recovery';
 import { getUploadIdentity } from './upload-client';
 
 type HumanPhotoViewsMode = 'owner' | 'guest';
@@ -644,7 +646,14 @@ export type TrackedPhotoImageProps = Omit<
 export const TrackedPhotoImage = forwardRef<
   HTMLImageElement,
   TrackedPhotoImageProps
->(function TrackedPhotoImage(
+>(function TrackedPhotoImage(props, ref) {
+  return <RecoverablePhotoImage key={String(props.src)} {...props} ref={ref} />;
+});
+
+const RecoverablePhotoImage = forwardRef<
+  HTMLImageElement,
+  TrackedPhotoImageProps
+>(function RecoverablePhotoImage(
   { photoId, versionId, onLoad, onError, src, ...imageProps },
   forwardedRef,
 ) {
@@ -679,8 +688,18 @@ export const TrackedPhotoImage = forwardRef<
     },
     [onLoad, tracking],
   );
-  // One delayed reload of the same private URL absorbs a transient 503 from
-  // the asset route; a second failure is reported exactly as before.
+  // Native eager/lazy <img> is the fast path. Only after that fails, read
+  // the exact private derivative once with fetch so permanent denial isn't
+  // confused with a transient outage. Never fall back to an original asset.
+  const [imageFailed, setImageFailed] = useState(false);
+  const [recovered, setRecovered] = useState<{
+    source: string;
+    url: string;
+  } | null>(null);
+  const recoveryRef = useRef<{
+    controller: AbortController;
+    url?: string;
+  } | null>(null);
   const [retry, setRetry] = useState<{ src: unknown; attempt: number }>({
     src,
     attempt: 0,
@@ -689,13 +708,73 @@ export const TrackedPhotoImage = forwardRef<
   const retryTimerRef = useRef<number | null>(null);
   useEffect(
     () => () => {
+      const pending = recoveryRef.current;
+      pending?.controller.abort();
+      if (pending?.url) URL.revokeObjectURL(pending.url);
+      recoveryRef.current = null;
       if (retryTimerRef.current !== null)
         window.clearTimeout(retryTimerRef.current);
     },
-    [],
+    [src],
   );
   const handleError = useCallback(
     (event: SyntheticEvent<HTMLImageElement>) => {
+      if (
+        typeof src === 'string' &&
+        src.startsWith('/api/guest/') &&
+        isPrivateImageSource(src, photoId, versionId)
+      ) {
+        const image = event.currentTarget;
+        if (recoveryRef.current) {
+          // A 200 with undecodable bytes is not a transient HTTP error.
+          if (recovered?.source === src) {
+            tracking?.loaded(image, false);
+            setImageFailed(true);
+            onError?.(event);
+          }
+          return;
+        }
+        const pending: { controller: AbortController; url?: string } = {
+          controller: new AbortController(),
+        };
+        const { signal } = pending.controller;
+        recoveryRef.current = pending;
+        tracking?.loaded(image, false);
+        void readGuestWithRecovery(
+          () =>
+            withGuestImageReadSlot(signal, async () => {
+              const response = await fetch(src, {
+                signal,
+                credentials: 'same-origin',
+                cache: 'no-store',
+              });
+              if (!response.ok) {
+                await response.body?.cancel();
+                throw Object.assign(new Error('Private photo unavailable'), {
+                  statusCode: response.status,
+                });
+              }
+              if (!response.headers.get('Content-Type')?.startsWith('image/'))
+                throw new Error('Invalid photo response');
+              return response.blob();
+            }),
+          signal,
+          () => setImageFailed(true),
+        )
+          .then((blob) => {
+            if (signal.aborted || recoveryRef.current !== pending) return;
+            pending.url = URL.createObjectURL(blob);
+            setRecovered({ source: src, url: pending.url });
+            setImageFailed(false);
+          })
+          .catch(() => {
+            if (!signal.aborted) {
+              setImageFailed(true);
+              onError?.(event);
+            }
+          });
+        return;
+      }
       if (attempt === 0 && typeof src === 'string' && src !== '') {
         if (retryTimerRef.current !== null)
           window.clearTimeout(retryTimerRef.current);
@@ -711,9 +790,19 @@ export const TrackedPhotoImage = forwardRef<
         tracking?.loaded(event.currentTarget, false);
       }
     },
-    [attempt, onError, src, tracking],
+    [attempt, onError, src, tracking, photoId, versionId, recovered],
   );
 
+  if (imageFailed)
+    return (
+      <span
+        role="img"
+        aria-label={`無法顯示 ${imageProps.alt ?? '照片'}`}
+        className="flex h-full w-full items-center justify-center text-xs text-stone-500"
+      >
+        無法顯示這張照片
+      </span>
+    );
   return (
     <img
       key={attempt}
@@ -721,7 +810,7 @@ export const TrackedPhotoImage = forwardRef<
       data-kino-photo-id={photoId}
       data-kino-version-id={versionId}
       alt={imageProps.alt ?? ''}
-      src={src}
+      src={recovered && recovered.source === src ? recovered.url : src}
       ref={attachRef}
       onLoad={handleLoad}
       onError={handleError}

@@ -53,6 +53,8 @@ jobs:
           pnpm exec wrangler deploy --dry-run --config wrangler.guest-validation.jsonc --outdir .local/guest-validation-build
           node tools/test-staging-guest-validation.mjs
       - run: pnpm exec playwright install chromium
+      - name: Guest wall thumbnail decoding, paging recovery and revoked access
+        run: node apps/worker/tests/guest-wall-recovery.acceptance.mjs
       - run: pnpm exec playwright test --config playwright.freehand.config.ts
       - run: pnpm exec playwright test --config playwright.guest-annotations-freehand.config.ts
       - run: pnpm exec playwright test --config playwright.owner-annotation-freehand.config.ts

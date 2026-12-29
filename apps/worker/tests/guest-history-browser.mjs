@@ -454,7 +454,7 @@ async function checkHistoryEntryLink({
     // 次要功能收在「更多功能」裡。
     await openGuestMenu(enabledState.page);
     const historyLink = enabledState.page.getByRole('link', {
-      name: '查看自己的活動紀錄',
+      name: '我的活動紀錄',
     });
     await expect(historyLink).toBeVisible();
     await assertNoMobileOverflow(enabledState.page);
@@ -483,7 +483,7 @@ async function checkHistoryEntryLink({
     await openGuestMenu(viewOnlyState.page);
     await expect(
       viewOnlyState.page.getByRole('link', {
-        name: '查看自己的活動紀錄',
+        name: '我的活動紀錄',
       }),
     ).toHaveCount(0);
   } finally {
@@ -511,7 +511,7 @@ async function checkHistoryEntryLink({
       .toBeGreaterThan(0);
     await expect(
       disabledState.page.getByRole('link', {
-        name: '查看自己的活動紀錄',
+        name: '我的活動紀錄',
       }),
     ).toHaveCount(0);
     assert.deepEqual(disabledState.observations.capabilityReads[0]?.body, {

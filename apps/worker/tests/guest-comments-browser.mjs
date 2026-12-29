@@ -309,6 +309,7 @@ async function openGuestGallery(page, base, albumId) {
   await expect(page.locator('.guest-hero-top h1')).toBeVisible();
   // 批次留言收在「更多功能」裡。
   await openGuestMenu(page);
+  await page.getByText('更多挑片工具', { exact: true }).click();
   const batchDisclosure = page.locator(
     'details.guest-batch-comment-disclosure',
   );
@@ -342,6 +343,7 @@ async function openCommentPanel(page, filename, recovery = false) {
   await expect(compareButton).toBeVisible();
   await compareButton.click();
   await expect(page.getByTestId('guest-version-comparison')).toBeVisible();
+  await page.getByRole('button', { name: /查看 V\d+ 的留言與註記/ }).click();
   await expect(page.getByTestId('guest-comments-panel')).toBeVisible();
   await expect
     .poll(() =>
@@ -1195,10 +1197,23 @@ async function checkCommentPaginationWatermark({
   try {
     const initialReadOnlyCounts = await tableCounts(db, readOnlyTables);
     await openGuestGallery(state.page, base, albumId);
-    await openCommentPanel(state.page, filename);
-    await expect(state.page.getByTestId('compare-after')).toHaveValue(
-      currentVersionId,
-    );
+    const openCurrentDiscussion = async () => {
+      const dialog = state.page.getByRole('dialog');
+      if (!(await dialog.isVisible()))
+        await targetPhotoButton(state.page, filename).click();
+      const tab = dialog
+        .getByRole('group', { name: '照片操作' })
+        .getByRole('button', { name: '留言', exact: true });
+      const innerTab = dialog
+        .getByRole('group', { name: '照片詳細分類' })
+        .getByRole('button', { name: '留言', exact: true });
+      if (await innerTab.isVisible()) {
+        if ((await innerTab.getAttribute('aria-pressed')) !== 'true')
+          await innerTab.click();
+      } else await tab.click();
+      await expect(dialog.getByPlaceholder('想改哪裡？寫在這裡')).toBeVisible();
+    };
+    await openCurrentDiscussion();
     const threadPath = commentsPath(albumId, photoId, currentVersionId);
     const comments = state.page.locator('[data-testid^="comment-item-"]');
     const initialThreadPage = () =>
@@ -1216,11 +1231,32 @@ async function checkCommentPaginationWatermark({
     assert.equal(firstPage.body.guestId, guestId);
     assert.equal(typeof firstPage.body.nextCursor, 'string');
     const firstCursor = firstPage.body.nextCursor;
+    const thread = state.page.locator(
+      '.kino-feedback-root .kino-thread-scroll',
+    );
+    const composer = state.page.locator(
+      '.kino-feedback-root .kino-thread-composer',
+    );
+    await expect
+      .poll(() => thread.evaluate((el) => el.clientWidth))
+      .toBeGreaterThan(350);
+    const initialComposerTop = (await composer.boundingBox()).y;
+    await expect
+      .poll(() => thread.evaluate((el) => el.scrollHeight > el.clientHeight))
+      .toBe(true);
     await expect(comments).toHaveCount(24);
-    await expect(state.page.getByTestId('comment-load-more')).toBeVisible();
-    await state.page.getByTestId('comment-load-more').click();
+    await expect(state.page.locator('.kino-thread-edge:visible')).toBeVisible();
+    await state.page
+      .locator('.kino-thread-edge:visible')
+      .scrollIntoViewIfNeeded();
     await expect(comments).toHaveCount(expectedTotal);
-    await expect(state.page.getByTestId('comment-load-more')).toHaveCount(0);
+    assert.ok(
+      Math.abs((await composer.boundingBox()).y - initialComposerTop) < 2,
+      'scrolling/pagination must not push the composer offscreen',
+    );
+    await expect(state.page.locator('.kino-thread-edge:visible')).toHaveCount(
+      0,
+    );
     const firstNextPage = state.observations.comments.find(
       (item) =>
         item.pathname === threadPath &&
@@ -1234,12 +1270,9 @@ async function checkCommentPaginationWatermark({
     });
     assert.equal(secondReloadResponse?.status(), 200);
     await expect(state.page.locator('.guest-hero-top h1')).toBeVisible();
-    await openCommentPanel(state.page, filename);
-    await expect(state.page.getByTestId('compare-after')).toHaveValue(
-      currentVersionId,
-    );
+    await openCurrentDiscussion();
     await expect(comments).toHaveCount(24);
-    await expect(state.page.getByTestId('comment-load-more')).toBeVisible();
+    await expect(state.page.locator('.kino-thread-edge:visible')).toBeVisible();
     const refreshedFirstPage = initialThreadPage();
     assert.equal(refreshedFirstPage.body.items.length, 24);
     const staleCursor = refreshedFirstPage.body.nextCursor;
@@ -1264,10 +1297,9 @@ async function checkCommentPaginationWatermark({
     assert.equal(externalResult.items?.length, 1);
     assert.equal(externalResult.items[0].body, externalBody);
     const commentsBeforeStaleRead = state.observations.comments.length;
-    await state.page.getByTestId('comment-load-more').click();
-    await expect(state.page.getByTestId('comment-reload')).toBeVisible();
-    await expect(comments).toHaveCount(0);
-    await expect(state.page.getByTestId('comment-load-more')).toHaveCount(0);
+    await state.page
+      .locator('.kino-thread-edge:visible')
+      .scrollIntoViewIfNeeded();
     await expect
       .poll(() =>
         state.observations.comments
@@ -1286,8 +1318,7 @@ async function checkCommentPaginationWatermark({
       commentLedgerTables,
     );
 
-    const commentsBeforeExplicitReload = state.observations.comments.length;
-    await state.page.getByTestId('comment-reload').click();
+    const commentsBeforeExplicitReload = commentsBeforeStaleRead;
     await expect(comments).toHaveCount(24);
     await expect(state.page.getByTestId('comment-reload')).toHaveCount(0);
     const reloadedPage = state.observations.comments
@@ -1302,9 +1333,13 @@ async function checkCommentPaginationWatermark({
     assert.equal(reloadedPage.body.items.length, 24);
     assert.equal(typeof reloadedPage.body.nextCursor, 'string');
     assert.notEqual(reloadedPage.body.nextCursor, staleCursor);
-    await state.page.getByTestId('comment-load-more').click();
+    await state.page
+      .locator('.kino-thread-edge:visible')
+      .scrollIntoViewIfNeeded();
     await expect(comments).toHaveCount(expectedTotal + 1);
-    await expect(state.page.getByTestId('comment-load-more')).toHaveCount(0);
+    await expect(state.page.locator('.kino-thread-edge:visible')).toHaveCount(
+      0,
+    );
     assert.equal(state.observations.commentPosts.length, 0);
     assert.deepEqual(
       await tableCounts(db, readOnlyTables),
@@ -1677,7 +1712,10 @@ export async function runGuestCommentsBrowserChecks({
       await expect(
         state.page
           .getByTestId('comment-item-' + commentId)
-          .getByText('客戶留言待處理', { exact: true }),
+          .getByText('客戶已標記解決', { exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        state.page.getByTestId('comment-resolve-' + commentId),
       ).toBeVisible();
       await state.page.getByTestId('comment-delete-' + commentId).click();
       await state.page

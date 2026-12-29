@@ -1,4 +1,5 @@
 'use client';
+import { createPortal } from 'react-dom';
 import { VersionComparisonTabs } from './version-comparison-tabs';
 import { GuestAnnotationsPanel } from './guest-annotations';
 import { GuestCommentsPanel } from './guest-comments';
@@ -165,7 +166,7 @@ function formatDimensions(version: GuestPhotoVersion) {
 
 function formatOptionLabel(version: GuestPhotoVersion) {
   return (
-    '版本 ' +
+    'V' +
     version.versionNo +
     ' · ' +
     formatCreatedAt(version.createdAt) +
@@ -262,6 +263,8 @@ export function GuestVersionComparison({
   photoId,
   filename,
   initialMode = 'slider',
+  canvasTarget,
+  toolbar,
   onClose,
   onPendingChange,
   onUnauthorized,
@@ -270,12 +273,15 @@ export function GuestVersionComparison({
   photoId: string;
   filename: string;
   initialMode?: CompareMode;
+  canvasTarget: HTMLElement | null;
+  toolbar: HTMLElement | null;
   onClose: () => void;
   onPendingChange?: (pending: boolean) => void;
   onUnauthorized?: () => void;
 }) {
   const scopeKey = JSON.stringify([albumId, photoId]);
   const [annotationPending, setAnnotationPending] = useState(false);
+  const [versionFeedbackOpen, setVersionFeedbackOpen] = useState(false);
   const annotationPendingRef = useRef(false);
   const onAnnotationPending = useCallback(
     (pending: boolean) => {
@@ -625,9 +631,16 @@ export function GuestVersionComparison({
     <section
       data-testid="guest-version-comparison"
       aria-label="照片版本比較"
-      className="w-full min-w-0 space-y-3 bg-stone-950 px-3 py-3 text-white sm:px-4"
+      className="kino-guest-compare-panel w-full min-w-0 space-y-3"
     >
-      <header className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
+      <header
+        hidden={!!hasLoadedPair}
+        className={
+          hasLoadedPair
+            ? 'hidden'
+            : 'flex min-w-0 items-center justify-between gap-2'
+        }
+      >
         <div className="min-w-0">
           <h3 className="truncate text-sm font-semibold">版本比較</h3>
           <p
@@ -721,9 +734,19 @@ export function GuestVersionComparison({
 
           {ready.versions.length >= 2 && (
             <>
-              <div className="grid min-w-0 grid-cols-2 gap-2">
+              <VersionComparisonTabs
+                value={ready.mode}
+                onChange={(choice) => {
+                  if (choice === 'off') {
+                    if (!annotationPendingRef.current) onClose();
+                  } else setMode(choice);
+                }}
+                testPrefix="compare-mode-"
+              />
+
+              <div className="kino-compare-selects">
                 <label className="min-w-0 space-y-1 text-xs font-medium">
-                  <span>Before 版本</span>
+                  <span>左邊</span>
                   <select
                     data-testid="compare-before"
                     disabled={annotationPending}
@@ -745,7 +768,7 @@ export function GuestVersionComparison({
                 </label>
 
                 <label className="min-w-0 space-y-1 text-xs font-medium">
-                  <span>After 版本</span>
+                  <span>右邊</span>
                   <select
                     data-testid="compare-after"
                     disabled={annotationPending}
@@ -774,22 +797,25 @@ export function GuestVersionComparison({
                 </label>
               </div>
 
-              <div className="grid min-w-0 grid-cols-2 gap-2">
-                <VersionDetails
-                  label="Before"
-                  version={beforeVersion}
-                  unavailableText="請從已載入的版本中選擇。"
-                />
-                <VersionDetails
-                  label="After"
-                  version={afterVersion}
-                  unavailableText={
-                    ready.selection.afterVersionId === ready.head.versionId
-                      ? '目前版本尚未有可比較預覽。'
-                      : '請從已載入的版本中選擇。'
-                  }
-                />
-              </div>
+              <details className="kino-comparison-extra">
+                <summary>版本資料</summary>
+                <div className="grid min-w-0 grid-cols-2 gap-2">
+                  <VersionDetails
+                    label="Before"
+                    version={beforeVersion}
+                    unavailableText="請從已載入的版本中選擇。"
+                  />
+                  <VersionDetails
+                    label="After"
+                    version={afterVersion}
+                    unavailableText={
+                      ready.selection.afterVersionId === ready.head.versionId
+                        ? '目前版本尚未有可比較預覽。'
+                        : '請從已載入的版本中選擇。'
+                    }
+                  />
+                </div>
+              </details>
 
               {!hasLoadedPair && (
                 <p role="status" className="text-xs text-white/70">
@@ -808,263 +834,293 @@ export function GuestVersionComparison({
                     </p>
                   )}
 
-                  <VersionComparisonTabs
-                    value={ready.mode}
-                    onChange={(choice) => {
-                      if (choice === 'off') {
-                        if (!annotationPendingRef.current) onClose();
-                      } else setMode(choice);
-                    }}
-                    testPrefix="compare-mode-"
-                  />
-
-                  {selectedPreviewFailed ? (
-                    <div
-                      data-testid="compare-canvas"
-                      role="group"
-                      className="min-w-0"
-                      aria-label="版本比較畫布"
-                    >
-                      <div className="flex min-h-28 flex-col items-center justify-center gap-3 rounded-md border border-red-200/30 p-4 text-center text-sm">
-                        <p>預覽載入失敗，已清除比較畫布。</p>
-                        <button
-                          type="button"
-                          onClick={retryPreviews}
-                          className="min-h-10 rounded-md border border-white/25 px-3 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                  {canvasTarget &&
+                    createPortal(
+                      selectedPreviewFailed ? (
+                        <div
+                          data-testid="compare-canvas"
+                          role="group"
+                          className="min-w-0"
+                          aria-label="版本比較畫布"
                         >
-                          明確重試預覽
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <VersionComparisonCanvas
-                      scopeKey={scopeKey}
-                      mode={ready.mode}
-                      before={{
-                        id: beforeVersion.versionId,
-                        src: beforeVersion.previewUrl,
-                        alt:
-                          filename + ' Before 版本 ' + beforeVersion.versionNo,
-                        caption: 'Before · 版本 ' + beforeVersion.versionNo,
-                        label: 'Before',
-                        retryKey: ready.previewRetry,
-                        badge: 'BEFORE',
-                      }}
-                      after={{
-                        id: afterVersion.versionId,
-                        src: afterVersion.previewUrl,
-                        alt: filename + ' After 版本 ' + afterVersion.versionNo,
-                        caption: 'After · 版本 ' + afterVersion.versionNo,
-                        label: 'After',
-                        retryKey: ready.previewRetry,
-                        badge: 'AFTER',
-                      }}
-                      splitPosition={ready.splitPosition}
-                      onSplitPositionChange={(value) =>
-                        updateReadyView((current) => ({
-                          ...current,
-                          splitPosition: value,
-                        }))
-                      }
-                      zoom={ready.zoom}
-                      panX={ready.panX}
-                      panY={ready.panY}
-                      opacity={ready.opacity}
-                      manualOverlayMode={ready.manualOverlayMode}
-                      onManualOverlayModeChange={(mode) =>
-                        updateReadyView((current) => ({
-                          ...current,
-                          manualOverlayMode: mode,
-                        }))
-                      }
-                      onImageError={handleImageError}
-                    />
-                  )}
-                  {hasLoadedPair && (
-                    <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3">
-                      <div className="min-w-0 space-y-1">
-                        <label htmlFor={zoomId} className="block text-xs">
-                          同步縮放
-                        </label>
-                        <input
-                          id={zoomId}
-                          data-testid="compare-zoom"
-                          type="range"
-                          min={1}
-                          max={4}
-                          step={0.5}
-                          value={ready.zoom}
-                          onChange={(event) =>
-                            updateZoom(event.currentTarget.valueAsNumber)
-                          }
-                          className="min-h-8 w-full accent-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-                        />
-                        <output
-                          htmlFor={zoomId}
-                          className="block text-xs text-white/65"
-                        >
-                          {ready.zoom.toFixed(1)}×
-                        </output>
-                      </div>
-                      <div className="min-w-0 space-y-1">
-                        <label htmlFor={panXId} className="block text-xs">
-                          同步水平平移
-                        </label>
-                        <input
-                          id={panXId}
-                          data-testid="compare-pan-x"
-                          type="range"
-                          min={-50}
-                          max={50}
-                          step={1}
-                          value={ready.panX}
-                          disabled={ready.zoom <= 1}
-                          onChange={(event) => {
-                            const value = event.currentTarget.valueAsNumber;
-                            updateReadyView((current) => ({
-                              ...current,
-                              panX: value,
-                            }));
+                          <div className="flex min-h-28 flex-col items-center justify-center gap-3 rounded-md border border-red-200/30 p-4 text-center text-sm">
+                            <p>預覽載入失敗，已清除比較畫布。</p>
+                            <button
+                              type="button"
+                              onClick={retryPreviews}
+                              className="min-h-10 rounded-md border border-white/25 px-3 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                            >
+                              明確重試預覽
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <VersionComparisonCanvas
+                          scopeKey={scopeKey}
+                          mode={ready.mode}
+                          before={{
+                            id: beforeVersion.versionId,
+                            src: beforeVersion.previewUrl,
+                            alt:
+                              filename +
+                              ' Before 版本 ' +
+                              beforeVersion.versionNo,
+                            caption: 'Before · 版本 ' + beforeVersion.versionNo,
+                            label: 'Before',
+                            retryKey: ready.previewRetry,
+                            badge: 'V' + beforeVersion.versionNo,
                           }}
-                          className="min-h-8 w-full accent-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-50"
-                        />
-                        <output
-                          htmlFor={panXId}
-                          className="block text-xs text-white/65"
-                        >
-                          {ready.panX}%
-                        </output>
-                      </div>
-                      <div className="min-w-0 space-y-1">
-                        <label htmlFor={panYId} className="block text-xs">
-                          同步垂直平移
-                        </label>
-                        <input
-                          id={panYId}
-                          data-testid="compare-pan-y"
-                          type="range"
-                          min={-50}
-                          max={50}
-                          step={1}
-                          value={ready.panY}
-                          disabled={ready.zoom <= 1}
-                          onChange={(event) => {
-                            const value = event.currentTarget.valueAsNumber;
-                            updateReadyView((current) => ({
-                              ...current,
-                              panY: value,
-                            }));
+                          after={{
+                            id: afterVersion.versionId,
+                            src: afterVersion.previewUrl,
+                            alt:
+                              filename +
+                              ' After 版本 ' +
+                              afterVersion.versionNo,
+                            caption: 'After · 版本 ' + afterVersion.versionNo,
+                            label: 'After',
+                            retryKey: ready.previewRetry,
+                            badge: 'V' + afterVersion.versionNo,
                           }}
-                          className="min-h-8 w-full accent-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-50"
-                        />
-                        <output
-                          htmlFor={panYId}
-                          className="block text-xs text-white/65"
-                        >
-                          {ready.panY}%
-                        </output>
-                      </div>
-                    </div>
-                  )}
-
-                  {ready.mode === 'overlay' && (
-                    <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
-                      <div className="min-w-0 space-y-1">
-                        <label htmlFor={opacityId} className="block text-xs">
-                          After 版本透明度
-                        </label>
-                        <input
-                          id={opacityId}
-                          data-testid="compare-opacity"
-                          type="range"
-                          min={0}
-                          max={100}
-                          step={1}
-                          value={ready.opacity}
-                          disabled={ready.manualOverlayMode !== null}
-                          onChange={(event) => {
-                            const value = event.currentTarget.valueAsNumber;
+                          splitPosition={ready.splitPosition}
+                          onSplitPositionChange={(value) =>
                             updateReadyView((current) => ({
                               ...current,
-                              opacity: value,
-                            }));
-                          }}
-                          className="min-h-8 w-full accent-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-50"
-                        />
-                        <output
-                          htmlFor={opacityId}
-                          className="block text-xs text-white/65"
-                        >
-                          {ready.manualOverlayMode
-                            ? '手動切換中'
-                            : ready.opacity + '%'}
-                        </output>
-                      </div>
-                      <div className="flex min-w-0 items-end">
-                        <button
-                          type="button"
-                          data-testid="compare-blink"
-                          aria-pressed={ready.manualOverlayMode !== null}
-                          onClick={() =>
-                            updateReadyView((current) => ({
-                              ...current,
-                              manualOverlayMode:
-                                current.manualOverlayMode === null
-                                  ? 'after'
-                                  : current.manualOverlayMode === 'after'
-                                    ? 'before'
-                                    : null,
+                              splitPosition: value,
                             }))
                           }
-                          className="min-h-10 max-w-full rounded-md border border-white/25 px-3 text-left text-xs hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-                        >
-                          {ready.manualOverlayMode === null
-                            ? '手動顯示 After'
-                            : ready.manualOverlayMode === 'after'
-                              ? '手動顯示 Before'
-                              : '恢復透明疊合'}
-                        </button>
+                          zoom={ready.zoom}
+                          panX={ready.panX}
+                          panY={ready.panY}
+                          ratio={
+                            afterVersion.width && afterVersion.height
+                              ? afterVersion.width / afterVersion.height
+                              : undefined
+                          }
+                          toolbar={toolbar}
+                          onZoom={updateZoom}
+                          onPan={(panX, panY) =>
+                            updateReadyView((v) => ({ ...v, panX, panY }))
+                          }
+                          onOpacityChange={(opacity) =>
+                            updateReadyView((current) => ({
+                              ...current,
+                              opacity,
+                              manualOverlayMode: null,
+                            }))
+                          }
+                          opacity={ready.opacity}
+                          manualOverlayMode={ready.manualOverlayMode}
+                          onManualOverlayModeChange={(mode) =>
+                            updateReadyView((current) => ({
+                              ...current,
+                              manualOverlayMode: mode,
+                            }))
+                          }
+                          onImageError={handleImageError}
+                        />
+                      ),
+                      canvasTarget,
+                    )}
+                  <details className="kino-comparison-extra">
+                    <summary>檢視工具</summary>
+                    {hasLoadedPair && (
+                      <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3">
+                        <div className="min-w-0 space-y-1">
+                          <label htmlFor={zoomId} className="block text-xs">
+                            同步縮放
+                          </label>
+                          <input
+                            id={zoomId}
+                            data-testid="compare-zoom"
+                            type="range"
+                            min={0.5}
+                            max={5}
+                            step={0.5}
+                            value={ready.zoom}
+                            onChange={(event) =>
+                              updateZoom(event.currentTarget.valueAsNumber)
+                            }
+                            className="min-h-8 w-full accent-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                          />
+                          <output
+                            htmlFor={zoomId}
+                            className="block text-xs text-white/65"
+                          >
+                            {ready.zoom.toFixed(1)}×
+                          </output>
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <label htmlFor={panXId} className="block text-xs">
+                            同步水平平移
+                          </label>
+                          <input
+                            id={panXId}
+                            data-testid="compare-pan-x"
+                            type="range"
+                            min={-50}
+                            max={50}
+                            step={1}
+                            value={ready.panX}
+                            disabled={ready.zoom <= 1}
+                            onChange={(event) => {
+                              const value = event.currentTarget.valueAsNumber;
+                              updateReadyView((current) => ({
+                                ...current,
+                                panX: value,
+                              }));
+                            }}
+                            className="min-h-8 w-full accent-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-50"
+                          />
+                          <output
+                            htmlFor={panXId}
+                            className="block text-xs text-white/65"
+                          >
+                            {ready.panX}%
+                          </output>
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <label htmlFor={panYId} className="block text-xs">
+                            同步垂直平移
+                          </label>
+                          <input
+                            id={panYId}
+                            data-testid="compare-pan-y"
+                            type="range"
+                            min={-50}
+                            max={50}
+                            step={1}
+                            value={ready.panY}
+                            disabled={ready.zoom <= 1}
+                            onChange={(event) => {
+                              const value = event.currentTarget.valueAsNumber;
+                              updateReadyView((current) => ({
+                                ...current,
+                                panY: value,
+                              }));
+                            }}
+                            className="min-h-8 w-full accent-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-50"
+                          />
+                          <output
+                            htmlFor={panYId}
+                            className="block text-xs text-white/65"
+                          >
+                            {ready.panY}%
+                          </output>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
+
+                    {ready.mode === 'overlay' && (
+                      <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+                        <div className="min-w-0 space-y-1">
+                          <label htmlFor={opacityId} className="block text-xs">
+                            After 版本透明度
+                          </label>
+                          <input
+                            id={opacityId}
+                            data-testid="compare-opacity"
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={ready.opacity}
+                            disabled={ready.manualOverlayMode !== null}
+                            onChange={(event) => {
+                              const value = event.currentTarget.valueAsNumber;
+                              updateReadyView((current) => ({
+                                ...current,
+                                opacity: value,
+                              }));
+                            }}
+                            className="min-h-8 w-full accent-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:opacity-50"
+                          />
+                          <output
+                            htmlFor={opacityId}
+                            className="block text-xs text-white/65"
+                          >
+                            {ready.manualOverlayMode
+                              ? '手動切換中'
+                              : ready.opacity + '%'}
+                          </output>
+                        </div>
+                        <div className="flex min-w-0 items-end">
+                          <button
+                            type="button"
+                            data-testid="compare-blink"
+                            aria-pressed={ready.manualOverlayMode !== null}
+                            onClick={() =>
+                              updateReadyView((current) => ({
+                                ...current,
+                                manualOverlayMode:
+                                  current.manualOverlayMode === null
+                                    ? 'after'
+                                    : current.manualOverlayMode === 'after'
+                                      ? 'before'
+                                      : null,
+                              }))
+                            }
+                            className="min-h-10 max-w-full rounded-md border border-white/25 px-3 text-left text-xs hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                          >
+                            {ready.manualOverlayMode === null
+                              ? '手動顯示 After'
+                              : ready.manualOverlayMode === 'after'
+                                ? '手動顯示 Before'
+                                : '恢復透明疊合'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </details>
                 </>
               )}
             </>
           )}
 
           {afterVersion && (
-            <GuestAnnotationsPanel
-              key={
-                'annotations:' +
-                albumId +
-                ':' +
-                photoId +
-                ':' +
-                afterVersion.versionId
-              }
-              albumId={albumId}
-              photoId={photoId}
-              versionId={afterVersion.versionId}
-              filename={filename}
-              versionNo={afterVersion.versionNo}
-              previewUrl={afterVersion.previewUrl}
-              isCurrentVersion={afterVersion.isCurrent}
-              freehandReadCapability={true}
-              onPendingChange={onAnnotationPending}
-              onUnauthorized={onUnauthorized}
-            />
-          )}
-
-          {afterVersion && (
-            <GuestCommentsPanel
-              key={`${albumId}:${photoId}:${afterVersion.versionId}`}
-              albumId={albumId}
-              photoId={photoId}
-              versionId={afterVersion.versionId}
-              filename={filename}
-              versionNo={afterVersion.versionNo}
-              onUnauthorized={onUnauthorized}
-            />
+            <div className="kino-comparison-extra">
+              <button
+                type="button"
+                aria-expanded={versionFeedbackOpen}
+                disabled={annotationPending}
+                onClick={() => setVersionFeedbackOpen(!versionFeedbackOpen)}
+              >
+                查看 V{afterVersion.versionNo} 的留言與註記
+              </button>
+              {versionFeedbackOpen && (
+                <>
+                  <GuestAnnotationsPanel
+                    key={
+                      'annotations:' +
+                      albumId +
+                      ':' +
+                      photoId +
+                      ':' +
+                      afterVersion.versionId
+                    }
+                    albumId={albumId}
+                    photoId={photoId}
+                    versionId={afterVersion.versionId}
+                    filename={filename}
+                    versionNo={afterVersion.versionNo}
+                    previewUrl={afterVersion.previewUrl}
+                    isCurrentVersion={afterVersion.isCurrent}
+                    freehandReadCapability={true}
+                    onPendingChange={onAnnotationPending}
+                    onUnauthorized={onUnauthorized}
+                  />
+                  <GuestCommentsPanel
+                    key={`${albumId}:${photoId}:${afterVersion.versionId}`}
+                    albumId={albumId}
+                    photoId={photoId}
+                    versionId={afterVersion.versionId}
+                    filename={filename}
+                    versionNo={afterVersion.versionNo}
+                    onUnauthorized={onUnauthorized}
+                  />
+                </>
+              )}
+            </div>
           )}
 
           {ready.loadMoreError && (

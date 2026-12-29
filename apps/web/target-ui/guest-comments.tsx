@@ -1,4 +1,5 @@
 'use client';
+import { ComposerInkDock } from './feedback-ink';
 
 import {
   useCallback,
@@ -973,21 +974,53 @@ function emptyPanel(
   };
 }
 
+/** Read the next immutable snapshot page as it approaches the viewport. */
+function ThreadPageEdge({
+  readNext,
+  disabled,
+}: {
+  readNext: () => void;
+  disabled: boolean;
+}) {
+  const edge = useRef<HTMLDivElement>(null);
+  const callback = useRef(readNext);
+  useEffect(() => {
+    callback.current = readNext;
+  }, [readNext]);
+  useEffect(() => {
+    if (disabled || !edge.current) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) callback.current();
+    });
+    observer.observe(edge.current);
+    return () => observer.disconnect();
+  }, [disabled]);
+  return <div className="kino-thread-edge" aria-hidden="true" ref={edge} />;
+}
+
 export function GuestCommentsPanel({
   albumId,
   photoId,
   versionId,
   filename = '這張照片',
   versionNo,
+  extraHistory,
   onUnauthorized,
   onMarkerSnapshot,
+  onVisibleCommentCount,
 }: {
   albumId: string;
   photoId: string;
   versionId: string;
   filename?: string;
   versionNo?: number;
+  extraHistory?: import('react').ReactNode;
   onUnauthorized?: (() => void) | undefined;
+  onVisibleCommentCount?: (
+    photoId: string,
+    versionId: string,
+    count: number,
+  ) => void;
   onMarkerSnapshot?:
     | ((
         value: {
@@ -1053,11 +1086,49 @@ export function GuestCommentsPanel({
     );
     return () => onMarkerSnapshot(null);
   }, [onMarkerSnapshot, snapshot, contextKey, photoId, versionId]);
+  useEffect(() => {
+    if (
+      snapshot.key === contextKey &&
+      snapshot.status === 'ready' &&
+      snapshot.nextCursor === null
+    ) {
+      onVisibleCommentCount?.(
+        photoId,
+        versionId,
+        snapshot.items.filter((item) => item.state !== 'deleted').length,
+      );
+    }
+  }, [contextKey, onVisibleCommentCount, photoId, snapshot, versionId]);
   const operation = useAlbumOperation(albumId, current.guestId);
   const operationKey = current.guestId
     ? storeKey(albumId, current.guestId)
     : '';
   const locked = operation !== null || preparing;
+  const [readRecovery, setReadRecovery] = useState({
+    key: contextKey,
+    attempts: 0,
+  });
+  const readRestarts =
+    readRecovery.key === contextKey ? readRecovery.attempts : 0;
+  // Never replay a write or auto-dismiss a conflict. A stale *read* alone can
+  // be restarted with fresh access and a first page instead of asking the guest.
+  useEffect(() => {
+    if (
+      locked ||
+      (current.status !== 'stale' && current.status !== 'error') ||
+      readRestarts >= 2
+    )
+      return;
+    const timer = window.setTimeout(
+      () => {
+        if (document.visibilityState === 'hidden') return;
+        setReadRecovery({ key: contextKey, attempts: readRestarts + 1 });
+        setRefreshNonce((n) => n + 1);
+      },
+      (readRestarts + 1) * 450,
+    );
+    return () => window.clearTimeout(timer);
+  }, [locked, current.status, contextKey, readRestarts]);
   const resumedBody =
     operation &&
     (operation.phase === 'pending' ||
@@ -1874,13 +1945,18 @@ export function GuestCommentsPanel({
     return null;
   }
 
+  const editTarget =
+    editing && current.status === 'ready'
+      ? current.items.find((item) => item.commentId === editing.commentId)
+      : undefined;
+
   return (
     <section
       data-testid="guest-comments-panel"
       aria-label="訪客留言"
       className="kino-comment-panel min-w-0"
     >
-      <p className="kino-panel-note">{versionLabel}</p>
+      <p className="sr-only">{versionLabel}</p>
       {operation && (
         <CommentOperationNotice
           key={
@@ -1901,23 +1977,24 @@ export function GuestCommentsPanel({
           abandonAllowed={operation.phase !== 'conflict' || operation.reloaded}
         />
       )}
-      {current.status === 'stale' && (
-        <div
-          role="alert"
-          className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm"
-        >
-          留言快照已失效，清單已清除。請明確重新載入。
-          <button
-            type="button"
-            data-testid="comment-reload"
-            onClick={reload}
-            className="ml-2 rounded border border-amber-700 px-2 py-1"
+      {current.status === 'stale' &&
+        (operation !== null || readRestarts >= 2) && (
+          <div
+            role="alert"
+            className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm"
           >
-            重新載入留言
-          </button>
-        </div>
-      )}
-      {current.status === 'error' && (
+            留言已更新，請重新讀取再確認。
+            <button
+              type="button"
+              data-testid="comment-reload"
+              onClick={reload}
+              className="ml-2 rounded border border-amber-700 px-2 py-1"
+            >
+              重新載入留言
+            </button>
+          </div>
+        )}
+      {current.status === 'error' && readRestarts >= 2 && (
         <div
           role="status"
           className="mt-3 rounded-md border border-stone-300 bg-white p-3 text-sm"
@@ -1935,249 +2012,239 @@ export function GuestCommentsPanel({
       )}
       {current.status === 'ready' && (
         <>
-          {current.items.length === 0 ? (
-            <p className="mt-3 text-sm text-stone-600">目前沒有留言。</p>
-          ) : (
-            <ul className="mt-3 space-y-2">
-              {current.items.map((item) => {
-                const isEditing = editing?.commentId === item.commentId;
-                const confirmingDelete =
-                  editing?.commentId === 'delete:' + item.commentId;
-                return (
-                  <li
-                    key={item.commentId}
-                    data-testid={'comment-item-' + item.commentId}
-                    tabIndex={-1}
-                    className="kino-comment-item min-w-0"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-medium">
-                          {item.authorLabel}
-                          <span
-                            className="ml-2 rounded border border-stone-300 px-1.5 py-0.5 text-xs"
-                            data-testid={
-                              'comment-author-type-' + item.commentId
-                            }
-                          >
-                            {item.authorType === 'owner'
-                              ? '攝影師回覆'
-                              : '客戶留言'}
+          <div className="kino-thread-scroll" aria-label="留言內容">
+            {current.items.length === 0 ? (
+              <p className="kino-thread-empty">還沒有留言。</p>
+            ) : (
+              <ul className="kino-thread-messages">
+                {current.items.map((item) => {
+                  const isEditing = editing?.commentId === item.commentId;
+                  const confirmingDelete =
+                    editing?.commentId === 'delete:' + item.commentId;
+                  return (
+                    <li
+                      key={item.commentId}
+                      data-testid={'comment-item-' + item.commentId}
+                      tabIndex={-1}
+                      className="kino-comment-item min-w-0"
+                    >
+                      <div className="kino-message-meta">
+                        <span>{item.authorLabel}</span>
+                        <span
+                          className="sr-only"
+                          data-testid={'comment-author-type-' + item.commentId}
+                        >
+                          {item.authorType === 'owner'
+                            ? '攝影師回覆'
+                            : '客戶留言'}
+                        </span>
+                        <time dateTime={item.createdAt}>
+                          {formatTime(item.createdAt)}
+                        </time>
+                        {item.updatedAt !== item.createdAt && (
+                          <span title={formatTime(item.updatedAt)}>已更新</span>
+                        )}
+                        {item.state !== 'open' && (
+                          <span className="kino-message-badge">
+                            {stateLabel(item)}
                           </span>
-                        </p>
-                        <p className="mt-1 break-all text-xs text-stone-500">
-                          {versionLabel}
-                        </p>
-                      </div>
-                      <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs">
-                        {stateLabel(item)}
-                      </span>
-                    </div>
-                    {item.authorType === 'guest' && (
-                      <p className="mt-2 text-sm text-stone-700">
-                        攝影師處理：{processingStateLabel(item.processing)}
+                        )}
+                        {item.authorType === 'guest' &&
+                          item.processing &&
+                          item.processing.state !== 'open' &&
+                          !item.processing.stale && (
+                            <span className="kino-message-badge">
+                              <span className="sr-only">攝影師處理：</span>
+                              {processingStateLabel(item.processing)}
+                            </span>
+                          )}
                         {item.processing?.stale && (
-                          <span className="mt-1 block text-amber-800">
+                          <span className="kino-message-badge">
                             留言有新的編輯，請攝影師重新確認
                           </span>
                         )}
-                      </p>
-                    )}
-                    <div className="mt-2 flex flex-wrap gap-3 text-xs text-stone-500">
-                      <time dateTime={item.createdAt}>
-                        建立於 {formatTime(item.createdAt)}
-                      </time>
-                      {item.updatedAt !== item.createdAt && (
-                        <time dateTime={item.updatedAt}>
-                          更新於 {formatTime(item.updatedAt)}
-                        </time>
-                      )}
-                    </div>
-                    {isEditing ? (
-                      <div className="mt-3">
-                        <label
-                          htmlFor={'comment-edit-body-' + item.commentId}
-                          className="sr-only"
-                        >
-                          編輯留言
-                        </label>
-                        <textarea
-                          id={'comment-edit-body-' + item.commentId}
-                          data-testid={'comment-edit-body-' + item.commentId}
-                          value={editing.body}
-                          onChange={(event) =>
-                            setEditing((value) =>
-                              value?.commentId === item.commentId
-                                ? { ...value, body: event.target.value }
-                                : value,
-                            )
-                          }
-                          disabled={locked}
-                          maxLength={8000}
-                          rows={4}
-                          className="w-full resize-y rounded-md border border-stone-300 px-3 py-2 text-sm leading-6"
-                        />
-                        <div className="mt-2 flex gap-2">
-                          <button
-                            type="button"
-                            data-testid={
-                              'comment-edit-submit-' + item.commentId
-                            }
-                            onClick={() =>
-                              mutateItem(item, 'edit', editing.body)
-                            }
-                            disabled={
-                              locked ||
-                              !guestCommentBodySchema.safeParse(editing.body)
-                                .success
-                            }
-                            className="rounded bg-brand px-3 py-1.5 text-sm text-white disabled:opacity-50"
-                          >
-                            儲存編輯
-                          </button>
-                          <button
-                            type="button"
-                            data-testid={
-                              'comment-edit-cancel-' + item.commentId
-                            }
-                            onClick={() => setEditing(null)}
-                            disabled={locked}
-                            className="rounded border border-stone-300 px-3 py-1.5 text-sm disabled:opacity-50"
-                          >
-                            取消編輯
-                          </button>
-                        </div>
                       </div>
-                    ) : (
-                      <p className="kino-comment-body mt-2 whitespace-pre-wrap break-words">
+                      <p className="kino-comment-body whitespace-pre-wrap break-words">
                         {item.body ?? '此留言已刪除'}
                       </p>
-                    )}
-                    {item.isMine &&
-                      item.state !== 'deleted' &&
-                      !isEditing &&
-                      !confirmingDelete && (
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            data-testid={'comment-edit-' + item.commentId}
-                            onClick={() => {
-                              if (!locked && item.body !== null) {
-                                setNotice(null);
-                                setEditing({
-                                  commentId: item.commentId,
-                                  body: item.body,
-                                });
-                              }
-                            }}
-                            disabled={locked}
-                            className="rounded border border-stone-300 px-2.5 py-1.5 text-xs disabled:opacity-50"
-                          >
-                            編輯
-                          </button>
-                          <button
-                            type="button"
-                            data-testid={'comment-delete-' + item.commentId}
-                            onClick={() =>
-                              setEditing({
-                                commentId: 'delete:' + item.commentId,
-                                body: '',
-                              })
-                            }
-                            disabled={locked}
-                            className="rounded border border-rose-300 px-2.5 py-1.5 text-xs text-rose-800 disabled:opacity-50"
-                          >
-                            刪除
-                          </button>
-                          {item.state === 'open' ? (
+                      {item.isMine &&
+                        item.state !== 'deleted' &&
+                        !isEditing &&
+                        !confirmingDelete && (
+                          <div className="kino-message-actions">
                             <button
                               type="button"
-                              data-testid={'comment-resolve-' + item.commentId}
-                              onClick={() => mutateItem(item, 'resolve')}
-                              disabled={locked}
-                              className="rounded border border-emerald-300 px-2.5 py-1.5 text-xs text-emerald-800 disabled:opacity-50"
-                            >
-                              標記已解決
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              data-testid={'comment-reopen-' + item.commentId}
-                              onClick={() => mutateItem(item, 'reopen')}
+                              data-testid={'comment-edit-' + item.commentId}
+                              onClick={() => {
+                                if (!locked && item.body !== null) {
+                                  setNotice(null);
+                                  setEditing({
+                                    commentId: item.commentId,
+                                    body: item.body,
+                                  });
+                                }
+                              }}
                               disabled={locked}
                               className="rounded border border-stone-300 px-2.5 py-1.5 text-xs disabled:opacity-50"
                             >
-                              重新開啟
+                              編輯
                             </button>
-                          )}
+                            <button
+                              type="button"
+                              data-tone="danger"
+                              data-testid={'comment-delete-' + item.commentId}
+                              onClick={() =>
+                                setEditing({
+                                  commentId: 'delete:' + item.commentId,
+                                  body: '',
+                                })
+                              }
+                              disabled={locked}
+                              className="rounded border border-rose-300 px-2.5 py-1.5 text-xs text-rose-800 disabled:opacity-50"
+                            >
+                              刪除
+                            </button>
+                            {item.state === 'open' ? (
+                              <button
+                                type="button"
+                                data-testid={
+                                  'comment-resolve-' + item.commentId
+                                }
+                                onClick={() => mutateItem(item, 'resolve')}
+                                disabled={locked}
+                                className="rounded border border-emerald-300 px-2.5 py-1.5 text-xs text-emerald-800 disabled:opacity-50"
+                              >
+                                標記已解決
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                data-testid={'comment-reopen-' + item.commentId}
+                                onClick={() => mutateItem(item, 'reopen')}
+                                disabled={locked}
+                                className="rounded border border-stone-300 px-2.5 py-1.5 text-xs disabled:opacity-50"
+                              >
+                                重新開啟
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      {confirmingDelete && item.isMine && (
+                        <div className="mt-3 rounded-md border border-rose-300 bg-rose-50 p-3">
+                          <p className="text-sm font-medium text-rose-900">
+                            確定刪除此留言？刪除後會保留刪除狀態。
+                          </p>
+                          <div className="mt-2 flex gap-2">
+                            <button
+                              type="button"
+                              data-testid={
+                                'comment-delete-confirm-' + item.commentId
+                              }
+                              onClick={() => mutateItem(item, 'delete')}
+                              disabled={locked}
+                              className="rounded bg-rose-800 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+                            >
+                              確認刪除留言
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={
+                                'comment-delete-cancel-' + item.commentId
+                              }
+                              onClick={() => setEditing(null)}
+                              className="rounded border border-stone-300 px-3 py-1.5 text-sm"
+                            >
+                              保留留言
+                            </button>
+                          </div>
                         </div>
                       )}
-                    {confirmingDelete && item.isMine && (
-                      <div className="mt-3 rounded-md border border-rose-300 bg-rose-50 p-3">
-                        <p className="text-sm font-medium text-rose-900">
-                          確定刪除此留言？刪除後會保留刪除狀態。
-                        </p>
-                        <div className="mt-2 flex gap-2">
-                          <button
-                            type="button"
-                            data-testid={
-                              'comment-delete-confirm-' + item.commentId
-                            }
-                            onClick={() => mutateItem(item, 'delete')}
-                            disabled={locked}
-                            className="rounded bg-rose-800 px-3 py-1.5 text-sm text-white disabled:opacity-50"
-                          >
-                            確認刪除留言
-                          </button>
-                          <button
-                            type="button"
-                            data-testid={
-                              'comment-delete-cancel-' + item.commentId
-                            }
-                            onClick={() => setEditing(null)}
-                            className="rounded border border-stone-300 px-3 py-1.5 text-sm"
-                          >
-                            保留留言
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {current.nextCursor !== null && (
-            <div className="mt-3">
-              <button
-                type="button"
-                data-testid="comment-load-more"
-                onClick={() => void loadMore()}
-                disabled={locked || current.loadingMore}
-                className="rounded border border-stone-300 px-3 py-1.5 text-sm disabled:opacity-50"
-              >
-                {current.loadingMore ? '載入中…' : '載入更多留言'}
-              </button>
-              {current.moreError && (
-                <p role="status" className="mt-2 text-sm text-stone-600">
-                  無法載入下一頁；可重試相同游標。
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {extraHistory}
+            {current.nextCursor !== null &&
+              (current.moreError ? (
+                <p role="status">
+                  較早的留言尚未讀取。{' '}
+                  <button
+                    type="button"
+                    onClick={() => void loadMore()}
+                    disabled={locked}
+                  >
+                    重試
+                  </button>
                 </p>
-              )}
-            </div>
-          )}
+              ) : (
+                <ThreadPageEdge
+                  key={current.nextCursor}
+                  readNext={() => void loadMore()}
+                  disabled={locked || current.loadingMore}
+                />
+              ))}
+          </div>
           {operation?.phase === 'recovery-required' ? (
             recoveryForm()
           ) : (
             <>
-              {!editing && (
-                <form
-                  className="mt-4 border-t border-stone-200 pt-3"
-                  onSubmit={submitNew}
-                >
+              {editing && editTarget && (
+                <div className="kino-thread-composer">
+                  <ComposerInkDock />
                   <label
-                    htmlFor="comment-body"
-                    className="block text-sm font-medium"
+                    htmlFor={'comment-edit-body-' + editing.commentId}
+                    className="sr-only"
                   >
+                    編輯留言
+                  </label>
+                  <textarea
+                    id={'comment-edit-body-' + editing.commentId}
+                    data-testid={'comment-edit-body-' + editing.commentId}
+                    value={editing.body}
+                    onChange={(event) =>
+                      setEditing((value) =>
+                        value?.commentId === editing.commentId
+                          ? { ...value, body: event.target.value }
+                          : value,
+                      )
+                    }
+                    disabled={locked}
+                    maxLength={8000}
+                    rows={4}
+                    className="w-full resize-y rounded-md border border-stone-300 px-3 py-2 text-sm leading-6"
+                  />
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      type="button"
+                      data-testid={'comment-edit-submit-' + editing.commentId}
+                      onClick={() =>
+                        mutateItem(editTarget, 'edit', editing.body)
+                      }
+                      disabled={
+                        locked ||
+                        !guestCommentBodySchema.safeParse(editing.body).success
+                      }
+                      className="rounded bg-brand px-3 py-1.5 text-sm text-white disabled:opacity-50"
+                    >
+                      儲存編輯
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={'comment-edit-cancel-' + editing.commentId}
+                      onClick={() => setEditing(null)}
+                      disabled={locked}
+                      className="rounded border border-stone-300 px-3 py-1.5 text-sm disabled:opacity-50"
+                    >
+                      取消編輯
+                    </button>
+                  </div>
+                </div>
+              )}
+              {!editing && (
+                <form className="kino-thread-composer" onSubmit={submitNew}>
+                  <ComposerInkDock />
+                  <label htmlFor="comment-body" className="sr-only">
                     新增留言
                   </label>
                   <textarea
@@ -2191,7 +2258,7 @@ export function GuestCommentsPanel({
                     disabled={locked}
                     maxLength={8000}
                     rows={3}
-                    placeholder="以純文字留下版本留言"
+                    placeholder="想改哪裡？寫在這裡"
                     className="mt-1 w-full resize-y rounded-md border border-stone-300 bg-white px-3 py-2 text-sm leading-6 disabled:opacity-60"
                   />
                   <div className="mt-2 flex flex-wrap items-center gap-2">

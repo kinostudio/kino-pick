@@ -177,7 +177,9 @@ export type OwnerVersionComparisonPanelProps = {
   filename: string;
   expectedCurrentVersionId: string;
   canvasTarget?: HTMLElement | null;
+  toolbar?: HTMLElement | null;
   openRequest?: number;
+  previewRequest?: number;
   onUnauthorized?: (status: 401 | 403) => void;
   onHeadChanged?: () => void;
   onGateHidden?: () => void;
@@ -189,7 +191,9 @@ export function OwnerVersionComparisonPanel({
   filename,
   expectedCurrentVersionId,
   canvasTarget,
+  toolbar = null,
   openRequest = 0,
+  previewRequest = 0,
   onUnauthorized,
   onHeadChanged,
   onGateHidden,
@@ -211,6 +215,7 @@ export function OwnerVersionComparisonPanel({
     status: 'loading',
   });
   const [expanded, setExpanded] = useState(false);
+  const [rightId, setRightId] = useState<string | null>(null);
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(
     null,
   );
@@ -248,6 +253,7 @@ export function OwnerVersionComparisonPanel({
 
   const resetComparisonControls = useCallback(() => {
     setExpanded(false);
+    setRightId(null);
     setSelectedVersionId(null);
     setMode('slider');
     setSplitPosition(50);
@@ -383,14 +389,19 @@ export function OwnerVersionComparisonPanel({
   const activeRead =
     read.scopeKey === scopeKey && read.status === 'ready' ? read : null;
   const stateForScope = read.scopeKey === scopeKey ? read : null;
-  const currentVersion = activeRead?.page.currentVersion ?? null;
+  const head = activeRead?.page.currentVersion ?? null;
+  const available =
+    activeRead && head
+      ? uniqueVersions([head], activeRead.versions).filter(hasReadyPreview)
+      : [];
+  const currentVersion = available.find((v) => v.id === rightId) ?? head;
   const candidateVersions = activeRead
     ? candidatesFor(activeRead.versions, activeRead.page.current.versionId)
     : [];
   const selectedVersion =
     selectedVersionId === null
       ? undefined
-      : candidateVersions.find((version) => version.id === selectedVersionId);
+      : available.find((version) => version.id === selectedVersionId);
   const currentVersionIsReady =
     currentVersion !== null && hasReadyPreview(currentVersion);
   const canCompare = currentVersionIsReady && selectedVersion !== undefined;
@@ -402,7 +413,7 @@ export function OwnerVersionComparisonPanel({
     (versionId: string) => {
       if (!activeRead) return;
       const isPairMember =
-        versionId === activeRead.page.current.versionId ||
+        versionId === (rightId ?? activeRead.page.current.versionId) ||
         selectedVersionId === versionId;
       if (!isPairMember) return;
 
@@ -411,6 +422,7 @@ export function OwnerVersionComparisonPanel({
       moreInFlightRef.current = false;
       generationRef.current += 1;
       setExpanded(false);
+      setRightId(null);
       setSelectedVersionId(null);
       setRead({
         scopeKey,
@@ -419,7 +431,7 @@ export function OwnerVersionComparisonPanel({
       });
       window.requestAnimationFrame(() => retryButtonRef.current?.focus());
     },
-    [activeRead, scopeKey, selectedVersionId],
+    [activeRead, scopeKey, selectedVersionId, rightId],
   );
 
   const loadMore = useCallback(async () => {
@@ -558,9 +570,24 @@ export function OwnerVersionComparisonPanel({
     }
   }, [openRequest, activeRead, canCompare, currentVersionIsReady, loadMore]);
 
-  const onSelectVersion = (versionId: string) => {
-    setSelectedVersionId(versionId);
-    setMode('slider');
+  // Closing the versions drawer must return to the normal photo, not resurrect an old pair.
+  useEffect(() => {
+    if (!canvasTarget) setExpanded(false);
+  }, [canvasTarget]);
+  useEffect(() => {
+    if (previewRequest > 0) setExpanded(false);
+  }, [previewRequest]);
+
+  const onSelectVersion = (versionId: string, side: 'left' | 'right') => {
+    if (side === 'left') {
+      if (versionId === currentVersion?.id)
+        setRightId(selectedVersion?.id ?? null);
+      setSelectedVersionId(versionId);
+    } else {
+      if (versionId === selectedVersion?.id)
+        setSelectedVersionId(currentVersion?.id ?? null);
+      setRightId(versionId);
+    }
     setSplitPosition(50);
     setZoom(1);
     setPanX(0);
@@ -731,48 +758,32 @@ export function OwnerVersionComparisonPanel({
             entryRef={entryButtonRef}
           />
           {expanded && (
-            <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-              <div className="min-w-0">
-                <label
-                  htmlFor={versionSelectId}
-                  className="mb-1 block text-xs font-medium text-stone-700"
-                >
-                  對照版本
+            <div className="kino-compare-selects">
+              {(['left', 'right'] as const).map((side) => (
+                <label key={side}>
+                  <span>{side === 'left' ? '左邊' : '右邊'}</span>
+                  <select
+                    id={side === 'left' ? versionSelectId : undefined}
+                    data-testid={
+                      side === 'left'
+                        ? 'owner-version-comparison-select'
+                        : 'owner-version-comparison-right'
+                    }
+                    value={
+                      side === 'left' ? selectedVersion.id : currentVersion.id
+                    }
+                    onChange={(e) =>
+                      onSelectVersion(e.currentTarget.value, side)
+                    }
+                  >
+                    {available.map((version) => (
+                      <option key={version.id} value={version.id}>
+                        V{version.versionNo}　{formatDate(version.createdAt)}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-                <select
-                  id={versionSelectId}
-                  data-testid="owner-version-comparison-select"
-                  value={selectedVersion.id}
-                  onChange={(event) =>
-                    onSelectVersion(event.currentTarget.value)
-                  }
-                  className="min-h-11 w-full min-w-0 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                >
-                  {candidateVersions.map((version) => (
-                    <option key={version.id} value={version.id}>
-                      第 {version.versionNo} 版 ·{' '}
-                      {formatDate(version.createdAt)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="min-w-0 rounded-md bg-stone-50 p-2 text-xs">
-                <p className="font-medium">
-                  目前版本 · 第 {currentVersion.versionNo} 版
-                </p>
-                <p className="mt-1 text-stone-600">
-                  {formatDate(currentVersion.createdAt)}
-                  {currentVersion.width !== null &&
-                  currentVersion.height !== null
-                    ? ' · ' +
-                      currentVersion.width.toLocaleString('zh-TW') +
-                      ' × ' +
-                      currentVersion.height.toLocaleString('zh-TW') +
-                      ' px'
-                    : ''}
-                </p>
-              </div>
+              ))}
             </div>
           )}
           {expanded && canCompare && (
@@ -783,7 +794,7 @@ export function OwnerVersionComparisonPanel({
             >
               <p
                 data-testid="owner-version-comparison-pair"
-                className="text-sm font-medium text-stone-700"
+                className="sr-only"
               >
                 對照版本第 {selectedVersion.versionNo} 版 → 目前版本第{' '}
                 {currentVersion.versionNo} 版
@@ -825,7 +836,7 @@ export function OwnerVersionComparisonPanel({
                         activeRead.generation +
                         ':' +
                         activeRead.page.current.revision,
-                      badge: '對照',
+                      badge: 'V' + selectedVersion.versionNo,
                     }}
                     after={{
                       id: currentVersion.id,
@@ -845,13 +856,34 @@ export function OwnerVersionComparisonPanel({
                         activeRead.generation +
                         ':' +
                         activeRead.page.current.revision,
-                      badge: '目前',
+                      badge: 'V' + currentVersion.versionNo,
                     }}
                     splitPosition={splitPosition}
                     onSplitPositionChange={setSplitPosition}
                     zoom={zoom}
                     panX={panX}
                     panY={panY}
+                    ratio={
+                      currentVersion.width && currentVersion.height
+                        ? currentVersion.width / currentVersion.height
+                        : undefined
+                    }
+                    toolbar={toolbar}
+                    onZoom={(n) => {
+                      setZoom(n);
+                      if (n <= 1) {
+                        setPanX(0);
+                        setPanY(0);
+                      }
+                    }}
+                    onPan={(x, y) => {
+                      setPanX(x);
+                      setPanY(y);
+                    }}
+                    onOpacityChange={(v) => {
+                      setOpacity(v);
+                      setManualOverlayMode(null);
+                    }}
                     opacity={opacity}
                     manualOverlayMode={manualOverlayMode}
                     onManualOverlayModeChange={setManualOverlayMode}
@@ -863,108 +895,111 @@ export function OwnerVersionComparisonPanel({
                   canvasTarget,
                 )}
 
-              {expanded && (
-                <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
-                  <label className="min-w-0 space-y-1 text-xs">
-                    <span className="block">縮放 · {zoom.toFixed(2)}×</span>
-                    <input
-                      type="range"
-                      min={1}
-                      max={4}
-                      step={0.5}
-                      value={zoom}
-                      onChange={(event) => {
-                        const value = event.currentTarget.valueAsNumber;
-                        setZoom(value);
-                        if (value <= 1) {
-                          setPanX(0);
-                          setPanY(0);
+              <details className="kino-comparison-extra">
+                <summary>檢視工具</summary>
+                {expanded && (
+                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
+                    <label className="min-w-0 space-y-1 text-xs">
+                      <span className="block">縮放 · {zoom.toFixed(2)}×</span>
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={5}
+                        step={0.5}
+                        value={zoom}
+                        onChange={(event) => {
+                          const value = event.currentTarget.valueAsNumber;
+                          setZoom(value);
+                          if (value <= 1) {
+                            setPanX(0);
+                            setPanY(0);
+                          }
+                        }}
+                        aria-label="比較畫面縮放"
+                        className="min-h-11 w-full accent-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                      />
+                    </label>
+                    <label className="min-w-0 space-y-1 text-xs">
+                      <span className="block">水平位置 · {panX}%</span>
+                      <input
+                        type="range"
+                        min={-50}
+                        max={50}
+                        step={1}
+                        value={panX}
+                        disabled={zoom <= 1}
+                        onChange={(event) =>
+                          setPanX(event.currentTarget.valueAsNumber)
                         }
-                      }}
-                      aria-label="比較畫面縮放"
-                      className="min-h-11 w-full accent-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                    />
-                  </label>
-                  <label className="min-w-0 space-y-1 text-xs">
-                    <span className="block">水平位置 · {panX}%</span>
-                    <input
-                      type="range"
-                      min={-50}
-                      max={50}
-                      step={1}
-                      value={panX}
-                      disabled={zoom <= 1}
-                      onChange={(event) =>
-                        setPanX(event.currentTarget.valueAsNumber)
-                      }
-                      aria-label="比較畫面水平位置"
-                      className="min-h-11 w-full accent-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                    />
-                  </label>
-                  <label className="min-w-0 space-y-1 text-xs">
-                    <span className="block">垂直位置 · {panY}%</span>
-                    <input
-                      type="range"
-                      min={-50}
-                      max={50}
-                      step={1}
-                      value={panY}
-                      disabled={zoom <= 1}
-                      onChange={(event) =>
-                        setPanY(event.currentTarget.valueAsNumber)
-                      }
-                      aria-label="比較畫面垂直位置"
-                      className="min-h-11 w-full accent-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                    />
-                  </label>
-                </div>
-              )}
+                        aria-label="比較畫面水平位置"
+                        className="min-h-11 w-full accent-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                      />
+                    </label>
+                    <label className="min-w-0 space-y-1 text-xs">
+                      <span className="block">垂直位置 · {panY}%</span>
+                      <input
+                        type="range"
+                        min={-50}
+                        max={50}
+                        step={1}
+                        value={panY}
+                        disabled={zoom <= 1}
+                        onChange={(event) =>
+                          setPanY(event.currentTarget.valueAsNumber)
+                        }
+                        aria-label="比較畫面垂直位置"
+                        className="min-h-11 w-full accent-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                      />
+                    </label>
+                  </div>
+                )}
 
-              {mode === 'overlay' && (
-                <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-                  <label className="min-w-0 space-y-1 text-xs">
-                    <span className="block">
-                      目前版本透明度
-                      {manualOverlayMode
-                        ? ' · 手動顯示中'
-                        : ' · ' + opacity + '%'}
-                    </span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={1}
-                      value={opacity}
-                      disabled={manualOverlayMode !== null}
-                      onChange={(event) =>
-                        setOpacity(event.currentTarget.valueAsNumber)
+                {mode === 'overlay' && (
+                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                    <label className="min-w-0 space-y-1 text-xs">
+                      <span className="block">
+                        目前版本透明度
+                        {manualOverlayMode
+                          ? ' · 手動顯示中'
+                          : ' · ' + opacity + '%'}
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={opacity}
+                        disabled={manualOverlayMode !== null}
+                        onChange={(event) =>
+                          setOpacity(event.currentTarget.valueAsNumber)
+                        }
+                        aria-label="目前版本透明度"
+                        className="min-h-11 w-full accent-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      aria-pressed={manualOverlayMode !== null}
+                      onClick={() =>
+                        setManualOverlayMode((current) =>
+                          current === null
+                            ? 'after'
+                            : current === 'after'
+                              ? 'before'
+                              : null,
+                        )
                       }
-                      aria-label="目前版本透明度"
-                      className="min-h-11 w-full accent-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    aria-pressed={manualOverlayMode !== null}
-                    onClick={() =>
-                      setManualOverlayMode((current) =>
-                        current === null
-                          ? 'after'
-                          : current === 'after'
-                            ? 'before'
-                            : null,
-                      )
-                    }
-                    className="min-h-11 rounded-md border border-stone-400 px-3 py-2 text-sm font-medium hover:bg-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                  >
-                    {manualOverlayMode === null
-                      ? '手動顯示目前版本'
-                      : manualOverlayMode === 'after'
-                        ? '手動顯示對照版本'
-                        : '恢復透明疊合'}
-                  </button>
-                </div>
-              )}
+                      className="min-h-11 rounded-md border border-stone-400 px-3 py-2 text-sm font-medium hover:bg-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                    >
+                      {manualOverlayMode === null
+                        ? '手動顯示目前版本'
+                        : manualOverlayMode === 'after'
+                          ? '手動顯示對照版本'
+                          : '恢復透明疊合'}
+                    </button>
+                  </div>
+                )}
+              </details>
             </div>
           )}
 

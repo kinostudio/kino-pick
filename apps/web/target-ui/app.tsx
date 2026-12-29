@@ -1,3 +1,4 @@
+import { readGuestWithRecovery } from './guest-read-recovery';
 import {
   currentAlbumId,
   ownerAlbumPath,
@@ -116,7 +117,21 @@ function useResource<T>(path: string, schema: z.ZodType<T>): LoadState<T> {
   const loadedPath = useRef<string | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    void fetchRead(path, controller.signal)
+    const read = path.startsWith('/api/guest/links/')
+      ? readGuestWithRecovery(async () => {
+          const response = await fetch(path, {
+            credentials: 'same-origin',
+            signal: controller.signal,
+            headers: { Accept: 'application/json' },
+          });
+          if ([408, 429, 500, 502, 503, 504].includes(response.status)) {
+            await response.body?.cancel();
+            throw new ApiFailure(response.status, 'SERVICE_UNAVAILABLE');
+          }
+          return response;
+        }, controller.signal)
+      : fetchRead(path, controller.signal);
+    void read
       .then(async (response) => {
         const body: unknown = await response.json().catch(() => null);
         if (!response.ok) {
@@ -960,6 +975,7 @@ function AlbumCard({
           : null
       : null;
   const [submissionsOpened, setSubmissionsOpened] = useState(false);
+  const [reopenOnly, setReopenOnly] = useState(false);
   const [policyOpened, setPolicyOpened] = useState(false);
   useEffect(() => {
     const syncGalleryRoute = () => {
@@ -1120,6 +1136,7 @@ function AlbumCard({
               data-album-action="review"
               onClick={() => {
                 setPolicyOpened(true);
+                setReopenOnly(false);
                 setSubmissionsOpened((value) => !value);
               }}
               aria-label={'審查挑片 ' + album.name}
@@ -1137,7 +1154,11 @@ function AlbumCard({
         {compact && settings}
       </div>
       {focused && submissionsOpened && (
-        <AlbumSubmissions albumId={album.id} albumName={album.name} />
+        <AlbumSubmissions
+          albumId={album.id}
+          albumName={album.name}
+          reopenOnly={reopenOnly}
+        />
       )}
       {galleryOpened && (
         <AlbumGallery
@@ -1157,11 +1178,24 @@ function AlbumCard({
                   type="button"
                   onClick={() => {
                     setPolicyOpened(true);
+                    setReopenOnly(false);
                     setSubmissionsOpened(true);
                   }}
                 >
                   查看與匯出
                 </button>
+                {editable && ['draft', 'active'].includes(album.state) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPolicyOpened(true);
+                      setReopenOnly(true);
+                      setSubmissionsOpened(true);
+                    }}
+                  >
+                    重新開放挑片
+                  </button>
+                )}
               </div>
             )
           }
@@ -1175,8 +1209,9 @@ function AlbumCard({
               ? onUpload
               : undefined
           }
-          utilities={
+          albumSettings={
             <>
+              {settings}
               {focused && primaryAction === 'review' && (
                 <button
                   type="button"
@@ -1188,12 +1223,17 @@ function AlbumCard({
                   分享相簿
                 </button>
               )}
-              {focused && primaryAction !== 'review' && (
+            </>
+          }
+          utilities={
+            <>
+              {focused && (
                 <button
                   type="button"
                   className="owner-more-review"
                   onClick={() => {
                     setPolicyOpened(true);
+                    setReopenOnly(false);
                     setSubmissionsOpened(true);
                   }}
                 >
@@ -1202,7 +1242,6 @@ function AlbumCard({
                 </button>
               )}
               <OwnerClientActivity albumId={album.id} />
-              {settings}
             </>
           }
           {...(editable && ['draft', 'active'].includes(album.state)
@@ -1230,7 +1269,11 @@ function AlbumCard({
         </section>
       )}
       {!focused && submissionsOpened && (
-        <AlbumSubmissions albumId={album.id} albumName={album.name} />
+        <AlbumSubmissions
+          albumId={album.id}
+          albumName={album.name}
+          reopenOnly={reopenOnly}
+        />
       )}
     </li>
   );
