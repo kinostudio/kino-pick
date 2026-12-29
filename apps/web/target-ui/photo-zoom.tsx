@@ -11,12 +11,16 @@ import { createPortal } from 'react-dom';
 import { StudioIcon } from './studio-icons';
 import { preserveLightboxNavigationFocus } from './lightbox-navigation-focus';
 
-const scales = [1, 3];
+const minimumZoom = 50;
+const defaultZoom = 100;
+const zoomStep = 50;
+// Guard browser layout coordinate overflow only; normal zoom has no preset maximum.
+const safeLayoutExtent = 16_000_000;
 
 export function photoZoomLevelAfterWheel(level: number, deltaY: number) {
   return Math.max(
-    0,
-    Math.min(scales.length - 1, level + (deltaY < 0 ? 1 : -1)),
+    minimumZoom,
+    level + (deltaY < 0 ? zoomStep : deltaY > 0 ? -zoomStep : 0),
   );
 }
 
@@ -25,14 +29,16 @@ export function photoZoomAnchoredOffset(
   pointerOffset: number,
   previousExtent: number,
   nextExtent: number,
+  viewportExtent = 0,
 ) {
-  return previousExtent > 0
-    ? Math.max(
-        0,
-        ((scrollOffset + pointerOffset) * nextExtent) / previousExtent -
-          pointerOffset,
-      )
-    : 0;
+  if (previousExtent <= 0 || nextExtent <= viewportExtent) return 0;
+  const previousOrigin = Math.max(0, (viewportExtent - previousExtent) / 2);
+  return Math.max(
+    0,
+    ((scrollOffset + pointerOffset - previousOrigin) * nextExtent) /
+      previousExtent -
+      pointerOffset,
+  );
 }
 
 export function PhotoZoom({
@@ -67,14 +73,14 @@ export function PhotoZoom({
   }, []);
   useEffect(() => cancelHold, [cancelHold]);
 
-  const [level, setLevel] = useState(0);
+  const [level, setLevel] = useState(defaultZoom);
   const [previousPhotoKey, setPreviousPhotoKey] = useState(photoKey);
   if (previousPhotoKey !== photoKey) {
     setPreviousPhotoKey(photoKey);
     setDownloadOpen(false);
-    setLevel(0);
+    setLevel(defaultZoom);
   }
-  const levelRef = useRef(0);
+  const levelRef = useRef(defaultZoom);
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const dialog = scrollRef.current?.closest<HTMLElement>(
@@ -128,13 +134,23 @@ export function PhotoZoom({
     pan.current = null;
     didPan.current = false;
     anchorRef.current = null;
-    levelRef.current = 0;
+    levelRef.current = defaultZoom;
     scrollRef.current?.scrollTo(0, 0);
   }, [photoKey, cancelHold]);
   const changeZoom = useCallback(
     (next: number, clientX?: number, clientY?: number) => {
-      if (next === levelRef.current) return;
       const scroll = scrollRef.current;
+      const extent = Math.max(
+        1,
+        scroll?.clientWidth ?? 0,
+        scroll?.clientHeight ?? 0,
+      );
+      const layoutLimit = Math.max(
+        defaultZoom,
+        Math.floor((safeLayoutExtent * 100) / extent / zoomStep) * zoomStep,
+      );
+      next = Math.min(layoutLimit, Math.max(minimumZoom, next));
+      if (next === levelRef.current) return;
       const image = imageRef.current;
       if (scroll && image) {
         const bounds = scroll.getBoundingClientRect();
@@ -179,12 +195,14 @@ export function PhotoZoom({
       anchor.x,
       anchor.width,
       image.offsetWidth,
+      scroll.clientWidth,
     );
     scroll.scrollTop = photoZoomAnchoredOffset(
       anchor.top,
       anchor.y,
       anchor.height,
       image.offsetHeight,
+      scroll.clientHeight,
     );
   }, [level]);
   useEffect(() => {
@@ -207,14 +225,14 @@ export function PhotoZoom({
       <div
         ref={scrollRef}
         className="kino-photo-zoom-scroll"
-        data-zoomed={level > 0}
+        data-zoomed={level > defaultZoom}
       >
         <div
           ref={imageRef}
           className="kino-photo-zoom-image"
           style={{
-            width: `${scales[level]! * 100}%`,
-            height: `${scales[level]! * 100}%`,
+            width: `${level}%`,
+            height: `${level}%`,
           }}
           onPointerDown={(event) => {
             cancelHold();
@@ -224,7 +242,7 @@ export function PhotoZoom({
             const scroll = scrollRef.current;
             if (
               scroll &&
-              levelRef.current > 0 &&
+              levelRef.current > defaultZoom &&
               event.pointerType !== 'touch' &&
               event.isPrimary &&
               event.button === 0 &&
@@ -317,7 +335,9 @@ export function PhotoZoom({
             }
             if (event.target instanceof HTMLImageElement)
               changeZoom(
-                (levelRef.current + 1) % scales.length,
+                levelRef.current > defaultZoom
+                  ? defaultZoom
+                  : levelRef.current + zoomStep,
                 event.clientX,
                 event.clientY,
               );
@@ -338,8 +358,8 @@ export function PhotoZoom({
                 type="button"
                 aria-label="縮小照片"
                 title="縮小照片"
-                disabled={level === 0}
-                onClick={() => changeZoom(Math.max(0, levelRef.current - 1))}
+                disabled={level === minimumZoom}
+                onClick={() => changeZoom(levelRef.current - zoomStep)}
               >
                 −
               </button>
@@ -347,18 +367,15 @@ export function PhotoZoom({
                 type="button"
                 aria-label="重設照片縮放"
                 title="重設照片縮放"
-                onClick={() => changeZoom(0)}
+                onClick={() => changeZoom(defaultZoom)}
               >
-                {scales[level]! * 100}%
+                {level}%
               </button>
               <button
                 type="button"
                 aria-label="放大照片"
                 title="放大照片"
-                disabled={level === scales.length - 1}
-                onClick={() =>
-                  changeZoom(Math.min(scales.length - 1, levelRef.current + 1))
-                }
+                onClick={() => changeZoom(levelRef.current + zoomStep)}
               >
                 ＋
               </button>
@@ -455,8 +472,8 @@ export function PhotoZoom({
               type="button"
               aria-label="縮小照片"
               title="縮小照片"
-              disabled={level === 0}
-              onClick={() => changeZoom(Math.max(0, levelRef.current - 1))}
+              disabled={level === minimumZoom}
+              onClick={() => changeZoom(levelRef.current - zoomStep)}
             >
               −
             </button>
@@ -464,18 +481,15 @@ export function PhotoZoom({
               type="button"
               aria-label="重設照片縮放"
               title="重設照片縮放"
-              onClick={() => changeZoom(0)}
+              onClick={() => changeZoom(defaultZoom)}
             >
-              {scales[level]! * 100}%
+              {level}%
             </button>
             <button
               type="button"
               aria-label="放大照片"
               title="放大照片"
-              disabled={level === scales.length - 1}
-              onClick={() =>
-                changeZoom(Math.min(scales.length - 1, levelRef.current + 1))
-              }
+              onClick={() => changeZoom(levelRef.current + zoomStep)}
             >
               ＋
             </button>

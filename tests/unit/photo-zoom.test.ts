@@ -5,11 +5,13 @@ import {
 } from '../../apps/web/target-ui/photo-zoom';
 
 describe('photo zoom wheel levels', () => {
-  it('steps between 100% and 300% without passing the ends', () => {
-    expect(photoZoomLevelAfterWheel(0, -1)).toBe(1);
-    expect(photoZoomLevelAfterWheel(1, -1)).toBe(1);
-    expect(photoZoomLevelAfterWheel(1, 1)).toBe(0);
-    expect(photoZoomLevelAfterWheel(0, 1)).toBe(0);
+  it('steps in 50% increments from 50% without a preset maximum', () => {
+    expect(photoZoomLevelAfterWheel(100, -1)).toBe(150);
+    expect(photoZoomLevelAfterWheel(300, -1)).toBe(350);
+    expect(photoZoomLevelAfterWheel(1000, -1)).toBe(1050);
+    expect(photoZoomLevelAfterWheel(100, 1)).toBe(50);
+    expect(photoZoomLevelAfterWheel(50, 1)).toBe(50);
+    expect(photoZoomLevelAfterWheel(200, 0)).toBe(200);
   });
 
   it('keeps the cursor point fixed when zooming and after panning', () => {
@@ -19,5 +21,8 @@ describe('photo zoom wheel levels', () => {
     expect(photoZoomAnchoredOffset(enlarged, 340, 1600, 1200)).toBeCloseTo(180);
     expect(photoZoomAnchoredOffset(0, 200, 1200, 800)).toBe(0);
     expect(photoZoomAnchoredOffset(0, 200, 0, 800)).toBe(0);
+    // 50% is centered; magnifying from below the fitted size uses its centered origin.
+    expect(photoZoomAnchoredOffset(0, 600, 600, 1800, 1200)).toBe(300);
+    expect(photoZoomAnchoredOffset(300, 600, 1800, 600, 1200)).toBe(0);
   });
 });
