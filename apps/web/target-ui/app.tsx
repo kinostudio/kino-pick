@@ -1,4 +1,7 @@
-import { readGuestWithRecovery } from './guest-read-recovery';
+import {
+  guestLinkFailureNotice,
+  readGuestLinkLookup,
+} from './guest-short-entry';
 import {
   currentAlbumId,
   ownerAlbumPath,
@@ -118,18 +121,15 @@ function useResource<T>(path: string, schema: z.ZodType<T>): LoadState<T> {
   useEffect(() => {
     const controller = new AbortController();
     const read = path.startsWith('/api/guest/links/')
-      ? readGuestWithRecovery(async () => {
-          const response = await fetch(path, {
-            credentials: 'same-origin',
-            signal: controller.signal,
-            headers: { Accept: 'application/json' },
-          });
-          if ([408, 429, 500, 502, 503, 504].includes(response.status)) {
-            await response.body?.cancel();
-            throw new ApiFailure(response.status, 'SERVICE_UNAVAILABLE');
-          }
-          return response;
-        }, controller.signal)
+      ? readGuestLinkLookup(
+          (signal) =>
+            fetch(path, {
+              credentials: 'same-origin',
+              signal,
+              headers: { Accept: 'application/json' },
+            }),
+          controller.signal,
+        )
       : fetchRead(path, controller.signal);
     void read
       .then(async (response) => {
@@ -143,6 +143,7 @@ function useResource<T>(path: string, schema: z.ZodType<T>): LoadState<T> {
             parsed.success ? parsed.data.error.code : 'SERVICE_UNAVAILABLE',
           );
         }
+        if (controller.signal.aborted) return;
         setState({ status: 'ready', value: schema.parse(body) });
         loadedPath.current = path;
       })
@@ -1369,11 +1370,13 @@ function ContentRouter({
 function OwnerWorkspaceShell({
   children,
   signingOut,
+  signOutError,
   onSignOut,
   resolvedProjectId,
 }: {
   children: React.ReactNode;
   signingOut: boolean;
+  signOutError: string | null;
   onSignOut: () => void;
   resolvedProjectId?: string;
 }) {
@@ -1418,6 +1421,7 @@ function OwnerWorkspaceShell({
       workspaceName={current?.name}
       accountLabel="管理員"
       signingOut={signingOut}
+      signOutError={signOutError}
       onSignOut={onSignOut}
     >
       {children}
@@ -1428,10 +1432,12 @@ function OwnerWorkspaceShell({
 function OwnerShortRoute({
   actorId,
   signingOut,
+  signOutError,
   onSignOut,
 }: {
   actorId: string;
   signingOut: boolean;
+  signOutError: string | null;
   onSignOut: () => void;
 }) {
   const [initialPath] = useState(() => window.location.pathname);
@@ -1468,6 +1474,7 @@ function OwnerShortRoute({
     <OwnerWorkspaceShell
       resolvedProjectId={link.projectId}
       signingOut={signingOut}
+      signOutError={signOutError}
       onSignOut={onSignOut}
     >
       <ProjectPage
@@ -1484,18 +1491,26 @@ function OwnerApp() {
   const router = useRouter();
   const me = useResource('/api/v1/me', meResponse);
   const [signingOut, setSigningOut] = useState(false);
+  const signingOutLock = useRef(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   async function signOut() {
-    if (signingOut) return;
+    if (signingOutLock.current) return;
+    signingOutLock.current = true;
     setSigningOut(true);
+    setSignOutError(null);
     try {
-      await fetch('/api/auth/sign-out', {
+      const response = await fetch('/api/auth/sign-out', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: '{}',
       });
-    } finally {
+      if (!response.ok) throw new Error('SIGN_OUT_FAILED');
       router.replace('/');
+    } catch {
+      signingOutLock.current = false;
+      setSigningOut(false);
+      setSignOutError('無法確認登出完成，請再試一次。');
     }
   }
   if (me.status === 'loading') return <PageLoading />;
@@ -1516,12 +1531,14 @@ function OwnerApp() {
       <OwnerShortRoute
         actorId={me.value.actor.id}
         signingOut={signingOut}
+        signOutError={signOutError}
         onSignOut={() => void signOut()}
       />
     );
   return (
     <OwnerWorkspaceShell
       signingOut={signingOut}
+      signOutError={signOutError}
       onSignOut={() => void signOut()}
     >
       <ContentRouter actorId={me.value.actor.id} />
@@ -1537,33 +1554,42 @@ function GuestShortEntry({
   credential: GuestEntryCredential;
 }) {
   const [resolved, setResolved] = useState<ResolvedLink | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<number | null>(null);
   useEffect(() => {
     if (!credential.token || credential.invalid) return;
     const controller = new AbortController();
-    void fetch('/api/guest/short-entry', {
-      method: 'POST',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      referrerPolicy: 'no-referrer',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, token: credential.token }),
-      signal: controller.signal,
-    })
+    // This POST resolves the link only. Session creation is a separate exchange.
+    void readGuestLinkLookup(
+      (signal) =>
+        fetch('/api/guest/short-entry', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          referrerPolicy: 'no-referrer',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code, token: credential.token }),
+          signal,
+        }),
+      controller.signal,
+    )
       .then(async (response) => {
-        if (!response.ok) throw new Error('GUEST_ACCESS_REQUIRED');
+        if (!response.ok)
+          throw new ApiFailure(response.status, 'GUEST_ACCESS_REQUIRED');
         return resolvedLinkSchema.parse(await response.json());
       })
       .then((link) => {
         if (!controller.signal.aborted) setResolved(link);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted)
+          setFailure(error instanceof ApiFailure ? error.statusCode : 503);
       });
     return () => controller.abort();
   }, [code, credential.token, credential.invalid]);
-  if (failed || !credential.token || credential.invalid)
-    return <HomePage notFound />;
+  if (!credential.token || credential.invalid)
+    return <HomePage notice={guestLinkFailureNotice(401)} />;
+  if (failure !== null)
+    return <HomePage notice={guestLinkFailureNotice(failure)} />;
   if (!resolved) return <PageLoading />;
   return (
     <GuestEntryPage
@@ -1598,8 +1624,9 @@ function GuestShortAlbum() {
       active = false;
     };
   }, [initialPath, resource]);
-  if (!match || (match[1] && match[3]) || resource.status === 'error')
-    return <HomePage notFound />;
+  if (!match || (match[1] && match[3])) return <HomePage notFound />;
+  if (resource.status === 'error')
+    return <HomePage notice={guestLinkFailureNotice(resource.statusCode)} />;
   if (!link) return <PageLoading />;
   if (match[3]?.startsWith('/shared/'))
     return (

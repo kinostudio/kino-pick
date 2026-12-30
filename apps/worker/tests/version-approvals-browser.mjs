@@ -782,6 +782,12 @@ try {
       )
         nonrecipientAccessReads.push(url.pathname);
     });
+    const nonrecipientDeliveryRead = nonrecipientPage.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname ===
+          '/api/guest/albums/' + fixture.albumId + '/deliveries' &&
+        response.request().method() === 'GET',
+    );
     const nonrecipientDocument = await nonrecipientPage.goto(
       base + '/guest/albums/' + encodeURIComponent(fixture.albumId),
       { waitUntil: 'networkidle' },
@@ -814,16 +820,21 @@ try {
       nonrecipientDialog.getByTestId('version-approvals-guest'),
     ).toHaveCount(0);
     await nonrecipientDialog.getByRole('button', { name: '關閉預覽' }).click();
+    // A view-only nonrecipient can discover scoped viewable deliveries without
+    // advertising an unusable download action. Prove the native response is empty
+    // before checking that the optional download surface stays hidden.
+    const nonrecipientDeliveryResponse = await nonrecipientDeliveryRead;
+    assert.equal(nonrecipientDeliveryResponse.status(), 200);
+    assert.deepEqual(
+      (await nonrecipientDeliveryResponse.json()).deliveries,
+      [],
+    );
+    await expect(
+      nonrecipientPage.getByRole('button', { name: '下載', exact: true }),
+    ).toHaveCount(0);
     await expect(
       nonrecipientPage.getByTestId('approved-delivery-guest'),
-    ).toHaveCount(0);
-    await openGuestDownloads(nonrecipientPage);
-    const nonrecipientDeliveryPanel = nonrecipientPage.getByTestId(
-      'approved-delivery-guest',
-    );
-    await expect(nonrecipientDeliveryPanel).toContainText(
-      '目前沒有提供給此邀請的成品交付。',
-    );
+    ).toBeHidden();
     await expect(nonrecipientPage.getByTestId('delivery-zip')).toHaveCount(0);
     const nonrecipientAccessBaseline = nonrecipientAccessReads.length;
     await expectRecentNotification(nonrecipientPage, '目前沒有近期通知。');
@@ -1097,6 +1108,7 @@ try {
     offGuestContext = guestSession.context;
     const guestPage = guestSession.page;
     const offGuestAccessReads = [];
+    const offGuestTransferReads = [];
     guestPage.on('pageerror', (error) => pageErrors.push(error.message));
     guestPage.on('request', (request) => {
       const url = new URL(request.url());
@@ -1105,6 +1117,11 @@ try {
         url.pathname === '/api/guest/albums/' + offFixture.albumId + '/access'
       )
         offGuestAccessReads.push(url.pathname);
+      if (
+        url.pathname.startsWith('/api/guest/albums/' + offFixture.albumId) &&
+        /\/(?:downloads|deliveries)(?:\/|$)/.test(url.pathname)
+      )
+        offGuestTransferReads.push(url.pathname);
     });
     const deliveryCapability = guestPage.waitForResponse((response) => {
       return (
@@ -1124,10 +1141,12 @@ try {
     await expect(guestPage.getByTestId('approved-delivery-guest')).toHaveCount(
       0,
     );
-    await openGuestDownloads(guestPage);
     assert.deepEqual(await (await deliveryCapability).json(), {
       enabled: false,
     });
+    await expect(
+      guestPage.getByRole('button', { name: '下載', exact: true }),
+    ).toHaveCount(0);
     await openGuestLightbox(guestPage, offFixture, false);
     const guestCapabilityResponse = await guestCapability;
     assert.deepEqual(await guestCapabilityResponse.json(), { enabled: false });
@@ -1140,8 +1159,13 @@ try {
     await expect(guestPage.getByTestId('delivery-zip')).toHaveCount(0);
     assert.equal(
       offGuestAccessReads.length,
-      4,
-      'delivery and ZIP OFF preserves the existing four Guest Gallery access reads',
+      3,
+      'delivery and ZIP OFF no longer opens a redundant download catalogue or adds its access read',
+    );
+    assert.deepEqual(
+      offGuestTransferReads,
+      ['/api/guest/albums/' + offFixture.albumId + '/downloads'],
+      'only the existing lightweight ZIP metadata check is made; no delivery or repeated catalogue read',
     );
     assert.deepEqual(pageErrors, []);
     assert.deepEqual(bridgeErrors, []);

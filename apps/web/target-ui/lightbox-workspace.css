@@ -479,7 +479,9 @@
     )
     :is(
       .kino-photo-detail-close,
-      .gallery-photo-pin-button-detail,
+      /* Only the legacy tools rail collapses labels on focus changes. The
+         centered rating bar must not shift between pointerdown and click. */
+      .kino-photo-detail-tools .gallery-photo-pin-button-detail,
       [data-testid='guest-compare-open'],
       .guest-photo-selection
     )

@@ -198,7 +198,7 @@ function countLocator(panel, label) {
   return panel.locator('dl > div').filter({ hasText: label }).locator('dd');
 }
 
-async function openGallery(page, albumId, albumName) {
+async function openGallery(page, albumId, albumName, openAdvanced = true) {
   const card = page.getByTestId('album-card-' + albumId);
   await expect(card).toBeVisible();
   const openAlbum = card.getByRole('button', {
@@ -208,9 +208,14 @@ async function openGallery(page, albumId, albumName) {
   await openAlbum.click();
   assert.equal(await currentContentId(page, 'album'), albumId);
   await card.getByLabel('更多相簿功能', { exact: true }).click();
-  const advancedAlbumControls = card.getByText('進階相簿整理', { exact: true });
-  await expect(advancedAlbumControls).toBeVisible();
-  await advancedAlbumControls.click();
+  if (openAdvanced) {
+    const advancedAlbumControls = card.getByText('進階相簿整理', {
+      exact: true,
+    });
+    await expect(advancedAlbumControls).toBeVisible();
+    await advancedAlbumControls.click();
+  }
+  return card;
 }
 
 async function noMobileOverflow(page) {
@@ -254,7 +259,12 @@ export async function runMatchingFilenameIndexBrowserChecks({
       disabledProxy.origin + '/dashboard/projects/' + scope.project.id,
       { waitUntil: 'networkidle' },
     );
-    await openGallery(disabledPage, scope.album.id, scope.album.name);
+    const disabledCard = await openGallery(
+      disabledPage,
+      scope.album.id,
+      scope.album.name,
+      false,
+    );
     await expect(
       disabledPage.getByTestId('matching-filename-index-panel'),
     ).toHaveCount(0);
@@ -265,6 +275,10 @@ export async function runMatchingFilenameIndexBrowserChecks({
     assert.deepEqual(disabledProxy.observations.capabilities[0].body, {
       enabled: false,
     });
+    // Disabled tools must not leave a visible empty nested disclosure.
+    await expect(
+      disabledCard.getByText('進階相簿整理', { exact: true }),
+    ).toBeHidden();
     assert.equal(disabledProxy.observations.statuses.length, 0);
     assert.equal(disabledProxy.observations.advances.length, 0);
     await disabledContext.close();
