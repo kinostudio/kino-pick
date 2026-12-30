@@ -729,6 +729,7 @@ export async function processingChecks({
         const external = [];
         const galleryPhotosPath = `/api/v1/albums/${galleryContext.album.id}/photos`;
         const galleryPageReads = [];
+        const galleryWrites = [];
         let nextCursorHold = null;
         function armNextCursorPageHold() {
           let captureResolve;
@@ -779,6 +780,12 @@ export async function processingChecks({
           };
           if (!['GET', 'HEAD'].includes(init.method))
             init.body = incoming.postDataBuffer() ?? undefined;
+          if (
+            !['GET', 'HEAD'].includes(init.method) &&
+            incomingUrl.pathname.startsWith('/api/')
+          ) {
+            galleryWrites.push(incomingUrl.pathname);
+          }
           const response = await worker.fetch(
             new Request(incoming.url(), init),
           );
@@ -990,14 +997,36 @@ export async function processingChecks({
 
           const nextArrow = delayedDialog.locator('button[aria-label=下一張]');
           await expect(nextArrow).toBeDisabled();
-          await expect(nextArrow).toBeHidden();
+          await expect(nextArrow).toBeVisible();
+          await expect(nextArrow).toHaveAttribute('aria-disabled', 'true');
+          const heldReadCount = galleryPageReads.length;
+          const heldWriteCount = galleryWrites.length;
+          await nextArrow.evaluate((button) => button.click());
+          await page.keyboard.press('ArrowRight');
+          await expect(
+            delayedDialog.getByRole('heading', {
+              name: 'ready-first.png',
+              exact: true,
+            }),
+          ).toBeVisible();
+          assert.equal(
+            await currentContentId(page, 'photo'),
+            readyFirst.photoId,
+          );
+          assert.equal(galleryPageReads.length, heldReadCount);
+          assert.equal(galleryWrites.length, heldWriteCount);
           // Exercise a key at the cursor-page DOM commit, before passive effects can refresh closures.
           await delayedDialog.evaluate((element) => {
             const observer = new MutationObserver(() => {
               const next = [...element.querySelectorAll('button')].find(
                 (button) => button.getAttribute('aria-label') === '下一張',
               );
-              if (!next || next.disabled) return;
+              if (
+                !next ||
+                next.disabled ||
+                next.getAttribute('aria-disabled') === 'true'
+              )
+                return;
               observer.disconnect();
               element.setAttribute('data-cursor-commit-key', 'sent');
               window.dispatchEvent(
@@ -1011,7 +1040,7 @@ export async function processingChecks({
               childList: true,
               subtree: true,
               attributes: true,
-              attributeFilter: ['disabled'],
+              attributeFilter: ['disabled', 'aria-disabled'],
             });
           });
           cursorPageHold.release();
@@ -1029,6 +1058,17 @@ export async function processingChecks({
             await currentContentId(page, 'photo'),
             readySecond.photoId,
           );
+          await expect(nextArrow).toBeDisabled();
+          await expect(nextArrow).toBeHidden();
+          assert.equal(galleryPageReads.length, heldReadCount);
+          assert.equal(galleryWrites.length, heldWriteCount);
+          await page.keyboard.press('ArrowRight');
+          assert.equal(
+            await currentContentId(page, 'photo'),
+            readySecond.photoId,
+          );
+          assert.equal(galleryPageReads.length, heldReadCount);
+          assert.equal(galleryWrites.length, heldWriteCount);
           await page.keyboard.press('ArrowLeft');
           await expect(
             delayedDialog.getByRole('heading', {
