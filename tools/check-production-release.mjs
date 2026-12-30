@@ -135,7 +135,8 @@ export function validateReleaseProfile(vars) {
   need(
     vars.STAGING_GUEST_VALIDATION === 'false' &&
       vars.STAGING_COLLABORATION_VALIDATION === 'false' &&
-      vars.MULTI_ACCOUNT_STORAGE_ENABLED === 'false',
+      vars.MULTI_ACCOUNT_STORAGE_ENABLED === 'false' &&
+      vars.PROCESSING_RECOVERY_ENABLED === 'false',
     'RELEASE_EXPERIMENT_FLAGS',
   );
   need(
@@ -227,7 +228,8 @@ export function verifyProductionRelease({
       text('APP_URL') === ORIGIN &&
       text('STORAGE_AUTODELETE_ENABLED') === 'false' &&
       text('STORAGE_RETENTION_DRY_RUN') === 'true' &&
-      text('REGISTRATION_MODE') === 'closed',
+      text('REGISTRATION_MODE') === 'closed' &&
+      text('PROCESSING_RECOVERY_ENABLED') === 'false',
     'RELEASE_LIVE_SAFETY',
   );
   need(

@@ -141,6 +141,7 @@
         "STAGING_GUEST_VALIDATION": "false",
         "STAGING_COLLABORATION_VALIDATION": "false",
         "CLOUDFLARE_IMAGE_PROCESSING_ENABLED": "true",
+        "PROCESSING_RECOVERY_ENABLED": "false",
         "ORACLE_STORAGE_ENABLED": "true",
         "ORACLE_STORAGE_ENDPOINT": "https://drive.kinostudio.tw",
         "ORACLE_STORAGE_REGION": "us-east-1",

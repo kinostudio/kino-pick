@@ -584,6 +584,7 @@ const actionSchemas: Record<string, ActionSchema> = {
   'processing.running': same(processingFields),
   'processing.retryable': same(processingFields),
   'processing.needs_review': same(processingFields),
+  'processing.recovery_requested': same(processingFields),
   'processing.succeeded': same(processingFields),
   'processing.abandoned': same(processingFields),
 

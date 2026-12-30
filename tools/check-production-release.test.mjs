@@ -49,6 +49,7 @@ test('production release requires frozen source, exact parent, private storage a
     STAGING_GUEST_VALIDATION: 'false',
     STAGING_COLLABORATION_VALIDATION: 'false',
     MULTI_ACCOUNT_STORAGE_ENABLED: 'false',
+    PROCESSING_RECOVERY_ENABLED: 'false',
   };
   const secretNames = [
     'BETTER_AUTH_SECRET',

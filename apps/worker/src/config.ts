@@ -56,6 +56,8 @@ export type WorkerEnv = Omit<
   GITHUB_CLIENT_SECRET?: string;
   DIRECT_UPLOAD_ENABLED?: string;
   CLOUDFLARE_IMAGE_PROCESSING_ENABLED?: string;
+  PROCESSING_RECOVERY_ENABLED?: string;
+  PROCESSING_RECOVERY_PILOT_JOB_ID?: string;
   IMAGES?: ImagesBinding;
   IMAGE_PROCESSING_QUEUE?: Queue<
     | { workspaceId: string; jobId: string }
@@ -162,6 +164,8 @@ function buildConfiguration(env: WorkerEnv) {
       CLOUDFLARE_IMAGE_PROCESSING_ENABLED: z
         .enum(['true', 'false'])
         .default('false'),
+      PROCESSING_RECOVERY_ENABLED: z.enum(['true', 'false']).default('false'),
+      PROCESSING_RECOVERY_PILOT_JOB_ID: z.uuid().optional(),
       GUEST_INVITE_ISSUANCE_ENABLED: z.enum(['true', 'false']).default('false'),
       STAGING_GUEST_VALIDATION: z.enum(['true', 'false']).default('false'),
       STAGING_COLLABORATION_VALIDATION: z
@@ -259,6 +263,12 @@ function buildConfiguration(env: WorkerEnv) {
     !strictProduction
   )
     throw new Error('CLOUDFLARE_PROCESSING_HOSTED_ACCEPTANCE_REQUIRED');
+  if (
+    config.APP_ENV === 'production' &&
+    config.PROCESSING_RECOVERY_ENABLED === 'true' &&
+    !config.PROCESSING_RECOVERY_PILOT_JOB_ID
+  )
+    throw new Error('PROCESSING_RECOVERY_PILOT_REQUIRED');
   const url = new URL(config.APP_URL);
   if (
     url.username ||

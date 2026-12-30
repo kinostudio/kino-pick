@@ -83,7 +83,7 @@ export async function consumeImageProcessingQueue(
         env.DB.prepare(
           `SELECT j.status,j.lease_until_ms
          FROM image_processing_jobs j JOIN photo_assets a ON a.id=j.id
-         WHERE j.id=? AND a.workspace_id=? AND j.recipe IN('browser-first-jpeg-82-v1','cloudflare-images-jpeg-82-v1')`,
+         WHERE j.id=? AND a.workspace_id=? AND j.transition_id NOT LIKE 'processing-recovery-start:%' AND j.recipe IN('browser-first-jpeg-82-v1','cloudflare-images-jpeg-82-v1')`,
         )
           .bind(jobId, workspaceId)
           .first<{ status: string; lease_until_ms: number | null }>();

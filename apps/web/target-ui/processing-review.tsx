@@ -35,6 +35,7 @@ export function ProcessingReview({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [confirmed, setConfirmed] = useState(false);
+  const [recoveryConfirmed, setRecoveryConfirmed] = useState(false);
   const operation = useRef<{ requestId: string; epoch: number } | null>(null);
   const retryPending = useRef(false);
   async function retry() {
@@ -62,8 +63,57 @@ export function ProcessingReview({
       setPending(false);
     }
   }
+  async function recover() {
+    if (
+      !preview ||
+      !preview.recoveryAvailable ||
+      !recoveryConfirmed ||
+      pending ||
+      retryPending.current
+    )
+      return;
+    retryPending.current = true;
+    setPending(true);
+    setError('');
+    try {
+      const response = await fetch(
+        `/api/v1/photos/${encodeURIComponent(photoId)}/versions/${encodeURIComponent(versionId)}/processing-review/recover`,
+        {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            expectedLeaseEpoch: preview.leaseEpoch,
+            confirmRecovery: true,
+          }),
+        },
+      );
+      if (!response.ok) throw new Error();
+      const result = z
+        .object({
+          jobId: z.uuid(),
+          leaseEpoch: z.number().int(),
+          status: z.enum(['succeeded', 'needs_review', 'running', 'abandoned']),
+          originalRetained: z.literal(true),
+        })
+        .strict()
+        .parse(await response.json());
+      if (
+        result.jobId !== preview.jobId ||
+        result.leaseEpoch !== preview.leaseEpoch + 1
+      )
+        throw new Error();
+      onResolved();
+    } catch {
+      setError('未能確認復原結果；原圖及既有輸出保留。請勿重複開啟復原。');
+    } finally {
+      retryPending.current = false;
+      setPending(false);
+    }
+  }
   async function abandon() {
-    if (!preview || !confirmed || pending) return;
+    if (!preview || !confirmed || pending || retryPending.current) return;
+    retryPending.current = true;
     const attempt = operation.current ?? {
       requestId: crypto.randomUUID(),
       epoch: preview.leaseEpoch,
@@ -100,10 +150,15 @@ export function ProcessingReview({
     } catch {
       setError('尚無法確認處理結果，請用相同操作重試。');
     } finally {
+      retryPending.current = false;
       setPending(false);
     }
   }
   async function inspect() {
+    if (retryPending.current) return;
+    retryPending.current = true;
+    setRecoveryConfirmed(false);
+    setConfirmed(false);
     setPending(true);
     setError('');
     if (!operation.current) setPreview(null);
@@ -125,6 +180,7 @@ export function ProcessingReview({
           : '審查資訊無法驗證，請稍後重試。',
       );
     } finally {
+      retryPending.current = false;
       setPending(false);
     }
   }
@@ -182,6 +238,27 @@ export function ProcessingReview({
               : '檔案狀態確認前，系統會保留預留空間。'}
           </p>
 
+          {preview.recoveryAvailable && (
+            <div className="mt-2 rounded border border-stone-300 p-2">
+              <label className="flex min-h-11 items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={recoveryConfirmed}
+                  disabled={pending}
+                  onChange={(e) => setRecoveryConfirmed(e.target.checked)}
+                />
+                確認復原一次，保留原圖及已存在的有效輸出。
+              </label>
+              <button
+                type="button"
+                disabled={pending || !recoveryConfirmed}
+                onClick={() => void recover()}
+                className="min-h-11 rounded border border-stone-300 px-2 disabled:opacity-50"
+              >
+                一次性復原預覽
+              </button>
+            </div>
+          )}
           {preview.potentialReleaseBytes > 0 && (
             <div className="space-y-2 border-t border-stone-200 pt-2">
               <label className="flex items-start gap-2">

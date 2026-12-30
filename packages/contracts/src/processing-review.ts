@@ -12,6 +12,7 @@ export const processingReviewPreviewSchema = z
     potentialReleaseBytes: z.union([z.literal(0), z.literal(16777216)]),
     originalRetained: z.literal(true),
     dryRun: z.literal(true),
+    recoveryAvailable: z.boolean().optional(),
     outputs: z
       .array(
         z

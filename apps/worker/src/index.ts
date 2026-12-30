@@ -1,3 +1,7 @@
+import {
+  D1ProcessingRecoveryRepository,
+  settleExpiredProcessingRecovery,
+} from './processing-recovery';
 import { productionRuntimeAllowed } from './production-runtime';
 import { readOwnerAlbumReviewSummary } from './owner-album-review-summary';
 import { verifyProductionGatewayRequest } from './production-gateway';
@@ -1919,6 +1923,39 @@ app.post(
   },
 );
 app.post(
+  '/api/v1/photos/:photoId/versions/:versionId/processing-review/recover',
+  async (c) => {
+    try {
+      checkOrigin(c);
+      if (new URL(c.req.url).search)
+        throw new WorkspaceFailure('INVALID_INPUT', 400);
+      if (
+        configuration(c.env).PROCESSING_RECOVERY_ENABLED !== 'true' ||
+        configuration(c.env).CLOUDFLARE_IMAGE_PROCESSING_ENABLED !== 'true' ||
+        !c.env.IMAGES
+      )
+        throw new WorkspaceFailure('PROCESSING_RECOVERY_UNAVAILABLE', 503);
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(
+        await new D1ProcessingRecoveryRepository(
+          c.env.DB,
+          c.env.PRIMARY_STORAGE,
+          c.env.IMAGES,
+          c.get('ownerId'),
+          c.get('sessionId'),
+          configuration(c.env).PROCESSING_RECOVERY_PILOT_JOB_ID,
+        ).recover(
+          c.req.param('photoId'),
+          c.req.param('versionId'),
+          await readContentBody(c),
+        ),
+      );
+    } catch (error) {
+      return contentError(c, error);
+    }
+  },
+);
+app.post(
   '/api/v1/photos/:photoId/versions/:versionId/processing-retry',
   async (c) => {
     try {
@@ -1962,12 +1999,34 @@ app.get(
         c.get('ownerId'),
         c.get('sessionId'),
       );
-      return c.json(
-        await repository.preview(
-          c.req.param('photoId'),
-          c.req.param('versionId'),
-        ),
+      const preview = await repository.preview(
+        c.req.param('photoId'),
+        c.req.param('versionId'),
       );
+      c.header('Cache-Control', 'private, no-store');
+      if (
+        configuration(c.env).PROCESSING_RECOVERY_ENABLED === 'true' &&
+        configuration(c.env).CLOUDFLARE_IMAGE_PROCESSING_ENABLED === 'true' &&
+        c.env.IMAGES
+      ) {
+        const recoveryAvailable = await new D1ProcessingRecoveryRepository(
+          c.env.DB,
+          c.env.PRIMARY_STORAGE,
+          c.env.IMAGES,
+          c.get('ownerId'),
+          c.get('sessionId'),
+          configuration(c.env).PROCESSING_RECOVERY_PILOT_JOB_ID,
+        ).available(c.req.param('photoId'), c.req.param('versionId'));
+        return c.json({
+          ...preview,
+          recoveryAvailable:
+            recoveryAvailable &&
+            preview.outputs.every(
+              (o) => o.state === 'missing' || o.state === 'occupied',
+            ),
+        });
+      }
+      return c.json(preview);
     } catch (error) {
       return contentError(c, error);
     }
@@ -2453,6 +2512,7 @@ export default {
       (nodeId) =>
         new R2StorageAdapter(storageBucketForNode(env, nodeId), nodeId),
     ).catch(() => undefined);
+    await settleExpiredProcessingRecovery(env.DB);
     await processCloudflareImages(env);
     const observedDay = new Date(event.scheduledTime)
       .toISOString()

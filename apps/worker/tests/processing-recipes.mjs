@@ -36,6 +36,8 @@ const bindings = {
   GUEST_EXCHANGE_ENABLED: 'true',
   GUEST_INVITE_ISSUANCE_ENABLED: 'true',
   GUEST_DOWNLOADS_ENABLED: 'true',
+  PHOTO_VERSIONS_ENABLED: 'true',
+  PHOTO_VERSION_UPLOADS_ENABLED: 'true',
   BETTER_AUTH_SECRET: secret,
   R2_ACCOUNT_ID: 'a'.repeat(32),
   R2_ACCESS_KEY_ID: 'synthetic-test-access',
@@ -793,6 +795,627 @@ try {
         await browser.close();
         await new Promise((resolve) => server.close(resolve));
       }
+    },
+  );
+  await check(
+    'recovery candidate native D1 one-shot epoch9 proof and immutable R2 reuse',
+    async () => {
+      const recipe = 'browser-first-jpeg-82-v1';
+      await change(recipe, 3);
+      const repo = new D1ImageProcessingRepository(db, {
+        processorVersion: recipe,
+      });
+      const objects = new R2ProcessingObjectStore(storage);
+      const { browserFirstProcessor } =
+        await import('../src/browser-processing.ts');
+      async function terminal(epoch, reason = 'PROCESSING_IO_UNCERTAIN') {
+        const item = await upload();
+        let last;
+        for (let i = 1; i <= epoch; i++) {
+          last = await repo.claim(item.id);
+          assert.equal(last.leaseEpoch, i);
+          await repo.fail(last, reason, i === epoch);
+        }
+        return { item, last };
+      }
+      const command = (
+        item,
+        epoch,
+        actor = owner,
+        session = sid,
+        leaseMs = 30000,
+        token = randomUUID(),
+      ) =>
+        db
+          .prepare(
+            "INSERT INTO processing_recovery_commands(job_id,actor_id,session_id,photo_id,version_id,expected_epoch,lease_token,lease_until_ms,created_at_ms) VALUES(?,?,?,?,?,?,?,CAST(unixepoch('subsec')*1000 AS INTEGER)+?,CAST(unixepoch('subsec')*1000 AS INTEGER))",
+          )
+          .bind(
+            item.id,
+            actor,
+            session,
+            item.photo_id,
+            item.version_id,
+            epoch,
+            token,
+            leaseMs,
+          )
+          .run();
+      const usage = () =>
+        db
+          .prepare(
+            'SELECT used_bytes,reserved_bytes FROM workspace_storage_usage WHERE workspace_id=?',
+          )
+          .bind(fixture.workspaceId)
+          .first();
+      const current = (id) =>
+        db
+          .prepare(' SELECT * FROM image_processing_jobs WHERE id=? ')
+          .bind(id)
+          .first();
+      const original = await terminal(9);
+      const thumbSlot = original.last.outputs.find(
+        (s) => s.kind === 'thumbnail',
+      );
+      const previewSlot = original.last.outputs.find(
+        (s) => s.kind === 'preview',
+      );
+      const thumb = await sharp(source)
+        .resize({
+          width: 320,
+          height: 320,
+          fit: 'inside',
+          withoutEnlargement: true,
+        })
+        .jpeg({ quality: 82 })
+        .toBuffer();
+      assert.equal(
+        await objects.putIfAbsent(
+          original.last.scope,
+          thumbSlot.key,
+          new Uint8Array(thumb),
+          'image/jpeg',
+        ),
+        'created',
+      );
+      assert.equal(await storage.head(previewSlot.key), null);
+      const originalSHA = hash(
+        Buffer.from(
+          await (await storage.get(original.last.sourceKey)).arrayBuffer(),
+        ),
+      );
+      const before = await usage();
+      await assert.rejects(
+        command(original.item, 8),
+        /RECOVERY_TARGET_UNAVAILABLE/,
+      );
+      await assert.rejects(
+        command(original.item, 9, randomUUID()),
+        /RECOVERY_TARGET_UNAVAILABLE/,
+      );
+      await assert.rejects(
+        command(original.item, 9, owner, randomUUID()),
+        /RECOVERY_TARGET_UNAVAILABLE/,
+      );
+      const token = randomUUID();
+      await command(original.item, 9, owner, sid, 30000, token);
+      assert.deepEqual(await usage(), before);
+      const active = await current(original.item.id);
+      assert.equal(active.status, 'running');
+      assert.equal(active.lease_epoch, 10);
+      assert.equal(active.attempts, 10);
+      await assert.rejects(
+        command(original.item, 9),
+        /RECOVERY_TARGET_UNAVAILABLE|UNIQUE/,
+      );
+      assert.equal(await repo.claim(original.item.id), null);
+      await assert.rejects(
+        repo.assertLease(original.last),
+        /PROCESSING_LEASE_LOST/,
+      );
+      const claim = { ...original.last, leaseEpoch: 10, leaseToken: token };
+      const once = {
+        claim: async (id) => (id === claim.jobId ? claim : null),
+        assertLease: (c) => repo.assertLease(c),
+        complete: (c, o) => repo.complete(c, o),
+        fail: (c, r, v) => repo.fail(c, r, v),
+      };
+      const result = await runImageProcessingJob({
+        jobId: claim.jobId,
+        jobs: once,
+        objects,
+        processor: browserFirstProcessor(db, images, claim.jobId, objects),
+        maxTransientAttempts: 10,
+      });
+      assert.equal(result.status, 'succeeded');
+      const after = await usage(),
+        previewBytes = Buffer.from(
+          await (await storage.get(previewSlot.key)).arrayBuffer(),
+        );
+      assert.equal(
+        originalSHA,
+        hash(
+          Buffer.from(await (await storage.get(claim.sourceKey)).arrayBuffer()),
+        ),
+      );
+      assert.equal(
+        hash(thumb),
+        hash(
+          Buffer.from(await (await storage.get(thumbSlot.key)).arrayBuffer()),
+        ),
+      );
+      await sharp(previewBytes).raw().toBuffer();
+      assert.equal(after.reserved_bytes, before.reserved_bytes - 16777216);
+      assert.equal(
+        after.used_bytes,
+        before.used_bytes + thumb.length + previewBytes.length,
+      );
+      assert.equal(
+        (
+          await db
+            .prepare(
+              "SELECT COUNT(*) AS n FROM photo_assets WHERE version_id=? AND asset_kind IN('thumbnail','preview')",
+            )
+            .bind(claim.versionId)
+            .first()
+        ).n,
+        2,
+      );
+      assert.equal((await current(claim.jobId)).status, 'succeeded');
+      const audit = await db
+        .prepare(
+          'SELECT actor_id,session_id FROM audit_events WHERE event_id=?',
+        )
+        .bind('processing-recovery-authorization:' + claim.jobId)
+        .first();
+      assert.equal(audit.actor_id, owner);
+      assert.equal(audit.session_id, sid);
+      const {
+        D1ProcessingRecoveryRepository,
+        settleExpiredProcessingRecovery,
+      } = await import('../src/processing-recovery.ts');
+      const recovery = new D1ProcessingRecoveryRepository(
+        db,
+        storage,
+        images,
+        owner,
+        sid,
+      );
+      const higher = await terminal(11);
+      const higherThumb = higher.last.outputs.find(
+        (s) => s.kind === 'thumbnail',
+      );
+      await objects.putIfAbsent(
+        higher.last.scope,
+        higherThumb.key,
+        new Uint8Array(thumb),
+        'image/jpeg',
+      );
+      const value = { expectedLeaseEpoch: 11, confirmRecovery: true };
+      assert.equal(
+        await recovery.available(higher.item.photo_id, higher.item.version_id),
+        true,
+      );
+      const route =
+        '/api/v1/photos/' +
+        higher.item.photo_id +
+        '/versions/' +
+        higher.item.version_id +
+        '/processing-review/recover';
+      await post(route, value, 503); // Default OFF, owner route is fail-closed.
+      assert.equal(
+        (
+          await request(route, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(value),
+          })
+        ).status,
+        401,
+      );
+      await assert.rejects(
+        recovery.recover(higher.item.photo_id, higher.item.version_id, {
+          ...value,
+          expectedLeaseEpoch: 10,
+        }),
+        { code: 'PROCESSING_RECOVERY_UNAVAILABLE' },
+      );
+      await assert.rejects(
+        new D1ProcessingRecoveryRepository(
+          db,
+          storage,
+          images,
+          randomUUID(),
+          sid,
+        ).recover(higher.item.photo_id, higher.item.version_id, value),
+        { code: 'NOT_FOUND' },
+      );
+      const higherBefore = await usage();
+      const result2 = await recovery.recover(
+        higher.item.photo_id,
+        higher.item.version_id,
+        value,
+      );
+      assert.equal(result2.status, 'succeeded');
+      assert.equal(result2.leaseEpoch, 12);
+      const higherAfter = await usage();
+      assert.equal(
+        higherAfter.reserved_bytes,
+        higherBefore.reserved_bytes - 16777216,
+      );
+      assert.deepEqual(
+        await recovery.recover(
+          higher.item.photo_id,
+          higher.item.version_id,
+          value,
+        ),
+        result2,
+      );
+      assert.deepEqual(await usage(), higherAfter);
+      assert.equal(
+        hash(
+          Buffer.from(await (await storage.get(higherThumb.key)).arrayBuffer()),
+        ),
+        hash(thumb),
+      );
+      const { guestPermissionNames } =
+        await import('../../../packages/contracts/src/guest-access.ts');
+      const issued = await post(
+        '/api/v1/projects/' + fixture.projectId + '/invites',
+        {
+          requestId: randomUUID(),
+          albumIds: [fixture.albumId],
+          accessMode: 'link_only',
+          permissions: Object.fromEntries(
+            guestPermissionNames.map((n) => [n, n === 'can_view']),
+          ),
+          expiresAt: new Date(Date.now() + 3600000).toISOString(),
+          maxUses: 1,
+        },
+      );
+      assert.ok(issued.invite?.inviteId && issued.token);
+      const exchange = await request('/api/guest/exchange', {
+        method: 'POST',
+        headers: { Origin: base, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          requestId: randomUUID(),
+          token: issued.token,
+          displayName: 'Recovery guest fixture',
+        }),
+      });
+      assert.equal(exchange.status, 200, await exchange.clone().text());
+      const guestCookie = exchange.headers.get('set-cookie').split(';')[0];
+      const guestHeaders = { Cookie: guestCookie };
+      const page = await request(
+        '/api/guest/albums/' + fixture.albumId + '/photos',
+        { headers: guestHeaders },
+      );
+      assert.equal(page.status, 200, await page.clone().text());
+      const photos = (await page.json()).photos;
+      const selected = photos.find((p) => p.id === higher.item.photo_id);
+      assert.ok(selected);
+      assert.equal(selected.processing, 'succeeded');
+      for (const url of [selected.thumbnailUrl, selected.previewUrl]) {
+        const media = await request(url, { headers: guestHeaders });
+        assert.equal(media.status, 200);
+        await sharp(Buffer.from(await media.arrayBuffer()))
+          .raw()
+          .toBuffer();
+        assert.equal((await request(url)).status, 401);
+      }
+      const corrupt = await terminal(4),
+        corruptThumb = corrupt.last.outputs.find((s) => s.kind === 'thumbnail');
+      const junk = Uint8Array.of(1, 2, 3, 4);
+      await objects.putIfAbsent(
+        corrupt.last.scope,
+        corruptThumb.key,
+        junk,
+        'image/jpeg',
+      );
+      await assert.rejects(
+        recovery.recover(corrupt.item.photo_id, corrupt.item.version_id, {
+          expectedLeaseEpoch: 4,
+          confirmRecovery: true,
+        }),
+        { code: 'PROCESSING_RECOVERY_UNAVAILABLE' },
+      );
+      assert.equal((await current(corrupt.item.id)).status, 'needs_review');
+      assert.equal((await current(corrupt.item.id)).lease_epoch, 4);
+      assert.equal(
+        hash(
+          Buffer.from(
+            await (await storage.get(corruptThumb.key)).arrayBuffer(),
+          ),
+        ),
+        hash(junk),
+      );
+      assert.equal(
+        await storage.head(
+          corrupt.last.outputs.find((s) => s.kind === 'preview').key,
+        ),
+        null,
+      );
+      const expiredSid = randomUUID();
+      await db
+        .prepare(
+          'INSERT INTO owner_sessions(id,token,userId,expiresAt,createdAt,updatedAt) VALUES(?,?,?,?,?,?)',
+        )
+        .bind(
+          expiredSid,
+          randomUUID(),
+          owner,
+          Date.now() - 1000,
+          Date.now() - 2000,
+          Date.now() - 2000,
+        )
+        .run();
+      await assert.rejects(
+        new D1ProcessingRecoveryRepository(
+          db,
+          storage,
+          images,
+          owner,
+          expiredSid,
+        ).recover(corrupt.item.photo_id, corrupt.item.version_id, {
+          expectedLeaseEpoch: 4,
+          confirmRecovery: true,
+        }),
+        { code: 'NOT_FOUND' },
+      );
+      const fenced = await terminal(4);
+      const { R2ProcessingReviewStore } =
+        await import('../src/processing-review-storage.ts');
+      const fenceStore = new R2ProcessingReviewStore(storage);
+      const fenceSlot = fenced.last.outputs.find((s) => s.kind === 'thumbnail');
+      await fenceStore.fence({
+        jobId: fenced.item.id,
+        ...fenced.last.scope,
+        recipe,
+        kind: 'thumbnail',
+        key: fenceSlot.key,
+      });
+      await assert.rejects(
+        recovery.recover(fenced.item.photo_id, fenced.item.version_id, {
+          expectedLeaseEpoch: 4,
+          confirmRecovery: true,
+        }),
+        { code: 'PROCESSING_RECOVERY_UNAVAILABLE' },
+      );
+      assert.equal((await storage.head(fenceSlot.key)).size, 0);
+      assert.equal((await current(fenced.item.id)).lease_epoch, 4);
+      const intentItem = await terminal(4);
+      const { D1OwnerExternalIntentStore } =
+        await import('../src/owner-external-intents.ts');
+      const intents = new D1OwnerExternalIntentStore(db, owner, sid);
+      await intents.claimProcessingAbandonment({
+        jobId: intentItem.item.id,
+        photoId: intentItem.item.photo_id,
+        versionId: intentItem.item.version_id,
+        expectedEpoch: 4,
+        requestId: randomUUID(),
+      });
+      await assert.rejects(
+        command(intentItem.item, 4),
+        /RECOVERY_TARGET_UNAVAILABLE/,
+      );
+      assert.equal((await current(intentItem.item.id)).lease_epoch, 4);
+      assert.equal(await storage.head(intentItem.last.outputs[0].key), null);
+      const headItem = await terminal(4);
+      const headBase = '/api/v1/photos/' + headItem.item.photo_id + '/versions';
+      const v2 = await post(
+        headBase + '/init',
+        {
+          requestId: randomUUID(),
+          originalFilename: 'recovery-head-v2.png',
+          expectedBytes: source.length,
+          contentType: 'image/png',
+          sha256: hash(source),
+          expectedRevision: 0,
+          expectedCurrentVersionId: headItem.item.version_id,
+          changeType: 'replace_current',
+          changeNote: 'Recovery stale head fixture',
+          labels: [],
+          confirm: true,
+        },
+        201,
+      );
+      const v2Upload = v2.uploadSession.id;
+      await post('/api/v1/uploads/' + v2Upload + '/authorize', {
+        requestId: randomUUID(),
+      });
+      const v2Key = (
+        await db
+          .prepare('SELECT object_key FROM upload_sessions WHERE id=?')
+          .bind(v2Upload)
+          .first()
+      ).object_key;
+      await storage.put(v2Key, source, {
+        onlyIf: { etagDoesNotMatch: '*' },
+        httpMetadata: { contentType: 'image/png' },
+        sha256: hash(source),
+      });
+      const v2Complete = await post(headBase + '/' + v2Upload + '/complete', {
+        requestId: randomUUID(),
+      });
+      assert.equal(
+        (
+          await runImageProcessingJob({
+            jobId: v2Complete.assetId,
+            jobs: repo,
+            objects,
+            processor: browserFirstProcessor(
+              db,
+              images,
+              v2Complete.assetId,
+              objects,
+            ),
+          })
+        ).status,
+        'succeeded',
+      );
+      const headToken = randomUUID();
+      await command(headItem.item, 4, owner, sid, 30000, headToken);
+      await post(headBase + '/set-current', {
+        requestId: randomUUID(),
+        expectedRevision: 0,
+        expectedCurrentVersionId: headItem.item.version_id,
+        versionId: v2Complete.versionId,
+        confirm: true,
+      });
+      const oldClaim = {
+        ...headItem.last,
+        leaseToken: headToken,
+        leaseEpoch: 5,
+      };
+      // Even a stale old-token finalization with plausible result cannot publish after head change.
+      await assert.rejects(
+        repo.complete(oldClaim, [
+          {
+            kind: 'thumbnail',
+            mime: 'image/jpeg',
+            bytes: thumb.length,
+            sha256: hash(thumb),
+            width: 320,
+            height: 213,
+          },
+          {
+            kind: 'preview',
+            mime: 'image/jpeg',
+            bytes: previewBytes.length,
+            sha256: hash(previewBytes),
+            width: 1200,
+            height: 800,
+          },
+        ]),
+        /RECOVERY_SCOPE_CHANGED/,
+      );
+      assert.equal((await current(headItem.item.id)).status, 'running');
+      assert.equal(
+        await recovery.available(
+          headItem.item.photo_id,
+          headItem.item.version_id,
+        ),
+        false,
+      );
+      assert.equal(
+        (
+          await db
+            .prepare(
+              "SELECT COUNT(*) AS n FROM photo_assets WHERE version_id=? AND asset_kind IN('thumbnail','preview')",
+            )
+            .bind(headItem.item.version_id)
+            .first()
+        ).n,
+        0,
+      );
+      assert.equal(await storage.head(headItem.last.outputs[0].key), null);
+      const invalid = await terminal(1, 'PROCESSING_CONTENT_INVALID');
+      await assert.rejects(
+        command(invalid.item, 3),
+        /RECOVERY_TARGET_UNAVAILABLE/,
+      );
+      const exp = await terminal(4),
+        expt = randomUUID();
+      const reserveBeforeExpiry = await usage();
+      await command(exp.item, 4, owner, sid, 250, expt);
+      // While the recovery command owns the lease, abandonment cannot initiate fences.
+      await assert.rejects(
+        intents.claimProcessingAbandonment({
+          jobId: exp.item.id,
+          photoId: exp.item.photo_id,
+          versionId: exp.item.version_id,
+          expectedEpoch: 5,
+          requestId: randomUUID(),
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 350));
+      assert.equal(await repo.claim(exp.item.id), null);
+      assert.deepEqual(
+        await repo.pending(1, fixture.workspaceId, exp.item.id),
+        [],
+      );
+      const { consumeImageProcessingQueue } =
+        await import('../src/cloudflare-processing.ts');
+      let ack = 0,
+        retry = 0;
+      await consumeImageProcessingQueue(
+        {
+          messages: [
+            {
+              body: { jobId: exp.item.id, workspaceId: fixture.workspaceId },
+              ack: () => ack++,
+              retry: () => retry++,
+            },
+          ],
+        },
+        { DB: db },
+      );
+      assert.equal(ack, 1);
+      assert.equal(retry, 0);
+      await db
+        .prepare('UPDATE owners SET enabled=0 WHERE user_id=?')
+        .bind(owner)
+        .run();
+      try {
+        await settleExpiredProcessingRecovery(db, exp.item.id);
+      } finally {
+        await db
+          .prepare('UPDATE owners SET enabled=1 WHERE user_id=?')
+          .bind(owner)
+          .run();
+      }
+      assert.equal((await current(exp.item.id)).lease_epoch, 5);
+      assert.equal((await current(exp.item.id)).status, 'needs_review');
+      assert.deepEqual(await usage(), reserveBeforeExpiry);
+      await assert.rejects(command(exp.item, 5), /UNIQUE/);
+      await assert.rejects(
+        repo.assertLease({ ...exp.last, leaseToken: expt, leaseEpoch: 5 }),
+        /PROCESSING_LEASE_LOST/,
+      );
+      assert.deepEqual(
+        (await db.prepare('PRAGMA foreign_key_check').all()).results,
+        [],
+      );
+      await writeFile(
+        '../../diagnostics/recovery-native-proof.json',
+        JSON.stringify(
+          {
+            status: 'local-only',
+            oldEpoch: 9,
+            newEpoch: 10,
+            originalSHA,
+            thumbnailSHA: hash(thumb),
+            previewSHA: hash(previewBytes),
+            previewBytes: previewBytes.length,
+            before,
+            after,
+            expiredEpoch: 5,
+            checks: [
+              'foreign',
+              'stale',
+              'revoked',
+              'duplicate',
+              'invalid reason',
+              'no generic reclaim',
+              'immutable original/thumbnail',
+              'preview decode',
+              'atomic quota ledger',
+              'expiry same epoch',
+              'fK',
+              'product epoch11→12 and exact replay',
+              'guest authenticated media decode and anonymous deny',
+              'corrupt/fenced preflight',
+              'actual expired session',
+              'abandon intent before and after permit',
+              'old queue ack without retry',
+              'owner-disabled expiry',
+              'active recovery lease cannot finalize after authoritative head change',
+            ],
+          },
+          null,
+          2,
+        ),
+      );
     },
   );
   await writeFile(
