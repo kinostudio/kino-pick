@@ -70,7 +70,7 @@ export class D1ImageProcessingRepository implements ProcessingJobStore {
         throw new ProcessingFailure('PROCESSING_SCOPE_REQUIRED');
       const row = await this.db
         .prepare(
-          "SELECT j.id FROM image_processing_jobs j JOIN photo_assets a ON a.id=j.id WHERE j.id=? AND a.workspace_id=? AND j.recipe=? AND (j.status IN('queued','retryable') OR (j.status='running' AND j.lease_until_ms<=unixepoch('subsec')*1000))",
+          "SELECT j.id FROM image_processing_jobs j JOIN photo_assets a ON a.id=j.id WHERE j.id=? AND a.workspace_id=? AND j.recipe=? AND (j.status IN('queued','retryable') OR (j.status='running' AND j.lease_until_ms<=unixepoch('subsec')*1000 AND j.transition_id NOT LIKE 'processing-recovery-start:%'))",
         )
         .bind(jobId, workspaceId, this.processorVersion)
         .first<{ id: string }>();
@@ -78,7 +78,7 @@ export class D1ImageProcessingRepository implements ProcessingJobStore {
     }
     const rows = await this.db
       .prepare(
-        "SELECT id FROM image_processing_jobs WHERE recipe=? AND (? IS NULL OR EXISTS(SELECT 1 FROM photo_assets a WHERE a.id=image_processing_jobs.id AND a.workspace_id=?)) AND (? IS NULL OR id=?) AND (status IN('queued','retryable') OR (status='running' AND lease_until_ms<=unixepoch('subsec')*1000)) ORDER BY created_at_ms,id LIMIT ?",
+        "SELECT id FROM image_processing_jobs WHERE recipe=? AND (? IS NULL OR EXISTS(SELECT 1 FROM photo_assets a WHERE a.id=image_processing_jobs.id AND a.workspace_id=?)) AND (? IS NULL OR id=?) AND (status IN('queued','retryable') OR (status='running' AND lease_until_ms<=unixepoch('subsec')*1000 AND transition_id NOT LIKE 'processing-recovery-start:%')) ORDER BY created_at_ms,id LIMIT ?",
       )
       .bind(
         this.processorVersion,
@@ -111,7 +111,7 @@ export class D1ImageProcessingRepository implements ProcessingJobStore {
       await this.db
         .prepare(
           `UPDATE image_processing_jobs SET status='running',reserved_bytes=16777216,lease_token=?,lease_epoch=lease_epoch+1,attempts=attempts+1,lease_until_ms=CAST(unixepoch('subsec')*1000 AS INTEGER)+?,reason_code=NULL,updated_at_ms=CAST(unixepoch('subsec')*1000 AS INTEGER),transition_id=?
-        WHERE id=? AND recipe=? AND (status IN('queued','retryable') OR(status='running' AND lease_until_ms<=unixepoch('subsec')*1000))`,
+        WHERE id=? AND recipe=? AND (status IN('queued','retryable') OR(status='running' AND lease_until_ms<=unixepoch('subsec')*1000 AND transition_id NOT LIKE 'processing-recovery-start:%'))`,
         )
         .bind(
           token,
@@ -137,6 +137,12 @@ export class D1ImageProcessingRepository implements ProcessingJobStore {
         .first();
       if (!acquired) throw error;
     }
+    return this.readClaim(jobId, token);
+  }
+  async readClaim(
+    jobId: string,
+    token: string,
+  ): Promise<ProcessingJobClaim | null> {
     const raw = await this.db
       .prepare(
         `${sourceQuery} WHERE j.id=? AND j.status='running' AND j.lease_token=? AND j.lease_until_ms>unixepoch('subsec')*1000`,

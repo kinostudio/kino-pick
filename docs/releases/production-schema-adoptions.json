@@ -251,6 +251,29 @@
         "covered": 33,
         "mismatches": 0
       }
+    },
+    {
+      "name": "0079_processing_recovery.sql",
+      "sha256": "8527a0f99fe8f1d07465cb8c7da376849ce33b0411464c8b04717a7f21028d84",
+      "databaseId": "65d2286e-f2ac-4ad2-90e2-4b31e2f24251",
+      "approvedBy": "Explicit owner approval, 2026-12-30 17:53 Asia/Taipei; temporary D1 scope separately approved 19:48",
+      "appliedAt": "2026-12-30T12:04:56.728Z",
+      "schemaSha256Before": "6dd1befb02858050dcea557f800e38ce465c1b6966171b70d067995eeb33c43e",
+      "schemaSha256After": "9b1a394ca468956b7bd032a9245d1efe55287a7489a631a7a5dcbe60080a1cb6",
+      "productSchemaObjectCountAfter": 1288,
+      "localRehearsalSchemaSha256After": "9b1a394ca468956b7bd032a9245d1efe55287a7489a631a7a5dcbe60080a1cb6",
+      "preExistingTableDataUnchanged": true,
+      "dataParityMethod": "Fresh live export restored in memory: all 164 pre-existing product table hashes unchanged after isolated exact 0079 rehearsal; independently comparing the two actual live exports also matched 164/164 existing product tables. FK 0, recovery ledger 0.",
+      "foreignKeyViolations": 0,
+      "ledgerRecorded": true,
+      "backupSha256": "0484f66a535d74810979b3ab2210a09e4a9efe75eca496424876e8024d2c0c85",
+      "rehearsedExistingTableCount": 164,
+      "recoveryLedgerRows": 0,
+      "beforeExportBytes": 44825305,
+      "afterExportBytes": 44832986,
+      "afterExportSha256": "985ef20363a273ef583ee89e43bee69190ca993c038e1a038b0644f38e03f400",
+      "timeTravelBookmarkSha256Before": "1bfbd6199e6438184470d4c20c44e5e35f8eefba7338c93adf697c5d6c3e8860",
+      "bookmarkStoredPrivately": true
     }
   ]
 }

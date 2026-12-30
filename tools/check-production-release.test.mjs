@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import {
+  readSchemaAdoptions,
+  validateSchemaAdoptions,
+} from './production-schema-adoptions.mjs';
 import { verifyProductionRelease } from './check-production-release.mjs';
 
-test('production release requires frozen source, exact parent, private storage and signed upstream', () => {
+test('production release requires frozen source, exact parent, private storage and signed upstream', async () => {
   const account = 'd3e930465c0df7e89b35de3ca65ea36a';
   const database = '65d2286e-f2ac-4ad2-90e2-4b31e2f24251';
   const bootstrapDatabase = 'f9ce8433-ba99-4d3e-9029-28a2098e7fc4';
@@ -49,6 +55,7 @@ test('production release requires frozen source, exact parent, private storage a
     STAGING_GUEST_VALIDATION: 'false',
     STAGING_COLLABORATION_VALIDATION: 'false',
     MULTI_ACCOUNT_STORAGE_ENABLED: 'false',
+    PROCESSING_RECOVERY_ENABLED: 'false',
   };
   const secretNames = [
     'BETTER_AUTH_SECRET',
@@ -162,6 +169,21 @@ test('production release requires frozen source, exact parent, private storage a
     verifyProductionRelease(input).status,
     'passed_production_release',
   );
+  // The exact old pre-deploy Worker predates the new default-off binding.
+  const withoutRecovery = (worker) => ({
+    ...worker,
+    settings: {
+      ...worker.settings,
+      bindings: worker.settings.bindings.filter(
+        (b) => b.name !== 'PROCESSING_RECOVERY_ENABLED',
+      ),
+    },
+  });
+  assert.equal(
+    verifyProductionRelease({ ...input, worker: withoutRecovery(input.worker) })
+      .status,
+    'passed_production_release',
+  );
   const denied = [
     [
       { ...input, cutover: { ...input.cutover, exactProductParity: false } },
@@ -203,6 +225,25 @@ test('production release requires frozen source, exact parent, private storage a
       productionSchedules: { schedules: [{ cron: '*/10 * * * *' }] },
     },
   };
+  assert.throws(
+    () =>
+      verifyProductionRelease({
+        ...post,
+        worker: withoutRecovery(post.worker),
+      }),
+    { message: 'RELEASE_LIVE_SAFETY' },
+  );
+  const enabled = {
+    ...post.worker,
+    settings: {
+      bindings: post.worker.settings.bindings.map((b) =>
+        b.name === 'PROCESSING_RECOVERY_ENABLED' ? { ...b, text: 'true' } : b,
+      ),
+    },
+  };
+  assert.throws(() => verifyProductionRelease({ ...post, worker: enabled }), {
+    message: 'RELEASE_LIVE_SAFETY',
+  });
   assert.equal(
     verifyProductionRelease(post).cloudflare.signedUpstreamOnly,
     true,
@@ -236,6 +277,82 @@ test('production release requires frozen source, exact parent, private storage a
         },
       }),
     { message: 'RELEASE_RESOURCE_BINDING' },
+  );
+  // Actual repository schema-adoption chain supplies the release's expected live schema.
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const migrationNames = (
+    await readdir(new URL('../apps/worker/migrations/', import.meta.url))
+  )
+    .filter((name) => /^\d{4}_.+\.sql$/.test(name))
+    .sort();
+  const actual = await readSchemaAdoptions(root, migrationNames);
+  const baselineSchemaSha256 = actual.record.baseline.productSchemaSha256;
+  const expected = validateSchemaAdoptions(actual.record, {
+    names: migrationNames,
+    fileSha256: actual.fileSha256,
+    baselineSchemaSha256,
+  });
+  assert.equal(expected.expectedMigrationCount, 79);
+  const schema79 = expected.expectedSchemaSha256;
+  const stageB = {
+    ...post,
+    local: {
+      ...post.local,
+      migrationNames,
+      database: {
+        ...post.local.database,
+        productSchemaSha256: schema79,
+        baselineSchemaSha256,
+      },
+    },
+    cutover: { ...post.cutover, sourceSchemaSha256: baselineSchemaSha256 },
+    resources: {
+      ...post.resources,
+      migrationNames,
+      productSchemaObjectCount: 1288,
+      productSchemaSha256: schema79,
+    },
+    prior: {
+      status: 'verified_prior_production_deployment',
+      receipt: {
+        status: 'passed_production_release',
+        sourceSha: sha,
+        cloudflare: { versionId: version, databaseId: database },
+      },
+    },
+  };
+  const checked = verifyProductionRelease(stageB);
+  assert.equal(checked.cloudflare.schemaVersion, 79);
+  assert.equal(checked.cloudflare.productSchemaSha256, schema79);
+  assert.equal(
+    verifyProductionRelease({
+      ...stageB,
+      phase: 'predeploy',
+      worker: withoutRecovery(stageB.worker),
+    }).status,
+    'passed_production_release',
+  );
+  assert.throws(
+    () =>
+      verifyProductionRelease({
+        ...stageB,
+        resources: {
+          ...stageB.resources,
+          migrationNames: migrationNames.slice(0, -1),
+        },
+      }),
+    { message: 'CF_MIGRATION_LEDGER' },
+  );
+  assert.throws(
+    () =>
+      verifyProductionRelease({
+        ...stageB,
+        resources: {
+          ...stageB.resources,
+          productSchemaSha256: actual.record.adoptions.at(-2).schemaSha256After,
+        },
+      }),
+    { message: 'CF_PRODUCT_SCHEMA' },
   );
   assert.throws(
     () => verifyProductionRelease({ ...post, unsignedStatus: 200 }),

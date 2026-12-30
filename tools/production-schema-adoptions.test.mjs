@@ -104,3 +104,62 @@ test('rejects unrecorded, tampered or evidence-less migrations', () => {
     { message: 'ADOPTION_RECORD' },
   );
 });
+
+test('0079 requires a private bookmark commitment and never a public raw bookmark', () => {
+  const extra = Array.from({ length: 12 }, (_, i) =>
+    i === 11
+      ? '0079_processing_recovery.sql'
+      : String(i + 68).padStart(4, '0') + '_m.sql',
+  );
+  const adopted = extra.map((name, i) => ({
+    ...adoption,
+    name,
+    schemaSha256Before: i === 0 ? base : String(i).padStart(64, '0'),
+    schemaSha256After: String(i + 1).padStart(64, '0'),
+    localRehearsalSchemaSha256After: String(i + 1).padStart(64, '0'),
+  }));
+  const privateEvidence = {
+    ...adopted.at(-1),
+    timeTravelBookmarkBefore: undefined,
+    timeTravelBookmarkSha256Before: 'e'.repeat(64),
+    bookmarkStoredPrivately: true,
+  };
+  const localInputs = {
+    ...local(extra),
+    fileSha256: Object.fromEntries(extra.map((name) => [name, file])),
+  };
+  const verify = (last) =>
+    validateSchemaAdoptions(
+      record([...adopted.slice(0, -1), last]),
+      localInputs,
+    );
+  assert.equal(verify(privateEvidence).expectedMigrationCount, 79);
+  for (const bad of [
+    { timeTravelBookmarkSha256Before: undefined },
+    { timeTravelBookmarkSha256Before: 'not-a-hash' },
+    { bookmarkStoredPrivately: false },
+    { bookmarkStoredPrivately: undefined },
+    { timeTravelBookmarkBefore: 'raw-bookmark-must-not-be-public' },
+    { ledgerRecorded: false },
+  ])
+    assert.throws(() => verify({ ...privateEvidence, ...bad }), {
+      message: 'ADOPTION_EVIDENCE',
+    });
+  assert.throws(() => verify(adopted.at(-1)), { message: 'ADOPTION_EVIDENCE' });
+  // Legacy adoption rules remain distinct: commitment-only evidence is not accepted there.
+  assert.throws(
+    () =>
+      validateSchemaAdoptions(
+        record([
+          {
+            ...adoption,
+            timeTravelBookmarkBefore: undefined,
+            timeTravelBookmarkSha256Before: 'e'.repeat(64),
+            bookmarkStoredPrivately: true,
+          },
+        ]),
+        local(['0068_album_retention_settings.sql']),
+      ),
+    { message: 'ADOPTION_EVIDENCE' },
+  );
+});

@@ -419,6 +419,8 @@ export async function runImageProcessingJob(input: {
   objects: ProcessingObjectStore;
   processor: ImageProcessingAdapter;
   maxTransientAttempts?: number;
+  /** Trusted explicit recovery only: terminalize any failure at this one leased epoch. */
+  singleAttempt?: boolean;
 }): Promise<DurableImageProcessingOutcome> {
   if (
     input.maxTransientAttempts !== undefined &&
@@ -552,6 +554,11 @@ export async function runImageProcessingJob(input: {
         ? 'SUBREQUEST_LIMIT'
         : 'PROCESSING_FAILURE',
     );
-    return recordFailure(claim, input.jobs, error, input.maxTransientAttempts);
+    return recordFailure(
+      claim,
+      input.jobs,
+      error,
+      input.singleAttempt ? claim.leaseEpoch : input.maxTransientAttempts,
+    );
   }
 }

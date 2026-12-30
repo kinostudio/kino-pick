@@ -105,6 +105,7 @@ const actionLabels: Record<string, string> = {
   'upload.needs_review': '照片上傳需要確認',
   'processing.running': '正在產生縮圖與預覽圖',
   'processing.retryable': '等待重新產生縮圖與預覽圖',
+  'processing.recovery_requested': '已授權一次性預覽復原',
   'processing.needs_review': '照片處理需要確認',
   'processing.abandoned': '停止產生縮圖與預覽圖',
   'project.deleted': '刪除專案',

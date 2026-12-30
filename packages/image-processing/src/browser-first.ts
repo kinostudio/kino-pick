@@ -109,7 +109,7 @@ function tiffOrientation(tiff: Uint8Array): number | undefined {
   return undefined;
 }
 
-function jpegExifOrientation(bytes: Uint8Array): number {
+export function jpegExifOrientation(bytes: Uint8Array): number {
   bytes = bytes.subarray(0, MAX_IMAGE_HEADER_BYTES);
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return 1;
   let offset = 2;
@@ -158,7 +158,7 @@ function expectedArtifactSize(
   return { outputLongEdge, outputShortEdge };
 }
 
-function artifactDimensionsMatch(
+export function artifactDimensionsMatch(
   width: number,
   height: number,
   sourceWidth: number,

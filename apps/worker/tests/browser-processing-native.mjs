@@ -33,6 +33,7 @@ const bindings = {
   PHOTO_VERSIONS_ENABLED: 'true',
   PHOTO_VERSION_UPLOADS_ENABLED: 'true',
   CLOUDFLARE_IMAGE_PROCESSING_ENABLED: 'true',
+  PROCESSING_RECOVERY_ENABLED: 'true',
   R2_ACCOUNT_ID: 'a'.repeat(32),
   R2_ACCESS_KEY_ID: 'synthetic-browser-processing-access',
   R2_SECRET_ACCESS_KEY: 'synthetic-browser-processing-secret-only',
@@ -667,11 +668,154 @@ async function run() {
     await assertSuccessfulOutputs(storage, db, queuedSibling);
     groups += 1;
 
+    stage = 'explicit-recovery-http-native-images';
+    const recoverable = await createBrowserUpload({
+      request,
+      db,
+      storage,
+      fixture,
+      source,
+      filename: 'browser-processing-recovery.jpg',
+    });
+    for (let epoch = 1; epoch <= 5; epoch++) {
+      const token = randomUUID();
+      await db
+        .prepare(
+          "UPDATE image_processing_jobs SET status='running',reserved_bytes=16777216,lease_token=?,lease_epoch=lease_epoch+1,attempts=attempts+1,lease_until_ms=CAST(unixepoch('subsec')*1000 AS INTEGER)+30000,reason_code=NULL,updated_at_ms=CAST(unixepoch('subsec')*1000 AS INTEGER),transition_id=? WHERE id=?",
+        )
+        .bind(token, randomUUID(), recoverable.asset_id)
+        .run();
+      await db
+        .prepare(
+          "UPDATE image_processing_jobs SET status=?,reason_code='PROCESSING_IO_UNCERTAIN',lease_token=NULL,lease_until_ms=NULL,updated_at_ms=CAST(unixepoch('subsec')*1000 AS INTEGER),transition_id=? WHERE id=?",
+        )
+        .bind(
+          epoch === 5 ? 'needs_review' : 'retryable',
+          randomUUID(),
+          recoverable.asset_id,
+        )
+        .run();
+    }
+    const thumbSlot = await db
+      .prepare(
+        "SELECT object_key FROM image_processing_outputs WHERE job_id=? AND kind='thumbnail'",
+      )
+      .bind(recoverable.asset_id)
+      .first();
+    await storage.put(
+      thumbSlot.object_key,
+      new Uint8Array(derivatives.thumbnail),
+      {
+        onlyIf: { etagDoesNotMatch: '*' },
+        httpMetadata: { contentType: 'image/jpeg' },
+        sha256: Buffer.from(sha256(derivatives.thumbnail), 'hex'),
+      },
+    );
+    const reviewPath =
+      '/api/v1/photos/' +
+      recoverable.photo_id +
+      '/versions/' +
+      recoverable.version_id +
+      '/processing-review';
+    const action = reviewPath + '/recover';
+    const body = { expectedLeaseEpoch: 5, confirmRecovery: true };
+    const send = (data, headers = ownerHeaders()) =>
+      request(action, { method: 'POST', headers, body: JSON.stringify(data) });
+    const review = await expectJson(
+      await request(reviewPath, { headers: ownerHeaders() }),
+      200,
+      'eligible review',
+    );
+    assert.equal(review.recoveryAvailable, true);
+    await expectStatus(
+      await send(body, ownerHeaders({ origin: 'https://invalid.example' })),
+      403,
+      'foreign origin',
+    );
+    await expectStatus(
+      await send(body, { 'Content-Type': 'application/json', Origin: base }),
+      401,
+      'anonymous forbidden',
+    );
+    await expectStatus(
+      await send(body, {
+        Cookie: 'kino_guest=' + fixture.viewGuest.cookie,
+        Origin: base,
+        'Content-Type': 'application/json',
+      }),
+      401,
+      'guest cannot authorize',
+    );
+    await expectStatus(
+      await send({ ...body, confirmRecovery: false }),
+      400,
+      'confirm required',
+    );
+    await expectStatus(
+      await send({ ...body, expectedLeaseEpoch: 4 }),
+      409,
+      'stale epoch denied',
+    );
+    const beforeRecovery = await db
+      .prepare(
+        'SELECT status,lease_epoch FROM image_processing_jobs WHERE id=?',
+      )
+      .bind(recoverable.asset_id)
+      .first();
+    assert.deepEqual(beforeRecovery, {
+      status: 'needs_review',
+      lease_epoch: 5,
+    });
+    const resultResponse = await send(body);
+    assert.equal(
+      resultResponse.headers.get('cache-control'),
+      'private, no-store',
+    );
+    const result = await expectJson(
+      resultResponse,
+      200,
+      'explicit owner native recovery',
+    );
+    assert.deepEqual(result, {
+      jobId: recoverable.asset_id,
+      status: 'succeeded',
+      leaseEpoch: 6,
+      originalRetained: true,
+    });
+    assert.deepEqual(
+      await expectJson(await send(body), 200, 'exact replay'),
+      result,
+    );
+    assert.equal(
+      sha256(
+        Buffer.from(
+          await (await storage.get(thumbSlot.object_key)).arrayBuffer(),
+        ),
+      ),
+      sha256(derivatives.thumbnail),
+    );
+    await assertSuccessfulOutputs(storage, db, recoverable);
+    for (const kind of ['thumbnail', 'preview']) {
+      const media = await request(
+        '/api/guest/photos/' +
+          recoverable.photo_id +
+          '/versions/' +
+          recoverable.version_id +
+          '/assets/' +
+          kind,
+        { headers: { Cookie: 'kino_guest=' + fixture.viewGuest.cookie } },
+      );
+      assert.equal(media.status, 200);
+      await sharp(Buffer.from(await media.arrayBuffer()))
+        .raw()
+        .toBuffer();
+    }
+    groups += 1;
     console.log(
       JSON.stringify(
         {
           status: 'passed',
-          migrationsThrough: '0073',
+          migrationsThrough: '0079',
           groups,
           browserProfile: profile,
           sourceBytes: source.byteLength,
@@ -681,6 +825,7 @@ async function run() {
             preview: derivatives.preview.byteLength,
           },
           checks: {
+            explicitOneShotRecoveryOwnerHttpAndGuestDecode: true,
             policyApi: true,
             directUploadAuthorizeR2CompleteQueued: true,
             browserDerivativeMultipartThreeParts: true,
