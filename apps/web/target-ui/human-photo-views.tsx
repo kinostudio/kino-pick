@@ -24,6 +24,7 @@ import {
 } from '../../../packages/contracts/src/human-views';
 import { readGuestWithRecovery } from './guest-read-recovery';
 import { withGuestImageReadSlot } from './guest-image-recovery';
+import { useGuestWallImageAdmission } from './guest-wall-image-admission';
 import { getUploadIdentity } from './upload-client';
 
 type HumanPhotoViewsMode = 'owner' | 'guest';
@@ -641,6 +642,7 @@ export type TrackedPhotoImageProps = Omit<
 > & {
   photoId: string;
   versionId: string;
+  guestWallAdmission?: boolean;
 };
 
 export const TrackedPhotoImage = forwardRef<
@@ -654,16 +656,47 @@ const RecoverablePhotoImage = forwardRef<
   HTMLImageElement,
   TrackedPhotoImageProps
 >(function RecoverablePhotoImage(
-  { photoId, versionId, onLoad, onError, src, ...imageProps },
+  {
+    photoId,
+    versionId,
+    onLoad,
+    onError,
+    src,
+    guestWallAdmission,
+    ...imageProps
+  },
   forwardedRef,
 ) {
   const tracking = useContext(TrackingContext);
   const elementRef = useRef<HTMLImageElement | null>(null);
+  const [imageFailed, setImageFailed] = useState(false);
+  const [rateLimited, setRateLimited] = useState(false);
+  const [gatedDecoded, setGatedDecoded] = useState(false);
+  const admissionTimedOut = useRef(false);
+  const gated =
+    guestWallAdmission === true &&
+    typeof src === 'string' &&
+    src.startsWith('/api/guest/') &&
+    isPrivateImageSource(src, photoId, versionId);
+  const onAdmissionTimeout = useCallback(() => {
+    admissionTimedOut.current = true;
+    if (elementRef.current) tracking?.loaded(elementRef.current, false);
+    setImageFailed(true);
+  }, [tracking]);
+  const admission = useGuestWallImageAdmission(
+    gated,
+    imageProps.loading === 'eager',
+    onAdmissionTimeout,
+  );
+  const setAdmissionElement = admission.setElement;
+  const completeAdmission = admission.complete;
+  const admissionPriority = admission.priority;
   const attachRef = useCallback(
     (element: HTMLImageElement | null) => {
       const previous = elementRef.current;
       if (previous && previous !== element) tracking?.unregister(previous);
       elementRef.current = element;
+      if (gated) setAdmissionElement(element);
       if (element) {
         tracking?.register(element, {
           photoId,
@@ -673,10 +706,22 @@ const RecoverablePhotoImage = forwardRef<
       }
       assignForwardedRef(forwardedRef, element);
     },
-    [forwardedRef, photoId, src, tracking, versionId],
+    [
+      forwardedRef,
+      photoId,
+      src,
+      tracking,
+      versionId,
+      gated,
+      setAdmissionElement,
+    ],
   );
   const handleLoad = useCallback(
     (event: SyntheticEvent<HTMLImageElement>) => {
+      if (gated) {
+        completeAdmission();
+        if (event.currentTarget.naturalWidth > 0) setGatedDecoded(true);
+      }
       try {
         onLoad?.(event);
       } finally {
@@ -686,12 +731,11 @@ const RecoverablePhotoImage = forwardRef<
         );
       }
     },
-    [onLoad, tracking],
+    [onLoad, tracking, gated, completeAdmission],
   );
   // Native eager/lazy <img> is the fast path. Only after that fails, read
   // the exact private derivative once with fetch so permanent denial isn't
   // confused with a transient outage. Never fall back to an original asset.
-  const [imageFailed, setImageFailed] = useState(false);
   const [recovered, setRecovered] = useState<{
     source: string;
     url: string;
@@ -719,6 +763,11 @@ const RecoverablePhotoImage = forwardRef<
   );
   const handleError = useCallback(
     (event: SyntheticEvent<HTMLImageElement>) => {
+      if (admissionTimedOut.current) return;
+      if (gated) {
+        completeAdmission();
+        setGatedDecoded(false);
+      }
       if (
         typeof src === 'string' &&
         src.startsWith('/api/guest/') &&
@@ -729,6 +778,12 @@ const RecoverablePhotoImage = forwardRef<
           // A 200 with undecodable bytes is not a transient HTTP error.
           if (recovered?.source === src) {
             tracking?.loaded(image, false);
+            if (recoveryRef.current.url) {
+              URL.revokeObjectURL(recoveryRef.current.url);
+              delete recoveryRef.current.url;
+            }
+            setRecovered(null);
+            setRateLimited(false);
             setImageFailed(true);
             onError?.(event);
           }
@@ -742,33 +797,81 @@ const RecoverablePhotoImage = forwardRef<
         tracking?.loaded(image, false);
         void readGuestWithRecovery(
           () =>
-            withGuestImageReadSlot(signal, async () => {
-              const response = await fetch(src, {
-                signal,
-                credentials: 'same-origin',
-                cache: 'no-store',
-              });
-              if (!response.ok) {
-                await response.body?.cancel();
-                throw Object.assign(new Error('Private photo unavailable'), {
-                  statusCode: response.status,
-                });
-              }
-              if (!response.headers.get('Content-Type')?.startsWith('image/'))
-                throw new Error('Invalid photo response');
-              return response.blob();
-            }),
+            withGuestImageReadSlot(
+              signal,
+              async () => {
+                // The permit covers headers and the complete byte stream.
+                // A suspended or malformed response cannot monopolize it.
+                const attemptController = new AbortController();
+                const abortAttempt = () =>
+                  attemptController.abort(signal.reason);
+                signal.addEventListener('abort', abortAttempt, { once: true });
+                if (signal.aborted) abortAttempt();
+                let timedOut = false;
+                const deadline = window.setTimeout(
+                  () => {
+                    timedOut = true;
+                    attemptController.abort();
+                  },
+                  gated ? 12000 : 20000,
+                );
+                try {
+                  const response = await fetch(src, {
+                    signal: attemptController.signal,
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                  });
+                  if (!response.ok) {
+                    const schedule = response.headers.get('Retry-After');
+                    const due = schedule
+                      ? /^\d+$/.test(schedule.trim())
+                        ? Number(schedule.trim()) * 1000
+                        : Date.parse(schedule) - Date.now()
+                      : 0;
+                    if (response.status === 429) setRateLimited(true);
+                    await response.body?.cancel();
+                    throw Object.assign(
+                      new Error('Private photo unavailable'),
+                      {
+                        statusCode: response.status,
+                        retryAfterMs: !Number.isNaN(due) ? Math.max(0, due) : 0,
+                      },
+                    );
+                  }
+                  if (
+                    !response.headers.get('Content-Type')?.startsWith('image/')
+                  ) {
+                    await response.body?.cancel();
+                    throw new Error('Invalid photo response');
+                  }
+                  return await response.blob();
+                } catch (error) {
+                  if (timedOut && !signal.aborted)
+                    throw Object.assign(new Error('Private photo timed out'), {
+                      statusCode: 408,
+                    });
+                  throw error;
+                } finally {
+                  window.clearTimeout(deadline);
+                  signal.removeEventListener('abort', abortAttempt);
+                }
+              },
+              gated ? admissionPriority : undefined,
+            ),
           signal,
-          () => setImageFailed(true),
+          undefined,
+          3,
         )
           .then((blob) => {
             if (signal.aborted || recoveryRef.current !== pending) return;
             pending.url = URL.createObjectURL(blob);
             setRecovered({ source: src, url: pending.url });
+            setRateLimited(false);
             setImageFailed(false);
           })
           .catch(() => {
             if (!signal.aborted) {
+              setRateLimited(false);
               setImageFailed(true);
               onError?.(event);
             }
@@ -790,9 +893,31 @@ const RecoverablePhotoImage = forwardRef<
         tracking?.loaded(event.currentTarget, false);
       }
     },
-    [attempt, onError, src, tracking, photoId, versionId, recovered],
+    [
+      attempt,
+      onError,
+      src,
+      tracking,
+      photoId,
+      versionId,
+      recovered,
+      gated,
+      completeAdmission,
+      admissionPriority,
+    ],
   );
 
+  if (rateLimited)
+    return (
+      <span
+        role="img"
+        aria-label={`暫時無法載入 ${imageProps.alt ?? '照片'}，稍後自動重試`}
+        aria-busy="true"
+        className="flex h-full w-full items-center justify-center text-xs text-stone-500"
+      >
+        暫時無法載入，稍後自動重試
+      </span>
+    );
   if (imageFailed)
     return (
       <span
@@ -810,7 +935,27 @@ const RecoverablePhotoImage = forwardRef<
       data-kino-photo-id={photoId}
       data-kino-version-id={versionId}
       alt={imageProps.alt ?? ''}
-      src={recovered && recovered.source === src ? recovered.url : src}
+      loading={
+        gated && admission.admitted && !admission.settled
+          ? 'eager'
+          : imageProps.loading
+      }
+      // An img without src (or with a failed src during recovery) can render
+      // browser broken-image chrome. Keep its exact layout and alt semantics
+      // but reveal the image only when a real decode has completed.
+      style={
+        gated && !gatedDecoded
+          ? { ...imageProps.style, opacity: 0 }
+          : imageProps.style
+      }
+      aria-busy={gated && !gatedDecoded ? true : imageProps['aria-busy']}
+      src={
+        admission.admitted
+          ? recovered && recovered.source === src
+            ? recovered.url
+            : src
+          : undefined
+      }
       ref={attachRef}
       onLoad={handleLoad}
       onError={handleError}

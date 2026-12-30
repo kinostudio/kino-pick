@@ -27,6 +27,8 @@ const bindings = {
   GUEST_SELECTION_ENABLED: 'true',
   PHOTO_VERSIONS_ENABLED: 'true',
   GUEST_FEEDBACK_ENABLED: 'true',
+  GUEST_TAGS_ENABLED: 'true',
+  GUEST_HISTORY_ENABLED: 'true',
   GUEST_ANNOTATIONS_ENABLED: 'true',
   GUEST_COMMENTS_ENABLED: 'true',
   GUEST_VERSION_COMPARISON_ENABLED: 'true',
@@ -210,6 +212,7 @@ try {
   await runInviteCreateUiChecks({
     worker: app,
     verifyDraftActivation: true,
+    expectFullAdvancedDefaults: true,
     disabledWorker: await mf.getWorker('disabled'),
     base,
     ownerCookie: cookie.slice('kino-owner.session_token='.length),

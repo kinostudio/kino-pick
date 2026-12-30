@@ -133,6 +133,15 @@ async function run(browser, width, mode) {
             start + limit < rows.length ? String(start + limit) : null,
         });
       }
+      // The native resolver denies subsequent scoped reads as well after
+      // a revoked gallery page. Do not mock an authorized access snapshot
+      // or an unrelated 404 as the denied recipient's download state.
+      if (
+        mode === 'denied' &&
+        logs.pages.some(({ status }) => status === 403) &&
+        (p.endsWith('/access') || p.endsWith('/downloads'))
+      )
+        return reply(401, { error: { code: 'GUEST_ACCESS_REQUIRED' } });
       if (p.endsWith('/access')) return reply(200, { access: session });
       if (p.endsWith('/capabilities')) return reply(200, { enabled: false });
       if (p.endsWith('/heading'))
@@ -180,6 +189,11 @@ async function run(browser, width, mode) {
         page.getByText('此連結目前無法使用，請聯絡攝影師。'),
       ).toBeVisible();
       await expect(cards).toHaveCount(0);
+      await expect(
+        page.getByRole('heading', { name: 'Kino Pick 相簿連結', exact: true }),
+      ).toBeVisible();
+      await expect(page.getByTestId('guest-downloads-panel')).toHaveCount(0);
+      await expect(page.getByLabel('近期通知')).toHaveCount(0);
       assert.equal(logs.pages.filter((x) => x.status === 403).length, 1);
       return;
     }

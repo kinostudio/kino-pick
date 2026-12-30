@@ -844,6 +844,13 @@ export function AlbumGallery({
           }),
     [photoFilter, reviewSummary, sortedPhotos],
   );
+  const downloadableVisibleIds = useMemo(
+    () =>
+      visiblePhotos
+        .filter((photo) => photo.processing === 'succeeded')
+        .map((photo) => photo.id),
+    [visiblePhotos],
+  );
   const requestSequence = useRef(0);
   const requestController = useRef<AbortController | null>(null);
   const photoSelectionGeneration = useRef(0);
@@ -870,6 +877,11 @@ export function AlbumGallery({
     return active && canOpenPreview(active) ? [...visible, active] : visible;
   }, [activePhotoId, sortedPhotos, visiblePhotos]);
   const activePhotoIdRef = useRef(activePhotoId);
+  const pendingBoundaryNext = useRef<{
+    albumId: string;
+    photoId: string;
+    generation: number;
+  } | null>(null);
   const openedLightboxHistoryRef = useRef(false);
   useEffect(() => {
     activePhotoIdRef.current = activePhotoId;
@@ -1722,8 +1734,29 @@ export function AlbumGallery({
         (photo) => photo.id === activePhotoIdRef.current,
       );
       const nextIndex = currentIndex + direction;
-      if (currentIndex < 0 || nextIndex < 0 || nextIndex >= photos.length)
+      if (currentIndex < 0 || nextIndex < 0) return;
+      if (nextIndex >= photos.length) {
+        const current = galleryRef.current;
+        const photoId = activePhotoIdRef.current;
+        if (
+          direction === 1 &&
+          mayFindMore &&
+          photoId &&
+          current.albumId === albumId &&
+          current.nextCursor !== null &&
+          !current.loading &&
+          !current.loadingMore &&
+          !requestController.current
+        ) {
+          pendingBoundaryNext.current = {
+            albumId,
+            photoId,
+            generation: photoSelectionGeneration.current,
+          };
+          void loadNextPage();
+        }
         return;
+      }
       const nextPhoto = photos[nextIndex];
       if (!nextPhoto) return;
       writePhotoUrl(nextPhoto.id, false);
@@ -1735,8 +1768,43 @@ export function AlbumGallery({
         generation: photoSelectionGeneration.current,
       });
     },
-    [advancePhotoSelectionGeneration, albumId, readyPhotos, writePhotoUrl],
+    [
+      advancePhotoSelectionGeneration,
+      albumId,
+      loadNextPage,
+      mayFindMore,
+      readyPhotos,
+      writePhotoUrl,
+    ],
   );
+  // A user-initiated boundary read must never reopen or move a different photo.
+  // If another page has no matching next preview, leave the next control usable.
+  useEffect(() => {
+    const pending = pendingBoundaryNext.current;
+    if (!pending) return;
+    if (
+      pending.albumId !== albumId ||
+      pending.photoId !== activePhotoIdRef.current ||
+      pending.generation !== photoSelectionGeneration.current
+    ) {
+      pendingBoundaryNext.current = null;
+      return;
+    }
+    if (galleryForRender.loadingMore) return;
+    pendingBoundaryNext.current = null;
+    if (galleryForRender.error) return;
+    const index = readyPhotos.findIndex(
+      (photo) => photo.id === pending.photoId,
+    );
+    if (index >= 0 && index < readyPhotos.length - 1) moveLightbox(1);
+  }, [
+    albumId,
+    activePhotoId,
+    galleryForRender.error,
+    galleryForRender.loadingMore,
+    moveLightbox,
+    readyPhotos,
+  ]);
   const moveLightboxRef = useRef(moveLightbox);
   useLayoutEffect(() => {
     moveLightboxRef.current = moveLightbox;
@@ -2077,6 +2145,19 @@ export function AlbumGallery({
           </div>
         </div>
 
+        {galleryForRender.nextCursor !== null && (
+          <p
+            className="mt-2 text-sm text-stone-600"
+            data-testid="owner-gallery-loaded-scope"
+          >
+            已載入 {loadedCount}
+            {photoCount !== null && photoCount >= loadedCount
+              ? ` / ${photoCount}`
+              : ''}{' '}
+            張照片 · 排序限已載入照片
+          </p>
+        )}
+
         {Array.from(metadataQueue.errors, ([key, message]) => (
           <p key={key} role="alert">
             {galleryForRender.photos.find(
@@ -2092,11 +2173,11 @@ export function AlbumGallery({
           <div className="owner-multi-tray" aria-label="多選操作">
             <button
               type="button"
+              title="限目前篩選且可下載的已載入照片"
+              disabled={downloadableVisibleIds.length === 0}
               onClick={() =>
                 setPicked((current) => {
-                  const ids = visiblePhotos
-                    .filter((p) => p.processing === 'succeeded')
-                    .map((p) => p.id);
+                  const ids = downloadableVisibleIds;
                   const next = new Set(current);
                   if (ids.every((id) => next.has(id)))
                     ids.forEach((id) => next.delete(id));
@@ -2105,11 +2186,14 @@ export function AlbumGallery({
                 })
               }
             >
-              {visiblePhotos
-                .filter((p) => p.processing === 'succeeded')
-                .every((p) => picked.has(p.id))
-                ? '全部取消'
-                : '全選'}
+              {downloadableVisibleIds.length > 0 &&
+              downloadableVisibleIds.every((id) => picked.has(id))
+                ? galleryForRender.nextCursor !== null
+                  ? '取消已載入全選'
+                  : '全部取消'
+                : galleryForRender.nextCursor !== null
+                  ? '全選已載入'
+                  : '全選'}
             </button>{' '}
             {galleryForRender.photos.length > 0 && downloadControls}
           </div>
@@ -2570,7 +2654,22 @@ export function AlbumGallery({
                     aria-atomic="true"
                   >
                     {activePhotoIndex + 1} / {readyPhotos.length}
+                    {galleryForRender.nextCursor !== null &&
+                      mayFindMore &&
+                      '（已載入可檢視）'}
                   </p>
+                  {galleryForRender.loadingMore && (
+                    <p role="status" className="text-xs">
+                      載入後續照片中…
+                    </p>
+                  )}
+                  {galleryForRender.error &&
+                    galleryForRender.nextCursor !== null && (
+                      <p role="alert" className="text-xs">
+                        載入後續照片失敗。{errorMessage(galleryForRender.error)}
+                        可按下一張重試。
+                      </p>
+                    )}
                 </div>
                 <div className="kino-photo-detail-header-actions">
                   <div
@@ -3223,7 +3322,12 @@ export function AlbumGallery({
                   disabled={
                     anyPending ||
                     activePhotoIndex < 0 ||
-                    activePhotoIndex >= readyPhotos.length - 1
+                    (activePhotoIndex >= readyPhotos.length - 1 &&
+                      (galleryForRender.nextCursor === null || !mayFindMore))
+                  }
+                  aria-disabled={
+                    activePhotoIndex >= readyPhotos.length - 1 &&
+                    galleryForRender.loadingMore
                   }
                   onClick={() => moveLightbox(1)}
                 >

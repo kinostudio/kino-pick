@@ -55,6 +55,17 @@ jobs:
       - run: pnpm exec playwright install chromium
       - name: Guest wall thumbnail decoding, paging recovery and revoked access
         run: node apps/worker/tests/guest-wall-recovery.acceptance.mjs
+      - name: Guest wall HTTP/2 bounded image admission and cancellation
+        run: node apps/worker/tests/guest-wall-h2-admission.acceptance.mjs
+      - name: Restricted Guest album and independently authorized download scopes
+        working-directory: apps/worker
+        run: node tests/guest-restricted-album-browser.mjs
+      - name: Guest derivative authorization scope and exact private bytes
+        working-directory: apps/worker
+        run: node tests/thumbnail-native-focused.mjs
+      - name: Owner gallery page-boundary navigation and loaded selection scope
+        working-directory: apps/worker
+        run: node tests/owner-gallery-pagination-focused.mjs
       - run: pnpm exec playwright test --config playwright.freehand.config.ts
       - run: pnpm exec playwright test --config playwright.guest-annotations-freehand.config.ts
       - run: pnpm exec playwright test --config playwright.owner-annotation-freehand.config.ts

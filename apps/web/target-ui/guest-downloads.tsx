@@ -203,14 +203,19 @@ export function GuestDownloadsPanel({
   viewable = true,
   compact = false,
   onViewAccessLost,
+  onAvailable,
 }: {
   albumId: string;
   compact?: boolean;
   /** When false, the gallery endpoint already denied view access; downloads authorize independently. */
   viewable?: boolean;
   onViewAccessLost?: () => void;
+  onAvailable?: (status: PageState['status']) => void;
 }) {
   const [state, setState] = useState<PageState>({ status: 'loading' });
+  useEffect(() => {
+    onAvailable?.(state.status);
+  }, [onAvailable, state.status]);
   const [cursorStack, setCursorStack] = useState<Array<string | null>>([null]);
   const [pageIndex, setPageIndex] = useState(0);
   const headingId = useId();

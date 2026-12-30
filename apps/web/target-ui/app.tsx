@@ -1317,7 +1317,11 @@ function ContentRouter({
         />
       );
     }
-    if (segments[1] === 'albums' && segments.length === 3) {
+    if (
+      segments[1] === 'albums' &&
+      segments.length === 3 &&
+      z.uuid().safeParse(segments[2]).success
+    ) {
       return <GuestAlbumPage albumId={segments[2] ?? ''} />;
     }
     return <HomePage notFound />;

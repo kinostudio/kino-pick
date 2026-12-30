@@ -5,6 +5,8 @@ import { StudioIcon } from './studio-icons';
 import { appendGuestLinkPassword } from './guest-link';
 import { displayReference } from './display-reference';
 import {
+  advancedInvitePermissionNames,
+  initialInvitePermissions,
   scopedInvitePermissionAvailable,
   supplementalInvitePermissionAvailable,
 } from './invite-permission-availability';
@@ -34,7 +36,6 @@ import {
 } from '../../../packages/contracts/src/invites';
 import {
   guestPasswordSchema,
-  guestPermissionsSchema,
   type GuestPermission,
 } from '../../../packages/contracts/src/guest-access';
 import { AlbumSelectionPolicyConfiguration } from './selection-policy-configuration';
@@ -47,38 +48,6 @@ const albumPageSchema = z
     nextCursor: z.string().nullable(),
   })
   .strict();
-
-const permissionsDefault: z.infer<typeof guestPermissionsSchema> = {
-  can_view: true,
-  can_download_preview: false,
-  can_download_original: false,
-  can_select: false,
-  can_rate: false,
-  can_favorite: false,
-  can_tag: false,
-  can_annotate: false,
-  can_comment: false,
-  can_submit: false,
-  can_view_own_history: false,
-  can_compare_versions: false,
-};
-
-function initialInvitePermissions(
-  capability: z.infer<typeof inviteCapabilitiesSchema> | null,
-) {
-  const permissions = { ...permissionsDefault };
-  for (const permission of [
-    'can_favorite',
-    'can_annotate',
-    'can_comment',
-    'can_compare_versions',
-  ] as const) {
-    permissions[permission] =
-      scopedInvitePermissionAvailable(capability, permission) &&
-      supplementalInvitePermissionAvailable(capability, permission);
-  }
-  return permissions;
-}
 
 const permissionLabels: Record<GuestPermission, string> = {
   can_view: '查看相簿',
@@ -100,16 +69,6 @@ const basicPermissionNames = [
   'can_download_original',
   'can_select',
   'can_submit',
-] as const satisfies readonly GuestPermission[];
-
-const advancedPermissionNames = [
-  'can_rate',
-  'can_favorite',
-  'can_tag',
-  'can_annotate',
-  'can_comment',
-  'can_view_own_history',
-  'can_compare_versions',
 ] as const satisfies readonly GuestPermission[];
 
 const accessModes = [
@@ -396,7 +355,9 @@ function InviteCreateForm({
   const handledShareSequence = useRef<number | null>(null);
   const [clientLabel, setClientLabel] = useState('');
   const [mode, setMode] = useState<AccessMode>('generated_password');
-  const [permissions, setPermissions] = useState({ ...permissionsDefault });
+  const [permissions, setPermissions] = useState(() =>
+    initialInvitePermissions(null),
+  );
   const advancedPermissionsRef = useRef<HTMLDetailsElement>(null);
   const [customPassword, setCustomPassword] = useState('');
   const [expiryPreset, setExpiryPreset] = useState('14');
@@ -1671,17 +1632,17 @@ function InviteCreateForm({
               <summary className="cursor-pointer break-words font-medium">
                 進階權限（已開啟{' '}
                 {
-                  advancedPermissionNames.filter(
+                  advancedInvitePermissionNames.filter(
                     (permission) => effectivePermissions[permission],
                   ).length
                 }{' '}
                 項）
               </summary>
               <p className="mt-2 text-sm text-stone-600">
-                預設開啟可用的收藏、註記、留言、比較版本；其他項目可逐項設定。
+                預設開啟所有可用的進階權限，可逐項關閉。
               </p>
               <ul className="mt-3 grid min-w-0 gap-2 sm:grid-cols-2">
-                {advancedPermissionNames.map(renderPermission)}
+                {advancedInvitePermissionNames.map(renderPermission)}
               </ul>
             </details>
           </details>

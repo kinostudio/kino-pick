@@ -258,6 +258,87 @@ export async function guestFeedbackChecks({
     height: 10,
   });
   await check(
+    'Guest feedback batch reads preserve identity, scope and live revocation between statements',
+    async () => {
+      const author = await createGuest(1 | 16 | 32);
+      const other = await createSession(author.inviteId);
+      const ids = [secondPhoto.photoId, photoId];
+      const reads = [readRatings, readFavorites];
+      const rating = await putRating(enabled, author, albumId, photoId, {
+        requestId: randomUUID(),
+        versionId,
+        stars: 4,
+      });
+      const favorite = await putFavorite(enabled, author, albumId, photoId, {
+        requestId: randomUUID(),
+        versionId,
+        favored: true,
+      });
+      assert.equal(rating.status, 200);
+      assert.equal(favorite.status, 200);
+      const before = await feedbackCommandCount();
+      for (const [index, read] of reads.entries()) {
+        const authored = await read(enabled, author, albumId, ids);
+        assert.equal(authored.status, 200);
+        const actual = (await authored.json()).items;
+        assert.deepEqual(
+          actual.map((item) => item.photoId),
+          ids,
+        );
+        assert.equal(
+          actual[0][index === 0 ? 'stars' : 'favored'],
+          index === 0 ? null : false,
+        );
+        assert.equal(
+          actual[1][index === 0 ? 'stars' : 'favored'],
+          index === 0 ? 4 : true,
+        );
+        const isolated = await read(enabled, other, albumId, ids);
+        assert.equal(isolated.status, 200);
+        assert.deepEqual(
+          (await isolated.json()).items.map(
+            (item) => item[index === 0 ? 'stars' : 'favored'],
+          ),
+          index === 0 ? [null, null] : [false, false],
+        );
+        for (const mixed of [
+          [photoId, randomUUID()],
+          [photoId, foreignPhoto.photoId],
+        ]) {
+          const denied = await read(enabled, author, albumId, mixed);
+          assert.equal(denied.status, 401);
+          assert.deepEqual(await denied.json(), {
+            error: { code: 'GUEST_ACCESS_REQUIRED' },
+          });
+        }
+        assert.equal(
+          (await read(enabled, undefined, albumId, ids)).status,
+          401,
+        );
+      }
+      assert.equal(await feedbackCommandCount(), before);
+      await db
+        .prepare(
+          'INSERT INTO guest_session_revocations(session_id,secret_hash) VALUES(?,?)',
+        )
+        .bind(author.id, author.secretHash)
+        .run();
+      for (const read of reads) {
+        assert.equal((await read(enabled, author, albumId, ids)).status, 401);
+        assert.equal((await read(enabled, other, albumId, ids)).status, 200);
+      }
+      await db
+        .prepare(
+          'INSERT INTO guest_invite_revocations(invite_id,actor_id,owner_session_id) VALUES(?,?,?)',
+        )
+        .bind(author.inviteId, owner, ownerSession.id)
+        .run();
+      for (const read of reads)
+        assert.equal((await read(enabled, other, albumId, ids)).status, 401);
+      assert.equal(await feedbackCommandCount(), before);
+    },
+  );
+  await check(
     'Guest feedback is default-off, validates mutation boundaries, and enforces independent rating/favorite scopes',
     async () => {
       const ratingGuest = await createGuest(16);

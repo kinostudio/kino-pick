@@ -58,8 +58,17 @@ export async function readGuestWithRecovery<T>(
       if (attempt + 1 >= maxAttempts) throw error;
       if (attempt === 2) onStalled?.();
       const delay = [350, 1000, 3000, 10000, 30000][attempt] ?? 60000;
+      const retryAfter =
+        status === 429 &&
+        typeof error === 'object' &&
+        error !== null &&
+        'retryAfterMs' in error
+          ? Number(error.retryAfterMs)
+          : 0;
+      // Do not overflow browser timers or run before an explicit retry due.
+      if (!Number.isFinite(retryAfter) || retryAfter > 2147483647) throw error;
       await waitUntilActive(
-        status === 429 ? Math.max(30000, delay) : delay,
+        status === 429 ? Math.max(30000, delay, retryAfter) : delay,
         signal,
       );
     }

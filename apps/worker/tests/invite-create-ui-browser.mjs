@@ -273,6 +273,7 @@ export async function runInviteCreateUiChecks({
   worker,
   disabledWorker,
   verifyDraftActivation = false,
+  expectFullAdvancedDefaults = false,
   base,
   ownerCookie,
   projectId,
@@ -285,6 +286,13 @@ export async function runInviteCreateUiChecks({
   let dropInviteResponse = false;
   let failNextInviteRetry = false;
   let capabilities;
+  const preExistingGrants = (
+    await db
+      .prepare(
+        'SELECT id,permissions_mask AS mask FROM guest_invites ORDER BY id',
+      )
+      .all()
+  ).results;
   try {
     if (verifyDraftActivation)
       await verifyDraftShare({
@@ -478,13 +486,28 @@ export async function runInviteCreateUiChecks({
     await expect(page.getByTestId('invite-permission-can_rate')).toBeHidden();
     ensure(capabilities, 'The invite capabilities must be loaded.');
     const defaultOn = [
+      ['can_rate', capabilities.feedbackEnabled],
       ['can_favorite', capabilities.feedbackEnabled],
+      ['can_tag', capabilities.tagsEnabled],
       ['can_annotate', capabilities.annotationsEnabled],
       ['can_comment', capabilities.commentsEnabled],
+      ['can_view_own_history', capabilities.historyEnabled],
       ['can_compare_versions', capabilities.versionComparisonEnabled],
     ]
-      .filter(([, available]) => available)
+      .filter(
+        ([permission, available]) =>
+          available &&
+          (!capabilities.validationScope ||
+            (
+              capabilities.validationScope.permissionNames ?? [
+                'can_view',
+                'can_select',
+                'can_submit',
+              ]
+            ).includes(permission)),
+      )
       .map(([permission]) => permission);
+    if (expectFullAdvancedDefaults) assert.equal(defaultOn.length, 7);
     const permissionState = await page
       .locator('[data-testid^="invite-permission-"]')
       .evaluateAll((nodes) =>
@@ -518,7 +541,7 @@ export async function runInviteCreateUiChecks({
         .map((permission) => permission.name)
         .sort(),
       [...defaultOn].sort(),
-      'The invite form must default only to available favorites, annotations, comments and version comparison.',
+      'The invite form must default to all available advanced permissions, never the basic optional permissions.',
     );
     await expect(advancedPermissions.locator('summary')).toContainText(
       `已開啟 ${defaultOn.length} 項`,
@@ -537,6 +560,19 @@ export async function runInviteCreateUiChecks({
         page.getByTestId('invite-permission-' + permission),
       ).toBeVisible();
     }
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const checked = await page
+        .locator('[data-testid^="invite-permission-"]:checked')
+        .evaluateAll((nodes) =>
+          nodes.map((node) =>
+            node.getAttribute('data-testid')?.replace('invite-permission-', ''),
+          ),
+        );
+      assert.deepEqual(checked.sort(), [...defaultOn].sort());
+      await expect(advancedPermissions.locator('summary')).toBeVisible();
+    }
+    await page.setViewportSize({ width: 375, height: 812 });
     const ratePermission = page.getByTestId('invite-permission-can_rate');
     const permissionTag = ratePermission.locator('..');
     const tagGeometry = await permissionTag.evaluate((node) => {
@@ -557,8 +593,9 @@ export async function runInviteCreateUiChecks({
         tagGeometry.opacity === '0',
       'The checkbox must visually disappear and its full tag must remain tappable.',
     );
+    const initiallyRated = defaultOn.includes('can_rate');
     await permissionTag.click({ position: { x: 8, y: 10 } });
-    await expect(ratePermission).toBeChecked();
+    await expect(ratePermission).toBeChecked({ checked: !initiallyRated });
     ensure(
       (await permissionTag.evaluate(
         (node) => getComputedStyle(node).backgroundColor,
@@ -567,8 +604,10 @@ export async function runInviteCreateUiChecks({
     );
     await ratePermission.focus();
     await ratePermission.press('Space');
-    await expect(ratePermission).not.toBeChecked();
+    await expect(ratePermission).toBeChecked({ checked: initiallyRated });
     await ratePermission.press('Space');
+    await expect(ratePermission).toBeChecked({ checked: !initiallyRated });
+    if (initiallyRated) await ratePermission.press('Space');
     await expect(ratePermission).toBeChecked();
     await expect(
       page.getByText('下載預覽（尚未可用）', { exact: true }),
@@ -644,12 +683,13 @@ export async function runInviteCreateUiChecks({
         linkOnlyBody.permissions.can_rate &&
         linkOnlyBody.permissions.can_favorite ===
           defaultOn.includes('can_favorite') &&
-        !linkOnlyBody.permissions.can_tag &&
+        linkOnlyBody.permissions.can_tag === defaultOn.includes('can_tag') &&
         linkOnlyBody.permissions.can_annotate ===
           defaultOn.includes('can_annotate') &&
         linkOnlyBody.permissions.can_comment ===
           defaultOn.includes('can_comment') &&
-        !linkOnlyBody.permissions.can_view_own_history &&
+        linkOnlyBody.permissions.can_view_own_history ===
+          defaultOn.includes('can_view_own_history') &&
         linkOnlyBody.permissions.can_compare_versions ===
           defaultOn.includes('can_compare_versions'),
       'Independent basic and advanced permission choices were not preserved in the request.',
@@ -669,8 +709,10 @@ export async function runInviteCreateUiChecks({
       .first();
     const defaultMask =
       (defaultOn.includes('can_favorite') ? 32 : 0) +
+      (defaultOn.includes('can_tag') ? 64 : 0) +
       (defaultOn.includes('can_annotate') ? 128 : 0) +
       (defaultOn.includes('can_comment') ? 256 : 0) +
+      (defaultOn.includes('can_view_own_history') ? 1024 : 0) +
       (defaultOn.includes('can_compare_versions') ? 2048 : 0);
     ensure(
       linkOnlyRow?.permissionsMask === 531 + defaultMask &&
@@ -734,14 +776,18 @@ export async function runInviteCreateUiChecks({
     await page.getByRole('button', { name: '再建立一筆邀請' }).click();
     ensure(
       !(await advancedPermissions.evaluate((node) => node.open)) &&
-        !(await page.getByTestId('invite-permission-can_rate').isChecked()),
+        (await page.getByTestId('invite-permission-can_rate').isChecked()) ===
+          defaultOn.includes('can_rate'),
       'A new invite must reset advanced permissions and collapse their section.',
     );
-    for (const permission of defaultOn) {
-      await expect(
-        page.getByTestId(`invite-permission-${permission}`),
-      ).toBeChecked();
-    }
+    const resetChecked = await page
+      .locator('[data-testid^="invite-permission-"]:checked')
+      .evaluateAll((nodes) =>
+        nodes.map((node) =>
+          node.getAttribute('data-testid')?.replace('invite-permission-', ''),
+        ),
+      );
+    assert.deepEqual(resetChecked.sort(), [...defaultOn].sort());
     await page.getByTestId(`invite-album-${albumId}`).check();
     await page.getByTestId('invite-mode-generated_password').click();
     await create.click();
@@ -758,6 +804,13 @@ export async function runInviteCreateUiChecks({
       'Generated-password mode must not submit a caller password.',
     );
     const generatedRequestId = attempts.at(-1).requestId;
+    assert.deepEqual(
+      Object.keys(generatedBody.permissions)
+        .filter((name) => generatedBody.permissions[name])
+        .sort(),
+      ['can_view', ...defaultOn].sort(),
+      'Fresh invitation must retain all available advanced defaults and no basic optional grants.',
+    );
     ensure(
       (await commandCount(db, generatedRequestId)) === 1,
       'The generated-password invite must commit once.',
@@ -1049,6 +1102,13 @@ export async function runInviteCreateUiChecks({
       'Reopening the invite modal must retain the pending request ID.',
     );
     const customPayload = JSON.parse(customFirstAttempt.body);
+    assert.deepEqual(customPayload.pickRange, { minimum: 0, maximum: 0 });
+    assert.deepEqual(
+      Object.keys(customPayload.permissions)
+        .filter((name) => customPayload.permissions[name])
+        .sort(),
+      ['can_view', ...defaultOn].sort(),
+    );
     assert.deepEqual(
       customPayload.albumIds,
       [albumId],
@@ -1134,10 +1194,35 @@ export async function runInviteCreateUiChecks({
     await page.getByRole('button', { name: '再建立一筆邀請' }).click();
     await page.getByTestId(`invite-album-${albumId}`).check();
     await page.getByTestId('invite-mode-generated_password').click();
+    if (defaultOn.includes('can_rate')) {
+      const allPermissions = page.locator(
+        'details.share-invite-permission-set',
+      );
+      if (!(await allPermissions.evaluate((node) => node.open)))
+        await allPermissions.locator(':scope > summary').click();
+      if (!(await advancedPermissions.evaluate((node) => node.open)))
+        await advancedPermissions.locator(':scope > summary').click();
+      await expect(ratePermission).toBeChecked();
+      await ratePermission.locator('..').click({ position: { x: 8, y: 10 } });
+      await expect(ratePermission).not.toBeChecked();
+    }
     dropInviteResponse = true;
     await create.click();
     await expect(page.getByTestId('invite-uncertain-status')).toBeVisible();
     const recoveryAttempt = attempts.at(-1);
+    const recoveryPayload = JSON.parse(recoveryAttempt.body);
+    assert.equal(
+      recoveryPayload.pickRange,
+      undefined,
+      'Project-scoped creation must not invent a single-album pick range.',
+    );
+    assert.deepEqual(
+      Object.keys(recoveryPayload.permissions)
+        .filter((name) => recoveryPayload.permissions[name])
+        .sort(),
+      ['can_view', ...defaultOn.filter((name) => name !== 'can_rate')].sort(),
+      'An explicit OFF choice must override the rating default without changing other grants.',
+    );
     await page.getByRole('button', { name: '查詢建立結果' }).click();
     await expect(page.getByTestId('invite-metadata-result')).toBeVisible();
     ensure(
@@ -1147,6 +1232,19 @@ export async function runInviteCreateUiChecks({
     ensure(
       (await commandCount(db, recoveryAttempt.requestId)) === 1,
       'Recovery after a committed lost response must not create a duplicate invite.',
+    );
+    const recoveredGrant = await db
+      .prepare(
+        `SELECT i.permissions_mask AS permissionsMask
+         FROM guest_invites i JOIN invite_creation_commands c ON c.invite_id=i.id
+         WHERE c.request_id=?`,
+      )
+      .bind(recoveryAttempt.requestId)
+      .first();
+    assert.equal(
+      recoveredGrant?.permissionsMask,
+      1 + defaultMask,
+      'The committed invitation must preserve rating OFF and the other available advanced default grants.',
     );
     ensure(
       (await page.getByTestId('invite-share-link-0').count()) === 0 &&
@@ -1189,6 +1287,19 @@ export async function runInviteCreateUiChecks({
       .prepare('SELECT count(*) AS n FROM invite_creation_commands')
       .first();
     assert.equal(afterDisabled.n, beforeDisabled.n);
+    const currentGrants = new Map(
+      (
+        await db
+          .prepare('SELECT id,permissions_mask AS mask FROM guest_invites')
+          .all()
+      ).results.map(({ id, mask }) => [id, mask]),
+    );
+    for (const { id, mask } of preExistingGrants)
+      assert.equal(
+        currentGrants.get(id),
+        mask,
+        'Existing invitation grant changed.',
+      );
     await disabledContext.close();
     await context.close();
   } finally {
