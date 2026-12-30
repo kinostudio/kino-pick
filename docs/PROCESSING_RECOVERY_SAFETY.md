@@ -10,6 +10,8 @@ The original and occupied fixed slots are read only; SHA, source header/orientat
 
 Migration 0079 must be adopted only through the documented production schema-adoption process, independently approved, with verified before/after hashes, bookmark, local rehearsal, unchanged historical rows, FK check and ledger receipt. Do not fabricate adoption evidence. Initial deployment must keep PROCESSING_RECOVERY_ENABLED=false and release gate verifies that binding. A subsequent independently approved pilot release must change the checked release gate explicitly and specify one exact job UUID in PROCESSING_RECOVERY_PILOT_JOB_ID; runtime refuses production enable without it. Inspect owner/guest results and exact original/thumbnail SHA and reservation before considering further authorization. Disable recovery afterward and retain schema, audit, queue and expiry guards. Never restore older D1 snapshots after concurrent writes.
 
+The public release record for 0079 carries a SHA-256 commitment to the actual captured Time Travel bookmark, not the raw bookmark. The raw bookmark, complete SQL exports and restore/adoption proof remain in an access-restricted private backup; verify the public commitment against that evidence before release. The gate requires the exact 0079 commitment plus the private-storage marker and rejects a raw bookmark for this adoption, while preserving the existing schema-chain, migration-file, parity, FK and ledger checks. Legacy entries retain their original validation rules.
+
 ## Local verification
 
 - pnpm typecheck

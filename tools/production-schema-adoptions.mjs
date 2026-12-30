@@ -66,8 +66,12 @@ export function validateSchemaAdoptions(record, local) {
       'ADOPTION_SCHEMA_CHAIN',
     );
     need(
-      typeof item.timeTravelBookmarkBefore === 'string' &&
-        item.timeTravelBookmarkBefore.length > 0 &&
+      (name === '0079_processing_recovery.sql'
+        ? hex64(item.timeTravelBookmarkSha256Before) &&
+          item.bookmarkStoredPrivately === true &&
+          item.timeTravelBookmarkBefore === undefined
+        : typeof item.timeTravelBookmarkBefore === 'string' &&
+          item.timeTravelBookmarkBefore.length > 0) &&
         item.preExistingTableDataUnchanged === true &&
         item.foreignKeyViolations === 0 &&
         item.ledgerRecorded === true &&

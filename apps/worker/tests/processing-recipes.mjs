@@ -4,7 +4,7 @@ import { chromium, expect } from '@playwright/test';
 import { unstable_splitSqlQuery } from 'wrangler';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { makeSignature } from 'better-auth/crypto';
@@ -1376,8 +1376,9 @@ try {
         (await db.prepare('PRAGMA foreign_key_check').all()).results,
         [],
       );
+      await mkdir('.local', { recursive: true });
       await writeFile(
-        '../../diagnostics/recovery-native-proof.json',
+        '.local/recovery-native-proof.json',
         JSON.stringify(
           {
             status: 'local-only',
