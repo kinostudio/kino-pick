@@ -229,7 +229,9 @@ export function verifyProductionRelease({
       text('STORAGE_AUTODELETE_ENABLED') === 'false' &&
       text('STORAGE_RETENTION_DRY_RUN') === 'true' &&
       text('REGISTRATION_MODE') === 'closed' &&
-      text('PROCESSING_RECOVERY_ENABLED') === 'false',
+      (text('PROCESSING_RECOVERY_ENABLED') === 'false' ||
+        (phase === 'predeploy' &&
+          !bindings.has('PROCESSING_RECOVERY_ENABLED'))),
     'RELEASE_LIVE_SAFETY',
   );
   need(

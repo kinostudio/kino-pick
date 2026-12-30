@@ -163,6 +163,21 @@ test('production release requires frozen source, exact parent, private storage a
     verifyProductionRelease(input).status,
     'passed_production_release',
   );
+  // The exact old pre-deploy Worker predates the new default-off binding.
+  const withoutRecovery = (worker) => ({
+    ...worker,
+    settings: {
+      ...worker.settings,
+      bindings: worker.settings.bindings.filter(
+        (b) => b.name !== 'PROCESSING_RECOVERY_ENABLED',
+      ),
+    },
+  });
+  assert.equal(
+    verifyProductionRelease({ ...input, worker: withoutRecovery(input.worker) })
+      .status,
+    'passed_production_release',
+  );
   const denied = [
     [
       { ...input, cutover: { ...input.cutover, exactProductParity: false } },
@@ -204,6 +219,25 @@ test('production release requires frozen source, exact parent, private storage a
       productionSchedules: { schedules: [{ cron: '*/10 * * * *' }] },
     },
   };
+  assert.throws(
+    () =>
+      verifyProductionRelease({
+        ...post,
+        worker: withoutRecovery(post.worker),
+      }),
+    { message: 'RELEASE_LIVE_SAFETY' },
+  );
+  const enabled = {
+    ...post.worker,
+    settings: {
+      bindings: post.worker.settings.bindings.map((b) =>
+        b.name === 'PROCESSING_RECOVERY_ENABLED' ? { ...b, text: 'true' } : b,
+      ),
+    },
+  };
+  assert.throws(() => verifyProductionRelease({ ...post, worker: enabled }), {
+    message: 'RELEASE_LIVE_SAFETY',
+  });
   assert.equal(
     verifyProductionRelease(post).cloudflare.signedUpstreamOnly,
     true,
