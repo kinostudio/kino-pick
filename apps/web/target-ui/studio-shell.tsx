@@ -61,6 +61,7 @@ export function StudioShell({
   workspaceName,
   accountLabel = '管理員',
   signingOut,
+  signOutError,
   onSignOut,
 }: {
   children: ReactNode;
@@ -68,6 +69,7 @@ export function StudioShell({
   workspaceName?: string | undefined;
   accountLabel?: string | undefined;
   signingOut: boolean;
+  signOutError: string | null;
   onSignOut: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -263,6 +265,14 @@ export function StudioShell({
               <StudioIcon name="logout" />
               <span>{signingOut ? '登出中…' : '登出'}</span>
             </button>
+            {signOutError && (
+              <p
+                role="alert"
+                className="mt-2 px-2 text-xs leading-5 text-red-600"
+              >
+                {signOutError}
+              </p>
+            )}
           </div>
         </aside>
         <div className="studio-content" inert={menuOpen}>

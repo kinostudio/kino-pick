@@ -429,3 +429,9 @@
     margin: 0.35rem;
   }
 }
+
+/* Both optional panels render null when disabled. Do not advertise an empty
+   disclosure; a loading, error or available panel still provides real UI. */
+.owner-advanced-organization:not(:has(> :not(summary))) {
+  display: none;
+}

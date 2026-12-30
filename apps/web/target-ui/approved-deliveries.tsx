@@ -1289,11 +1289,15 @@ function validateGuestDeliveryPage(
         read.delivery.albumId !== albumId ||
         read.delivery.status !== 'published' ||
         read.access.inviteId !== access.inviteId ||
+        (read.access.permissions.can_download_delivery &&
+          !access.permissions.can_download_original) ||
+        (read.access.permissions.can_view_delivery &&
+          !access.permissions.can_view) ||
         (!read.access.permissions.can_view_delivery &&
           !read.access.permissions.can_download_delivery),
     )
   ) {
-    throw new RequestFailure(null, 'RESPONSE_SCOPE_MISMATCH');
+    throw new RequestFailure(403, 'RESPONSE_SCOPE_MISMATCH');
   }
 }
 
@@ -1330,7 +1334,17 @@ type GuestPanelState =
       nextCursor: string | null;
     };
 
-export function GuestDeliveryPanel({ albumId }: { albumId: string }) {
+export function GuestDeliveryPanel({
+  albumId,
+  expectedAccess,
+  onAvailable,
+}: {
+  albumId: string;
+  expectedAccess?: z.infer<typeof guestAlbumAccessSchema>;
+  onAvailable?: (
+    state: 'loading' | 'denied' | 'present' | 'empty' | 'transient',
+  ) => void;
+}) {
   const validAlbumId = uuid.parse(albumId).toLowerCase();
   const [refreshNo, setRefreshNo] = useState(0);
   const [panel, setPanel] = useState<GuestPanelState>({
@@ -1353,7 +1367,10 @@ export function GuestDeliveryPanel({ albumId }: { albumId: string }) {
       .then((result) => {
         if (controller.signal.aborted || generationRef.current !== generation)
           return;
-        if (!result.enabled) {
+        if (
+          !result.enabled ||
+          (expectedAccess && !sameGuestAccess(expectedAccess, result.access))
+        ) {
           setPanel({
             status: 'disabled',
             albumId: validAlbumId,
@@ -1402,13 +1419,28 @@ export function GuestDeliveryPanel({ albumId }: { albumId: string }) {
       controller.abort();
       generationRef.current += 1;
     };
-  }, [validAlbumId, refreshNo]);
+  }, [validAlbumId, refreshNo, expectedAccess]);
 
   const current =
     panel.albumId === validAlbumId && panel.pageKey === refreshNo
       ? panel
       : null;
   const ready = current?.status === 'ready' ? current : null;
+
+  // In-flight refresh must not unmount the same invitation's retry control.
+  const availability =
+    !current || current.status === 'loading'
+      ? 'loading'
+      : current.status === 'disabled'
+        ? 'denied'
+        : current.status === 'error'
+          ? 'transient'
+          : ready && (ready.deliveries.length > 0 || ready.nextCursor)
+            ? 'present'
+            : 'empty';
+  useEffect(() => {
+    onAvailable?.(availability);
+  }, [availability, onAvailable]);
 
   async function loadMoreDeliveries() {
     if (!ready || !ready.nextCursor || loadingMore) return;
@@ -1465,12 +1497,12 @@ export function GuestDeliveryPanel({ albumId }: { albumId: string }) {
     }
   }
 
-  if (!current || current.status === 'loading' || current.status === 'disabled')
-    return null;
+  if (current?.status === 'disabled') return null;
   return (
     <section
       data-testid="approved-delivery-guest"
       className="min-w-0 rounded-lg border border-stone-300 bg-white p-4 text-stone-900"
+      aria-busy={!current || current.status === 'loading'}
       aria-labelledby={headingId}
     >
       <div className="flex min-w-0 items-start justify-between gap-3">
@@ -1485,7 +1517,9 @@ export function GuestDeliveryPanel({ albumId }: { albumId: string }) {
         <Button
           type="button"
           variant="outline"
+          aria-disabled={!current || current.status === 'loading'}
           onClick={() => {
+            if (!current || current.status === 'loading') return;
             setMoreError('');
             setLoadingMore(false);
             setRefreshNo((value) => value + 1);
@@ -1494,7 +1528,7 @@ export function GuestDeliveryPanel({ albumId }: { albumId: string }) {
           重新載入
         </Button>
       </div>
-      {current.status === 'ready' &&
+      {current?.status === 'ready' &&
         current.deliveries.some(
           (read) => read.access.permissions.can_download_delivery,
         ) && (
@@ -1507,7 +1541,9 @@ export function GuestDeliveryPanel({ albumId }: { albumId: string }) {
             )}
           />
         )}
-      {current.status === 'error' ? (
+      {!current || current.status === 'loading' ? (
+        <p role="status">正在確認成品交付…</p>
+      ) : current.status === 'error' ? (
         <p role="alert" className="mt-3 text-sm text-red-800">
           {current.message}
         </p>

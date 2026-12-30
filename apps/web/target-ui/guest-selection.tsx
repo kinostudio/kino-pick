@@ -1,4 +1,5 @@
 'use client';
+import { restoreHiddenControlFocus } from './optional-control-focus';
 import { PrototypeSegment } from './prototype-segment';
 import {
   currentContentLink,
@@ -415,6 +416,51 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     () => new Map(),
   );
   const [downloadQualities, setDownloadQualities] = useState<ZipQuality[]>([]);
+  const deliveryScope = albumAccess
+    ? guestApprovalAccessScope(albumAccess)
+    : null;
+  const [deliveryEntry, setDeliveryEntry] = useState({
+    scope: deliveryScope,
+    visible: false,
+  });
+  if (deliveryEntry.scope !== deliveryScope) {
+    setDeliveryEntry({ scope: deliveryScope, visible: false });
+  }
+  const reportDeliveryAvailable = useCallback(
+    (state: 'loading' | 'denied' | 'present' | 'empty' | 'transient') => {
+      setDeliveryEntry((previous) => {
+        if (previous.scope !== deliveryScope || state === 'loading')
+          return previous;
+        const visible = state === 'present' || state === 'transient';
+        return visible === previous.visible
+          ? previous
+          : { scope: deliveryScope, visible };
+      });
+    },
+    [deliveryScope],
+  );
+  const hasPhotoDownloads = Boolean(
+    albumAccess?.permissions.can_download_preview ||
+    albumAccess?.permissions.can_download_original,
+  );
+  const hasGuestDownloadTools =
+    hasPhotoDownloads ||
+    Boolean(
+      deliveryScope &&
+      deliveryEntry.scope === deliveryScope &&
+      deliveryEntry.visible,
+    );
+  if (!hasGuestDownloadTools && openPanel === 'download') setOpenPanel(null);
+  const lastDownloadFocus = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (hasGuestDownloadTools) return;
+    restoreHiddenControlFocus(lastDownloadFocus.current, moreButtonRef.current);
+    lastDownloadFocus.current = null;
+  }, [hasGuestDownloadTools]);
+  const trackDownloadFocus = (event: React.FocusEvent<HTMLElement>) => {
+    if (event.target instanceof HTMLElement)
+      lastDownloadFocus.current = event.target;
+  };
   const [downloadSelectionMode, setDownloadSelectionMode] = useState(false);
   const [downloadSelectedPhotoIds, setDownloadSelectedPhotoIds] = useState<
     Set<string>
@@ -667,6 +713,8 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
   const confirmTitleId = useId();
   const confirmDescId = useId();
   const lastActiveElementRef = useRef<HTMLElement | null>(null);
+  const lightboxWasOpenRef = useRef(false);
+  const lastOpenedPhotoIdRef = useRef<string | null>(null);
   const submitButtonRef = useRef<HTMLButtonElement | null>(null);
   const submitDialogRef = useRef<HTMLDivElement | null>(null);
   const submitSuccessRef = useRef<HTMLDivElement | null>(null);
@@ -1152,8 +1200,9 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     }
   };
 
-  const openLightbox = (photo: GalleryPhoto) => {
-    lastActiveElementRef.current = document.activeElement as HTMLElement | null;
+  const openLightbox = (photo: GalleryPhoto, trigger: HTMLButtonElement) => {
+    lastActiveElementRef.current = trigger;
+    lastOpenedPhotoIdRef.current = photo.id;
     writeGuestPhotoUrl(photo, true);
     restoreComparisonFocusRef.current = false;
     setComparisonOpen(false);
@@ -1167,7 +1216,6 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
     restoreComparisonFocusRef.current = false;
     setComparisonOpen(false);
     setActivePhoto(null);
-    lastActiveElementRef.current?.focus();
   };
 
   useEffect(() => {
@@ -1188,14 +1236,13 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
       setComparisonOpen(false);
       if (photo) {
         if (!activePhoto) {
-          lastActiveElementRef.current =
-            document.activeElement as HTMLElement | null;
+          lastActiveElementRef.current = null;
+          lastOpenedPhotoIdRef.current = photo.id;
         }
         setActivePhoto(photo);
         requestAnimationFrame(() => lightboxCloseRef.current?.focus());
       } else {
         setActivePhoto(null);
-        lastActiveElementRef.current?.focus();
       }
     };
     window.addEventListener('popstate', onHistoryChange);
@@ -1205,15 +1252,39 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
   const activeLightboxPhotoId = activePhoto?.id;
   const lightboxOpen = activeLightboxPhotoId !== undefined;
   useLayoutEffect(() => {
-    if (lightboxOpen && lightboxRef.current)
+    if (lightboxOpen && lightboxRef.current) {
+      lightboxWasOpenRef.current = true;
       return guardLightboxFocus(
         lightboxRef.current,
         () => lightboxCloseRef.current,
       );
+    }
+    if (!lightboxWasOpenRef.current) return;
+    lightboxWasOpenRef.current = false;
+    const opener = lastActiveElementRef.current;
+    const photoId = lastOpenedPhotoIdRef.current;
+    lastActiveElementRef.current = null;
+    lastOpenedPhotoIdRef.current = null;
+    // The modal and its focus guard must both be gone before restoring focus.
+    // Direct/back-forward entry can have no live opener, so use the gallery card.
+    const target = opener?.isConnected
+      ? opener
+      : photoId
+        ? document.querySelector<HTMLButtonElement>(
+            `[data-guest-photo-trigger="${photoId}"]`,
+          )
+        : null;
+    if (
+      target?.getClientRects().length &&
+      !target.closest('[hidden], [inert], [aria-hidden="true"]')
+    )
+      target.focus({ preventScroll: true });
   }, [lightboxOpen]);
   useLayoutEffect(() => {
-    if (activeLightboxPhotoId)
+    if (activeLightboxPhotoId) {
+      lastOpenedPhotoIdRef.current ??= activeLightboxPhotoId;
       restoreLostLightboxFocus(lightboxRef.current, lightboxCloseRef.current);
+    }
   }, [activeLightboxPhotoId]);
 
   // Keyboard navigation for Lightbox
@@ -1556,16 +1627,19 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                     onOpen={() => setOpenPanel(null)}
                     anotherPanelOpen={openPanel !== null}
                   />
-                  <button
-                    type="button"
-                    className="guest-hero-button"
-                    aria-label="下載"
-                    title="下載"
-                    aria-expanded={openPanel === 'download'}
-                    onClick={() => togglePanel('download')}
-                  >
-                    <StudioIcon name="download" width={20} height={20} />
-                  </button>
+                  {hasGuestDownloadTools && (
+                    <button
+                      type="button"
+                      className="guest-hero-button"
+                      onFocusCapture={trackDownloadFocus}
+                      aria-label="下載"
+                      title="下載"
+                      aria-expanded={openPanel === 'download'}
+                      onClick={() => togglePanel('download')}
+                    >
+                      <StudioIcon name="download" width={20} height={20} />
+                    </button>
+                  )}
                   <div className="guest-more-anchor" ref={moreAnchorRef}>
                     <button
                       type="button"
@@ -1826,9 +1900,13 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
 
               <div
                 className="guest-panel"
+                onFocusCapture={trackDownloadFocus}
                 aria-label="下載選項"
                 role="region"
-                hidden={openPanel !== 'download' && !downloadSelectionMode}
+                hidden={
+                  !hasGuestDownloadTools ||
+                  (openPanel !== 'download' && !downloadSelectionMode)
+                }
               >
                 <GuestZipDownloads
                   albumId={albumId}
@@ -1841,16 +1919,24 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                     onCancel: cancelDownloadSelection,
                   }}
                 />
-                {visitedPanels.download && (
-                  <div className="guest-album-utilities">
+                <div className="guest-album-utilities">
+                  {visitedPanels.download && hasPhotoDownloads && (
                     <GuestDownloadsPanel
                       albumId={albumId}
                       compact
                       onViewAccessLost={onAnnotationsUnauthorized}
                     />
-                    <GuestDeliveryPanel albumId={albumId} />
-                  </div>
-                )}
+                  )}
+                  {deliveryScope &&
+                    (visitedPanels.download || !hasPhotoDownloads) && (
+                      <GuestDeliveryPanel
+                        key={deliveryScope}
+                        albumId={albumId}
+                        {...(albumAccess && { expectedAccess: albumAccess })}
+                        onAvailable={reportDeliveryAvailable}
+                      />
+                    )}
+                </div>
               </div>
 
               {photos.length === 0 ? (
@@ -1899,10 +1985,11 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                             >
                               <button
                                 type="button"
-                                onClick={() =>
+                                data-guest-photo-trigger={photo.id}
+                                onClick={(event) =>
                                   downloadSelectionMode
                                     ? toggleDownloadSelection(photo.id)
-                                    : openLightbox(photo)
+                                    : openLightbox(photo, event.currentTarget)
                                 }
                                 aria-pressed={
                                   downloadSelectionMode

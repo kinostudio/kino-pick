@@ -4,6 +4,10 @@ import {
   isGuestEntryPath,
   parseGuestEntryFragment,
 } from './guest-link';
+import {
+  navigateGuestLinkTarget,
+  normalizeShortContentPath,
+} from './guest-short-entry';
 import normalDemo from './assets/home-demo/normal-manifest.json';
 import denseDemo from './assets/home-demo/manifest.json';
 import { paintScene, ringPath } from './home-scene';
@@ -25,6 +29,7 @@ export function guestLinkTarget(
   origin: string,
 ) {
   const url = new URL(input.trim());
+  url.pathname = normalizeShortContentPath(url.pathname);
   const credentials = parseGuestEntryFragment(url.hash);
   if (
     url.origin !== origin ||
@@ -327,7 +332,7 @@ export function HomePage({
               onSubmit={(event) => {
                 event.preventDefault();
                 try {
-                  window.location.assign(
+                  navigateGuestLinkTarget(
                     guestLinkTarget(link, password, window.location.origin),
                   );
                 } catch {

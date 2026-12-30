@@ -1,4 +1,5 @@
 'use client';
+import { monitorAdvancedOrganization } from './optional-control-focus';
 import { galleryMarkFields } from '../../../packages/contracts/src/gallery';
 import { PrototypeSegment } from './prototype-segment';
 import {
@@ -2040,7 +2041,10 @@ export function AlbumGallery({
                 {albumSettings}
                 {uploadContext && (
                   <>
-                    <details className="studio-settings">
+                    <details
+                      ref={monitorAdvancedOrganization}
+                      className="studio-settings owner-advanced-organization"
+                    >
                       <summary>進階相簿整理</summary>
                       <MatchingFilenameIndexPanel
                         workspaceId={uploadContext.workspaceId}

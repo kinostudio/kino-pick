@@ -3,9 +3,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './app';
 import { consumeGuestEntryFragment } from './guest-entry';
+import { canonicalizeShortContentLocation } from './guest-short-entry';
 
 installPhotoInteractionGuard(document);
 
+// Canonicalize only valid short content routes, before consuming the fragment.
+canonicalizeShortContentLocation();
 const guestEntryCredential = consumeGuestEntryFragment();
 
 const root = document.getElementById('root');

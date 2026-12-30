@@ -38,6 +38,7 @@ export async function readGuestWithRecovery<T>(
   read: () => Promise<T>,
   signal: AbortSignal,
   onStalled?: () => void,
+  maxAttempts = Infinity,
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     signal.throwIfAborted();
@@ -54,6 +55,7 @@ export async function readGuestWithRecovery<T>(
         ![408, 429, 500, 502, 503, 504].includes(status)
       )
         throw error;
+      if (attempt + 1 >= maxAttempts) throw error;
       if (attempt === 2) onStalled?.();
       const delay = [350, 1000, 3000, 10000, 30000][attempt] ?? 60000;
       await waitUntilActive(
