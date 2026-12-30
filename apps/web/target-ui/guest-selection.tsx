@@ -277,73 +277,112 @@ export function GuestAlbumPage({ albumId }: { albumId: string }) {
   return <GuestAlbumPageContent key={albumId} albumId={albumId} />;
 }
 
-function GuestAlbumHeader({
+function GuestRestrictedAlbum({
   albumId,
-  expiry,
-  roundNo = 1,
-  roundStatus = 'open',
   loggingOut,
-  downloadOnly = false,
-  canSelect = false,
+  logoutError,
   onLogout,
 }: {
   albumId: string;
-  expiry?: string | undefined;
-  roundNo?: number;
-  roundStatus?: string;
   loggingOut: boolean;
-  downloadOnly?: boolean;
-  canSelect?: boolean;
+  logoutError: string | null;
   onLogout: () => void;
 }) {
+  const [downloads, setDownloads] = useState<
+    'loading' | 'hidden' | 'error' | 'ready'
+  >('loading');
+  const [delivery, setDelivery] = useState<
+    'loading' | 'denied' | 'present' | 'empty' | 'transient'
+  >('loading');
+
+  // A denied gallery read does not prove that a separate download grant was
+  // denied. Do not present a download title or a stale gallery expiry until
+  // the independently scoped recipient panels have confirmed their own access.
+  const downloadsAllowed = downloads === 'ready';
+  const deliveryAllowed = delivery === 'present';
+  const permitted = downloadsAllowed || deliveryAllowed;
+  const notificationsAllowed = permitted || delivery === 'empty';
+  const denied = downloads === 'hidden' && delivery === 'denied';
+  const heading = downloadsAllowed
+    ? '照片下載'
+    : deliveryAllowed
+      ? '成品交付'
+      : '相簿連結';
+  const subtitle = downloadsAllowed
+    ? '相簿目前版本下載'
+    : deliveryAllowed
+      ? '已確認版本交付'
+      : '相簿目前無法瀏覽';
+
   return (
-    <header className="guest-album-header sticky top-0 z-20 border-b border-stone-200 bg-white/95 backdrop-blur">
-      <div className="guest-album-header-inner mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <div className="guest-album-brand-group">
-          <span aria-hidden="true" className="guest-album-logo-wrap">
-            <KinoLogo className="guest-album-logo" />
-          </span>
-          <div>
-            <h1 className="guest-album-brand text-lg font-semibold sm:text-xl">
-              Kino Pick{' '}
-              <span className="font-normal text-stone-500">
-                {downloadOnly ? '照片下載' : canSelect ? '線上挑片' : '相簿'}
-              </span>
-            </h1>
-            <p className="guest-album-context text-xs text-stone-500 sm:text-sm">
-              {downloadOnly ? (
-                '相簿目前版本下載'
-              ) : canSelect ? (
-                <>
-                  第 {roundNo} 輪挑片
-                  {roundStatus === 'submitted' && (
-                    <span className="ml-2 inline-flex items-center rounded bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-800">
-                      已送出凍結
-                    </span>
-                  )}
-                </>
-              ) : (
-                '瀏覽相簿'
-              )}
-            </p>
-            <GuestExpiry expiry={expiry} />
+    <div className="guest-studio guest-gallery-page guest-download-only min-h-screen bg-stone-50 text-stone-900">
+      <header className="guest-album-header sticky top-0 z-20 border-b border-stone-200 bg-white/95 backdrop-blur">
+        <div className="guest-album-header-inner mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="guest-album-brand-group">
+            <span aria-hidden="true" className="guest-album-logo-wrap">
+              <KinoLogo className="guest-album-logo" />
+            </span>
+            <div>
+              <h1 className="guest-album-brand text-lg font-semibold sm:text-xl">
+                Kino Pick{' '}
+                <span className="font-normal text-stone-500">{heading}</span>
+              </h1>
+              <p className="guest-album-context text-xs text-stone-500 sm:text-sm">
+                {subtitle}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            {notificationsAllowed && (
+              <GuestDeliveryNotifications albumId={albumId} />
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              disabled={loggingOut}
+              onClick={onLogout}
+              aria-label="離開相簿"
+            >
+              {loggingOut ? '登出中…' : '登出'}
+            </Button>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <GuestDeliveryNotifications albumId={albumId} />
-          {!downloadOnly && <GuestHistoryLink albumId={albumId} />}
-          <Button
-            type="button"
-            variant="outline"
-            disabled={loggingOut}
-            onClick={onLogout}
-            aria-label="離開相簿"
-          >
-            {loggingOut ? '登出中…' : '登出'}
-          </Button>
+      </header>
+      {logoutError && (
+        <div
+          role="alert"
+          className="mx-auto mt-4 max-w-6xl px-4 text-sm text-red-800 sm:px-6"
+        >
+          {logoutError}
         </div>
-      </div>
-    </header>
+      )}
+      <main className="guest-gallery-content mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        <p role="status" className="text-sm text-stone-600">
+          {denied
+            ? '此連結目前無法使用，請聯絡攝影師。'
+            : permitted
+              ? '相簿目前無法瀏覽；已開放的下載或交付顯示於下方。'
+              : '相簿目前無法瀏覽；如有開放下載或交付，內容會顯示於下方。'}
+        </p>
+        <button
+          type="button"
+          className="mt-4 min-h-11 rounded-md border border-stone-300 px-3 text-sm"
+          onClick={() => window.location.reload()}
+        >
+          重新載入
+        </button>
+        <GuestDownloadsPanel
+          albumId={albumId}
+          viewable={false}
+          onAvailable={setDownloads}
+        />
+        <GuestDeliveryPanel
+          albumId={albumId}
+          refreshViaPage
+          onAvailable={setDelivery}
+        />
+      </main>
+    </div>
   );
 }
 
@@ -1500,37 +1539,12 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
   if (photosState.status === 'error') {
     if (photosState.statusCode === 401) {
       return (
-        <div className="guest-studio guest-gallery-page guest-download-only min-h-screen bg-stone-50 text-stone-900">
-          <GuestAlbumHeader
-            expiry={albumAccess?.inviteExpiresAt}
-            albumId={albumId}
-            loggingOut={loggingOut}
-            downloadOnly
-            onLogout={() => void handleLogout()}
-          />
-          {logoutError && (
-            <div
-              role="alert"
-              className="mx-auto mt-4 max-w-6xl px-4 text-sm text-red-800 sm:px-6"
-            >
-              {logoutError}
-            </div>
-          )}
-          <main className="guest-gallery-content mx-auto max-w-6xl px-4 py-6 sm:px-6">
-            <p role="status" className="text-sm text-stone-600">
-              此連結目前無法使用，請聯絡攝影師。
-            </p>
-            <button
-              type="button"
-              className="mt-4 min-h-11 rounded-md border border-stone-300 px-3 text-sm"
-              onClick={() => window.location.reload()}
-            >
-              重新載入
-            </button>
-            <GuestDownloadsPanel albumId={albumId} viewable={false} />
-            <GuestDeliveryPanel albumId={albumId} refreshViaPage />
-          </main>
-        </div>
+        <GuestRestrictedAlbum
+          albumId={albumId}
+          loggingOut={loggingOut}
+          logoutError={logoutError}
+          onLogout={() => void handleLogout()}
+        />
       );
     }
     return (
@@ -2019,6 +2033,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
                                         : photo.thumbnailUrl
                                     }
                                     alt={photo.filename}
+                                    guestWallAdmission
                                     loading={photoIndex < 4 ? 'eager' : 'lazy'}
                                     fetchPriority={
                                       photoIndex === 0 ? 'high' : 'auto'

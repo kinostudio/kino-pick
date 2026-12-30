@@ -3,6 +3,7 @@ import { inviteCapabilitiesSchema } from '../../packages/contracts/src/invites';
 import {
   scopedInvitePermissionAvailable as scoped,
   supplementalInvitePermissionAvailable as available,
+  initialInvitePermissions,
 } from '../../apps/web/target-ui/invite-permission-availability';
 import {
   guestDownloadsCapability,
@@ -105,6 +106,94 @@ describe('invitation UI uses actual supported feature capabilities', () => {
       expect(available(all, permission)).toBe(true);
     expect(available(all, 'can_comment')).toBe(false);
   });
+  it('starts new links with all seven available advanced permissions and no optional basic grants', () => {
+    const all = inviteCapabilitiesSchema.parse({
+      ...original,
+      downloadsEnabled: true,
+      feedbackEnabled: true,
+      tagsEnabled: true,
+      annotationsEnabled: true,
+      commentsEnabled: true,
+      historyEnabled: true,
+      versionComparisonEnabled: true,
+    });
+    expect(initialInvitePermissions(all)).toEqual({
+      can_view: true,
+      can_download_preview: false,
+      can_download_original: false,
+      can_select: false,
+      can_rate: true,
+      can_favorite: true,
+      can_tag: true,
+      can_annotate: true,
+      can_comment: true,
+      can_submit: false,
+      can_view_own_history: true,
+      can_compare_versions: true,
+    });
+    const otherForm = initialInvitePermissions(all);
+    otherForm.can_tag = false;
+    expect(initialInvitePermissions(all).can_tag).toBe(true);
+  });
+
+  it('fails closed for missing capabilities, disabled features, and legacy or limited invite scopes', () => {
+    const scope = {
+      albumId: '613487da-e6ff-4ada-9b66-949f21fcfa2c',
+      projectId: '08954949-ae90-4353-be2f-ae4a8f40b78d',
+    };
+    const services = {
+      ...original,
+      feedbackEnabled: true,
+      tagsEnabled: true,
+      annotationsEnabled: true,
+      commentsEnabled: false,
+      historyEnabled: true,
+      versionComparisonEnabled: true,
+    };
+    const names = (permissions: ReturnType<typeof initialInvitePermissions>) =>
+      Object.entries(permissions)
+        .filter(([, checked]) => checked)
+        .map(([name]) => name);
+    expect(names(initialInvitePermissions(null))).toEqual(['can_view']);
+    expect(
+      names(initialInvitePermissions(inviteCapabilitiesSchema.parse(original))),
+    ).toEqual(['can_view']);
+    expect(
+      names(initialInvitePermissions(inviteCapabilitiesSchema.parse(services))),
+    ).toEqual([
+      'can_view',
+      'can_rate',
+      'can_favorite',
+      'can_tag',
+      'can_annotate',
+      'can_view_own_history',
+      'can_compare_versions',
+    ]);
+    expect(
+      names(
+        initialInvitePermissions(
+          inviteCapabilitiesSchema.parse({
+            ...services,
+            validationScope: scope,
+          }),
+        ),
+      ),
+    ).toEqual(['can_view']);
+    expect(
+      names(
+        initialInvitePermissions(
+          inviteCapabilitiesSchema.parse({
+            ...services,
+            validationScope: {
+              ...scope,
+              permissionNames: ['can_view', 'can_rate', 'can_comment'],
+            },
+          }),
+        ),
+      ),
+    ).toEqual(['can_view', 'can_rate']);
+  });
+
   it('uses existing local-only server gates without expanding hosted authority', () => {
     const base = {
       APP_ENV: 'local',

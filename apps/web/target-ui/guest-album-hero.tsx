@@ -1,11 +1,63 @@
-import { useEffect, useRef, useState, type Ref, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type Ref,
+  type ReactNode,
+} from 'react';
 import { guestAlbumHeadingSchema } from '../../../packages/contracts/src/guest-heading';
 import { guestAlbumPath } from './content-links';
 import { StudioIcon } from './studio-icons';
+import { useGuestWallImageAdmission } from './guest-wall-image-admission';
 import './guest-album-hero.css';
 
 type Heading = ReturnType<typeof guestAlbumHeadingSchema.parse>;
 
+// The wall hero may reuse the first card's private thumbnail. Give both
+// consumers a permit so a timed-out card cannot free a slot while its hero
+// consumer still holds the native request. This decorative image is not view
+// telemetry and falls back via the existing cover error callback.
+function AdmittedGuestWallHero({
+  source,
+  onImageError,
+}: {
+  source: string;
+  onImageError?: (() => void) | undefined;
+}) {
+  const [decoded, setDecoded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const timedOut = useRef(false);
+  const timedOutHandler = useCallback(() => {
+    timedOut.current = true;
+    setFailed(true);
+    onImageError?.();
+  }, [onImageError]);
+  const { admitted, setElement, complete } = useGuestWallImageAdmission(
+    true,
+    true,
+    timedOutHandler,
+  );
+  if (failed) return null;
+  return (
+    <img
+      src={admitted ? source : undefined}
+      alt=""
+      style={decoded ? undefined : { opacity: 0 }}
+      ref={setElement}
+      onLoad={(event) => {
+        complete();
+        if (event.currentTarget.naturalWidth > 0) setDecoded(true);
+      }}
+      onError={() => {
+        if (timedOut.current) return;
+        complete();
+        setFailed(true);
+        onImageError?.();
+      }}
+    />
+  );
+}
 /** Both project and album shares use the same cover, scrim and title geometry. */
 export function GuestHeroCover({
   source,
@@ -14,6 +66,7 @@ export function GuestHeroCover({
   meta,
   sectionRef,
   onImageError,
+  admitGuestWall = false,
   titleAs: Title = 'h2',
 }: {
   source: string | null;
@@ -22,11 +75,24 @@ export function GuestHeroCover({
   meta: ReactNode;
   titleAs?: 'h1' | 'h2';
   sectionRef?: Ref<HTMLElement>;
-  onImageError?: () => void;
+  onImageError?: (() => void) | undefined;
+  admitGuestWall?: boolean;
 }) {
   return (
     <section className="guest-hero" ref={sectionRef}>
-      {source && <img src={source} alt="" onError={onImageError} />}
+      {source &&
+        (admitGuestWall &&
+        /^\/api\/guest\/photos\/[0-9a-f-]{36}\/versions\/[0-9a-f-]{36}\/assets\/(thumbnail|preview)$/i.test(
+          source,
+        ) ? (
+          <AdmittedGuestWallHero
+            key={source}
+            source={source}
+            onImageError={onImageError}
+          />
+        ) : (
+          <img src={source} alt="" onError={onImageError} />
+        ))}
       <div className="guest-hero-title">
         {eyebrow && <p>{eyebrow}</p>}
         {heading && <Title>{heading}</Title>}
@@ -128,6 +194,7 @@ export function GuestAlbumHero({
       </header>
       <GuestHeroCover
         sectionRef={heroRef}
+        admitGuestWall
         source={source}
         onImageError={() => setCoverFailed(true)}
         eyebrow={heading?.project}

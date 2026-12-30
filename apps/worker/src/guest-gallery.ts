@@ -556,33 +556,26 @@ export class D1GuestGalleryRepository {
     const hash = await this.secretHash(secret);
     const row = await this.db
       .prepare(
+        // Resolve only the requested photo and version; history's label joins
+        // and album-wide version candidates are unnecessary for a private asset.
         'WITH guest_scope AS (' +
           currentGuestScopeSql +
-          '), authorized_photo AS (' +
-          'SELECT p.id AS photoId,p.workspace_id AS workspaceId,' +
-          'p.project_id AS projectId,p.album_id AS albumId,gs.permissions_mask AS permissionsMask,' +
-          'head.version_id AS headVersionId,head.revision AS headRevision ' +
-          'FROM guest_scope gs ' +
-          'JOIN photos p ON p.workspace_id=gs.workspace_id AND p.project_id=gs.project_id AND p.album_id=gs.album_id ' +
-          'JOIN photo_version_heads head ON head.photo_id=p.id AND head.workspace_id=p.workspace_id AND head.project_id=p.project_id AND head.album_id=p.album_id ' +
-          'WHERE p.id=?' +
-          '), ready_versions AS (' +
-          guestReadyVersionsSql +
-          ' WHERE v.id=? AND EXISTS(SELECT 1 FROM authorized_photo auth WHERE auth.photoId=v.photo_id AND auth.workspaceId=v.workspace_id AND auth.projectId=p.project_id AND auth.albumId=p.album_id)' +
           ') ' +
           'SELECT a.object_key,a.byte_size,a.checksum_sha256,a.storage_node_id,p.album_id,p.workspace_id,p.project_id ' +
-          'FROM authorized_photo auth ' +
-          'JOIN photos p ON p.id=auth.photoId AND p.workspace_id=auth.workspaceId AND p.project_id=auth.projectId AND p.album_id=auth.albumId ' +
-          'JOIN photo_version_heads head ON head.photo_id=p.id AND head.workspace_id=p.workspace_id AND head.project_id=p.project_id AND head.album_id=p.album_id AND head.version_id=auth.headVersionId AND head.revision=auth.headRevision ' +
-          'JOIN ready_versions ready ON ready.photoId=p.id AND ready.workspaceId=p.workspace_id AND ready.projectId=p.project_id AND ready.albumId=p.album_id ' +
-          'JOIN photo_versions v ON v.id=ready.versionId AND v.photo_id=p.id AND v.workspace_id=p.workspace_id ' +
+          'FROM guest_scope gs ' +
+          'JOIN photos p ON p.id=? AND p.workspace_id=gs.workspace_id AND p.project_id=gs.project_id AND p.album_id=gs.album_id ' +
+          'JOIN photo_version_heads head ON head.photo_id=p.id AND head.workspace_id=p.workspace_id AND head.project_id=p.project_id AND head.album_id=p.album_id ' +
+          'JOIN photo_versions v ON v.id=? AND v.photo_id=p.id AND v.workspace_id=p.workspace_id ' +
           "JOIN photo_assets original ON original.version_id=v.id AND original.photo_id=p.id AND original.workspace_id=p.workspace_id AND original.asset_kind='original' AND original.state='private' AND original.byte_size=v.byte_size AND original.mime=v.mime AND original.checksum_sha256=v.source_hash_sha256 " +
           "JOIN image_processing_jobs j ON j.id=original.id AND j.status='succeeded' " +
-          "JOIN photo_assets a ON a.photo_id=p.id AND a.workspace_id=p.workspace_id AND a.version_id=v.id AND a.asset_kind=? AND a.state='private' AND a.mime='image/jpeg' " +
-          'JOIN image_processing_outputs slot ON slot.job_id=j.id AND slot.kind=a.asset_kind AND slot.asset_id=a.id AND slot.object_key=a.object_key ' +
+          "JOIN image_processing_outputs thumb_slot ON thumb_slot.job_id=j.id AND thumb_slot.kind='thumbnail' " +
+          "JOIN photo_assets thumb ON thumb.id=thumb_slot.asset_id AND thumb.object_key=thumb_slot.object_key AND thumb.version_id=v.id AND thumb.photo_id=p.id AND thumb.workspace_id=p.workspace_id AND thumb.asset_kind='thumbnail' AND thumb.state='private' AND thumb.mime='image/jpeg' " +
+          "JOIN image_processing_outputs preview_slot ON preview_slot.job_id=j.id AND preview_slot.kind='preview' " +
+          "JOIN photo_assets preview ON preview.id=preview_slot.asset_id AND preview.object_key=preview_slot.object_key AND preview.version_id=v.id AND preview.photo_id=p.id AND preview.workspace_id=p.workspace_id AND preview.asset_kind='preview' AND preview.state='private' AND preview.mime='image/jpeg' " +
+          "JOIN photo_assets a ON a.id=CASE WHEN ?='thumbnail' THEN thumb.id ELSE preview.id END " +
           'WHERE ' +
           guestPublishedVersionEligibilitySql +
-          ' AND (v.id=head.version_id OR (auth.permissionsMask & ?)=?) LIMIT 1',
+          ' AND (v.id=head.version_id OR (gs.permissions_mask & ?)=?) LIMIT 1',
       )
       .bind(
         hash,

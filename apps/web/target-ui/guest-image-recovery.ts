@@ -1,48 +1,82 @@
 import { waitUntilActive } from './guest-read-recovery';
 
-// Limit only diagnostic/retry GETs, not native thumbnail loads. A slot covers
-// reading the body, not the backoff between attempts.
+// Wall images and diagnostic/retry GETs share the same admission budget. A
+// diagnostic slot covers reading the response body, not retry backoff. Native
+// images hold a slot until their load/error event or their owning tile leaves.
 const limit = 6;
 let active = 0;
-const queue = new Set<() => void>();
+type Waiter = { admit: () => void; priority: () => number };
+const queue = new Set<Waiter>();
 
-function acquire(signal: AbortSignal): Promise<void> {
+function releaseSlot() {
+  active--;
+  let next: Waiter | undefined;
+  for (const candidate of queue) {
+    if (!next || candidate.priority() > next.priority()) next = candidate;
+  }
+  next?.admit();
+}
+
+function acquire(signal: AbortSignal, priority: () => number): Promise<void> {
   signal.throwIfAborted();
   if (active < limit) {
     active++;
     return Promise.resolve();
   }
   return new Promise((resolve, reject) => {
+    const waiter: Waiter = {
+      priority,
+      admit: () => {
+        queue.delete(waiter);
+        signal.removeEventListener('abort', abort);
+        active++;
+        resolve();
+      },
+    };
     const abort = () => {
-      queue.delete(admit);
+      queue.delete(waiter);
       reject(signal.reason);
     };
-    const admit = () => {
-      queue.delete(admit);
-      signal.removeEventListener('abort', abort);
-      active++;
-      resolve();
-    };
-    queue.add(admit);
+    queue.add(waiter);
     signal.addEventListener('abort', abort, { once: true });
   });
+}
+
+export async function acquireGuestImageReadSlot(
+  signal: AbortSignal,
+  priority: () => number = () => 0,
+): Promise<() => void> {
+  for (;;) {
+    await waitUntilActive(0, signal);
+    await acquire(signal, priority);
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      releaseSlot();
+    };
+    try {
+      signal.throwIfAborted();
+      if (navigator.onLine !== false && document.visibilityState !== 'hidden')
+        return release;
+    } catch (error) {
+      release();
+      throw error;
+    }
+    release();
+  }
 }
 
 export async function withGuestImageReadSlot<T>(
   signal: AbortSignal,
   read: () => Promise<T>,
+  priority?: () => number,
 ): Promise<T> {
-  for (;;) {
-    await waitUntilActive(0, signal);
-    await acquire(signal);
-    try {
-      signal.throwIfAborted();
-      // The tab may have been backgrounded while waiting in line.
-      if (navigator.onLine !== false && document.visibilityState !== 'hidden')
-        return await read();
-    } finally {
-      active--;
-      queue.values().next().value?.();
-    }
+  const release = await acquireGuestImageReadSlot(signal, priority);
+  try {
+    signal.throwIfAborted();
+    return await read();
+  } finally {
+    release();
   }
 }

@@ -40,7 +40,9 @@ function feedbackReadSql(
   valueColumn: 'stars' | 'favored',
 ) {
   return [
-    'WITH authorized AS (',
+    // Reuse the same statement-local authorization and requested state joins.
+    // Without materialization SQLite repeats them per requested photo.
+    'WITH authorized AS MATERIALIZED (',
     '  SELECT s.id AS session_id,g.id AS guest_id,i.id AS invite_id,',
     '    i.workspace_id AS workspace_id,i.project_id AS project_id,ia.album_id AS album_id',
     '  FROM guest_sessions s',
@@ -63,7 +65,7 @@ function feedbackReadSql(
     '), requested AS (',
     '  SELECT CAST(key AS INTEGER) AS position,CAST(value AS TEXT) AS photo_id',
     '  FROM json_each(?)',
-    '), state_rows AS (',
+    '), state_rows AS MATERIALIZED (',
     '  SELECT r.position,r.photo_id,p.id AS matched_photo_id,',
     '    st.' +
       valueColumn +
