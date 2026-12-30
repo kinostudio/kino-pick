@@ -1338,9 +1338,11 @@ export function GuestDeliveryPanel({
   albumId,
   expectedAccess,
   onAvailable,
+  refreshViaPage = false,
 }: {
   albumId: string;
   expectedAccess?: z.infer<typeof guestAlbumAccessSchema>;
+  refreshViaPage?: boolean;
   onAvailable?: (
     state: 'loading' | 'denied' | 'present' | 'empty' | 'transient',
   ) => void;
@@ -1497,7 +1499,11 @@ export function GuestDeliveryPanel({
     }
   }
 
-  if (current?.status === 'disabled') return null;
+  if (
+    current?.status === 'disabled' ||
+    (refreshViaPage && (!current || current.status === 'loading'))
+  )
+    return null;
   return (
     <section
       data-testid="approved-delivery-guest"
@@ -1514,19 +1520,21 @@ export function GuestDeliveryPanel({
             此處只顯示為目前邀請固定的已確認版本。
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          aria-disabled={!current || current.status === 'loading'}
-          onClick={() => {
-            if (!current || current.status === 'loading') return;
-            setMoreError('');
-            setLoadingMore(false);
-            setRefreshNo((value) => value + 1);
-          }}
-        >
-          重新載入
-        </Button>
+        {!refreshViaPage && (
+          <Button
+            type="button"
+            variant="outline"
+            aria-disabled={!current || current.status === 'loading'}
+            onClick={() => {
+              if (!current || current.status === 'loading') return;
+              setMoreError('');
+              setLoadingMore(false);
+              setRefreshNo((value) => value + 1);
+            }}
+          >
+            重新載入
+          </Button>
+        )}
       </div>
       {current?.status === 'ready' &&
         current.deliveries.some(

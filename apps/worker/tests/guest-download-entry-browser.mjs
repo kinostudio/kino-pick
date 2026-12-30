@@ -51,12 +51,14 @@ try {
       'changed-scope',
       'wrong-invite',
       'regular',
+      'page-recovery',
     ]) {
       const context = await browser.newContext({
         viewport: { width, height: 860 },
         serviceWorkers: 'block',
       });
       const page = await context.newPage();
+      let galleryDenied = mode === 'page-recovery';
       let scopedReads = 0,
         failedReads = 0,
         failTransient = mode === 'first-error';
@@ -101,7 +103,9 @@ try {
           });
         }
         if (path === `/api/guest/albums/${album}/photos`)
-          return json({ photos: [], nextCursor: null });
+          return galleryDenied
+            ? json({ error: { code: 'UNAUTHENTICATED' } }, 401)
+            : json({ photos: [], nextCursor: null });
         if (path === `/api/guest/albums/${album}/access`)
           return json({ access });
         if (path === '/api/guest/deliveries/capabilities')
@@ -129,6 +133,7 @@ try {
             mode === 'wrong-invite' ||
             mode === 'inconsistent-access' ||
             mode === 'first-error' ||
+            mode === 'page-recovery' ||
             refresh;
           return json({
             deliveries: specific
@@ -169,6 +174,31 @@ try {
       await page.goto('https://fixture.test/guest/albums/' + album, {
         waitUntil: 'networkidle',
       });
+      if (mode === 'page-recovery') {
+        const reload = page.getByRole('button', {
+          name: '重新載入',
+          exact: true,
+        });
+        const panel = page.getByTestId('approved-delivery-guest');
+        await expect(
+          panel.getByText('scope-test', { exact: true }),
+        ).toBeVisible();
+        await expect(reload).toHaveCount(1);
+        await expect(reload).toBeEnabled();
+        await expect(
+          panel.getByRole('button', { name: '重新載入' }),
+        ).toHaveCount(0);
+        galleryDenied = false;
+        await reload.click();
+        await expect(page.locator('.guest-hero-top h1')).toBeVisible();
+        await expect(
+          page.getByRole('button', { name: '下載', exact: true }),
+        ).toBeVisible();
+        assert.equal(errors.length, 0, errors.join('\n'));
+        console.log('PASS', width, mode);
+        await context.close();
+        continue;
+      }
       await expect(
         page.getByRole('button', { name: '更多功能', exact: true }),
       ).toBeVisible();

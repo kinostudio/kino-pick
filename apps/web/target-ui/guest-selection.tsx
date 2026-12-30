@@ -1528,7 +1528,7 @@ function GuestAlbumPageContent({ albumId }: { albumId: string }) {
               重新載入
             </button>
             <GuestDownloadsPanel albumId={albumId} viewable={false} />
-            <GuestDeliveryPanel albumId={albumId} />
+            <GuestDeliveryPanel albumId={albumId} refreshViaPage />
           </main>
         </div>
       );
